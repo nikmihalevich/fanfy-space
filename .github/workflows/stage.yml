@@ -12,6 +12,7 @@ permissions:
 
 concurrency:
   group: stage-publish-dev
+  # Взаимное исключение, НЕ FIFO. Свежесть проверяется внутри этой блокировки.
   # Не прерываем публикацию между образами и указателем готового релиза.
   cancel-in-progress: false
 
@@ -29,6 +30,7 @@ jobs:
       - name: Получить исходники
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Настроить Node.js
@@ -51,7 +53,7 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
-      - name: Опубликовать образы и затем указатель готового релиза
+      - name: Опубликовать образы и immutable-пакет готового релиза
         shell: bash
         run: |
           set -euo pipefail
@@ -72,8 +74,26 @@ jobs:
           printf 'FNF_STAGE_COMMIT=%s\nFNF_STAGE_WEB_IMAGE=%s\nFNF_STAGE_API_IMAGE=%s\n' \
             "$GITHUB_SHA" "$web_digest" "$api_digest" > "$RUNNER_TEMP/stage-release/release.env"
           docker build -f ops/stage/release.Dockerfile \
-            -t "$release:$GITHUB_SHA" -t "$release:dev" "$RUNNER_TEMP/stage-release"
+            -t "$release:$GITHUB_SHA" "$RUNNER_TEMP/stage-release"
           docker push "$release:$GITHUB_SHA"
+
+      - name: Прочитать текущий указатель внутри блокировки публикации
+        id: current
+        run: node scripts/stage-current-release.mjs
+
+      - name: Проверить актуальность внутри блокировки публикации
+        id: freshness
+        run: node scripts/stage-publish-guard.mjs
+        env:
+          FNF_STAGE_CURRENT_COMMIT: ${{ steps.current.outputs.commit }}
+
+      - name: Обновить указатель готового релиза
+        if: steps.freshness.outputs.promote == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="ghcr.io/${GITHUB_REPOSITORY,,}-stage-release"
+          docker tag "$release:$GITHUB_SHA" "$release:dev"
           docker push "$release:dev"
 
       - name: Завершить сессию GHCR
