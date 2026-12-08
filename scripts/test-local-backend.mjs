@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import { getBackendOrigin } from './lib/backend-origin.mjs';
 import {
   assertLocalDocker,
   compose,
-  docker,
   projectRoot,
 } from './lib/local-docker.mjs';
 import { verifyBackend } from './verify-backend.mjs';
@@ -35,23 +35,7 @@ try {
     ['up', '--build', '-d', '--wait', '--wait-timeout', '60'],
     options,
   );
-  const gateway = compose(project, ['ps', '-q', 'gateway'], {
-    ...options,
-    capture: true,
-  });
-  assert.match(gateway, /^[0-9a-f]{64}$/);
-  // Compose port ошибается для published=0 в установленной версии.
-  // Читаем фактическое назначение из Docker Engine, не угадываем свободный порт.
-  const ports = JSON.parse(
-    docker(
-      ['inspect', '--format', '{{json .NetworkSettings.Ports}}', gateway],
-      { capture: true },
-    ),
-  )['8765/tcp'];
-  assert.equal(ports?.length, 1);
-  assert.equal(ports[0].HostIp, '127.0.0.1');
-  assert.match(ports[0].HostPort, /^[1-9]\d+$/);
-  const origin = `http://${ports[0].HostIp}:${ports[0].HostPort}`;
+  let origin = getBackendOrigin(project, options);
   const catalog = await getJson(`${origin}/fanfy/api/stories/summaries`);
   assert.deepEqual(
     catalog.map((story) => story.id),
@@ -184,7 +168,13 @@ try {
     options,
   );
   compose(project, ['restart', 'api'], options);
-  compose(project, ['up', '-d', '--wait', '--wait-timeout', '60'], options);
+  compose(
+    project,
+    ['up', '-d', '--force-recreate', '--wait', '--wait-timeout', '60'],
+    options,
+  );
+  // Compose может пересоздать gateway и сменить published=0 даже после restart API.
+  origin = getBackendOrigin(project, options);
   assert.equal(
     (await getJson(`${origin}/fanfy/api/stories/1`)).world,
     'QA_PERSISTENCE_MARKER',
