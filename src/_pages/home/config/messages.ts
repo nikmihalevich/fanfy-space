@@ -2,10 +2,10 @@ import type { Catalog } from '@/shared/lib/i18n';
 
 export const homeCopy = {
   stage: [
-    'Закрытый тестовый стенд. Редактор — демо без сохранения в базу. Вход и ИИ выключены. Версия:',
-    'Private test stage. The editor is a demo without database storage. Sign-in and AI are disabled. Version:',
-    'Entorno privado de pruebas. El editor es una demo sin guardar en la base de datos. Acceso e IA desactivados. Versión:',
-    'Ambiente privado de testes. O editor é uma demo sem salvar no banco de dados. Login e IA desativados. Versão:',
+    'Закрытый тестовый стенд. Редактор — демо без сохранения в базу. История хранится только в этой вкладке и может потеряться после её закрытия. Для важных текстов сохраняйте отдельную копию. Вход и ИИ выключены. Версия:',
+    'Private test stage. The editor is a demo without database storage. Your story is stored only in this tab and may be lost after you close it. Keep a separate copy of important text. Sign-in and AI are disabled. Version:',
+    'Entorno privado de pruebas. El editor es una demo sin guardar en la base de datos. La historia se guarda solo en esta pestaña y puede perderse al cerrarla. Guarda una copia aparte de los textos importantes. Acceso e IA desactivados. Versión:',
+    'Ambiente privado de testes. O editor é uma demo sem salvar no banco de dados. A história fica apenas nesta aba e pode ser perdida ao fechá-la. Guarde uma cópia separada dos textos importantes. Login e IA desativados. Versão:',
   ],
   foundation: [
     'Техническая основа нового фронтенда',

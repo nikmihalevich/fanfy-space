@@ -7,6 +7,17 @@ test('production stage показывает версию, настоящий к�
   await expect(
     page.getByText('Закрытый тестовый стенд.', { exact: false }),
   ).toBeVisible();
+  await expect(
+    page.getByText(
+      'История хранится только в этой вкладке и может потеряться после её закрытия.',
+      { exact: false },
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Для важных текстов сохраняйте отдельную копию.', {
+      exact: false,
+    }),
+  ).toBeVisible();
   await expect(page.locator('code')).toHaveText(/^[a-f0-9]{40}$/);
   await page.getByRole('link', { name: 'Читать фанфики' }).click();
   await page
