@@ -18,9 +18,10 @@ export function canPromoteStage(candidate, head, cwd = process.cwd(), current) {
   // Не заменяем его более ранним commit с тем же кодом приложения.
   if (current && history.indexOf(current) < index) return false;
   for (const commit of history.slice(0, index)) {
+    // Rename должен учитывать удаление старого пути, даже при переносе в docs.
     const paths = execFileSync(
       'git',
-      ['diff', '--name-only', '-z', `${commit}^1`, commit],
+      ['diff', '--no-renames', '--name-only', '-z', `${commit}^1`, commit],
       { cwd, encoding: 'utf8' },
     )
       .split('\0')

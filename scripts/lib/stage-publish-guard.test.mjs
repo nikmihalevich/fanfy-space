@@ -8,7 +8,7 @@ import {
   readFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
@@ -34,6 +34,44 @@ function repository(t) {
     return git('rev-parse', 'HEAD');
   };
   return { cwd, git, commit };
+}
+
+for (const [source, destination, expected] of [
+  ['app.js', 'docs/app.js', false],
+  ['app.js', 'app.md', false],
+  ['docs/app.js', 'app.js', false],
+  ['app.md', 'app.js', false],
+  ['docs/old.js', 'docs/new.js', true],
+  ['README.md', 'nested/README.md', true],
+]) {
+  test(`переименование ${source} → ${destination}: docs-only=${expected}`, (t) => {
+    const { cwd, git, commit } = repository(t);
+    git('config', 'diff.renames', 'true');
+    const a = commit(source, 'same content\n');
+    mkdirSync(dirname(join(cwd, destination)), { recursive: true });
+    git('mv', source, destination);
+    git('commit', '-m', 'rename');
+    const b = git('rev-parse', 'HEAD');
+    assert.equal(
+      git('diff', '--name-status', a, b),
+      `R100\t${source}\t${destination}`,
+    );
+    assert.equal(canPromoteStage(a, b, cwd), expected);
+
+    // Проверяем те же glob-шаблоны workflow для ОБОИХ путей rename.
+    const workflow = readFileSync('.github/workflows/stage.yml', 'utf8');
+    const patterns = workflow
+      .match(/paths-ignore:\n((?:\s+- '[^']+'\n)+)/)[1]
+      .matchAll(/'([^']+)'/g);
+    const ignored = [...patterns].map((match) => match[1]);
+    assert.deepEqual(ignored, ['docs/**', '**/*.md']);
+    assert.equal(
+      [source, destination].every((path) =>
+        ignored.some((pattern) => posix.matchesGlob(path, pattern)),
+      ),
+      expected,
+    );
+  });
 }
 
 test('запоздавший A после публикации B не двигает указатель назад', (t) => {
