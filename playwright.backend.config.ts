@@ -10,6 +10,7 @@ export default defineConfig({
   testDir: './tests/integration',
   fullyParallel: true,
   forbidOnly: true,
+  workers: process.env.CI ? 2 : undefined,
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:3100',

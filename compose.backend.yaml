@@ -47,8 +47,11 @@ services:
     ports:
       - '127.0.0.1:${FNF_BACKEND_PORT:-8765}:8765'
     networks:
-      - backend
-      - host-access
+      # Docker 25 должен сначала подключить обычную сеть для публикации порта.
+      host-access:
+        priority: 1000
+      backend:
+        priority: 0
     security_opt:
       - no-new-privileges:true
     cap_drop:

@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Проверки проекта
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - name: Получить исходники
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Определить набор проверок
+        id: scope
+        run: node scripts/ci-scope.mjs
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+      - name: Настроить Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Установить зависимости
+        run: npm ci
+
+      - name: Формат, линтеры, типы и тесты
+        run: npm run check
+
+      - name: Установить Chromium
+        if: steps.scope.outputs.e2e == 'true'
+        run: npm exec -- playwright install --with-deps chromium
+
+      - name: Браузерные сценарии desktop и mobile
+        if: steps.scope.outputs.e2e == 'true'
+        run: npm run test:e2e
+
+      - name: Настоящая интеграция Next.js и Python API
+        if: steps.scope.outputs.backend == 'true'
+        run: npm run test:backend
+        env:
+          # Два браузерных набора выполняются последовательно на порту 3100.
+          CI: 'true'
