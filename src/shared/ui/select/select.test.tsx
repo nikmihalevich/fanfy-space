@@ -68,7 +68,9 @@ describe('Select', () => {
     );
     expect(document.querySelectorAll(`[id="${trigger.id}"]`)).toHaveLength(1);
     await user.click(screen.getByText('Роль'));
-    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() =>
+      expect(trigger).toHaveAttribute('aria-expanded', 'true'),
+    );
     await waitFor(() =>
       expect(screen.getByRole('option', { name: 'Редактор' })).toHaveFocus(),
     );
@@ -87,6 +89,9 @@ describe('Select', () => {
     );
     const trigger = screen.getByRole('combobox', { name: 'Роль' });
     await user.click(trigger);
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: 'Редактор' })).toHaveFocus(),
+    );
     await user.click(screen.getByRole('button', { name: 'Другое действие' }));
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(outside).toHaveBeenCalledOnce();

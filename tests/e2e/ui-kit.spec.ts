@@ -132,7 +132,12 @@ test('диалог удерживает фокус, закрывается Escap
   await expect(
     page.getByRole('status').filter({ hasText: 'Копирование выбрано' }),
   ).toBeVisible();
+  const menuTrigger = page.getByRole('button', { name: 'Открыть меню' });
+  await menuTrigger.click();
+  await expect(page.getByRole('menu')).toBeVisible();
   await page.getByRole('button', { name: 'Показать уведомление' }).click();
+  await expect(menuTrigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('menu')).not.toBeVisible();
   await expect(
     page.getByText('Демонстрация готова', { exact: true }),
   ).toBeVisible();

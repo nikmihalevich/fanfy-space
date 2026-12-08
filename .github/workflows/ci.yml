@@ -16,7 +16,7 @@ jobs:
   checks:
     name: Проверки проекта
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
@@ -59,3 +59,7 @@ jobs:
         env:
           # Два браузерных набора выполняются последовательно на порту 3100.
           CI: 'true'
+
+      - name: Production stage и закрытые демо обычного production
+        if: steps.scope.outputs.e2e == 'true'
+        run: npm run test:stage

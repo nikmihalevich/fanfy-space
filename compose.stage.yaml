@@ -1,0 +1,101 @@
+name: fanfy-stage
+
+services:
+  api:
+    image: ${FNF_STAGE_API_IMAGE:?Set the immutable stage API image}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    volumes:
+      - stage-data:/data
+    tmpfs:
+      - /run/fanfy:mode=0755
+      - /tmp:mode=1777,size=64m
+    networks:
+      - backend
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETUID, SETGID]
+    pids_limit: 64
+    mem_limit: 256m
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    healthcheck:
+      test: ['CMD', 'python', '-B', 'ops/local-backend/healthcheck.py']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  relay:
+    image: ${FNF_STAGE_API_IMAGE:?Set the immutable stage API image}
+    command: ['python', '-B', 'ops/stage/relay.py']
+    restart: unless-stopped
+    user: '10001:10001'
+    init: true
+    read_only: true
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${FNF_STAGE_PORT:-3300}:3000'
+    networks:
+      host-access:
+        priority: 1000
+      backend:
+        priority: 0
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 64
+    mem_limit: 64m
+    logging: *logging
+    healthcheck:
+      test: ['CMD', 'python', '-B', 'ops/local-backend/healthcheck.py']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  web:
+    image: ${FNF_STAGE_WEB_IMAGE:?Set the immutable stage web image}
+    restart: unless-stopped
+    init: true
+    user: node
+    read_only: true
+    # Только loopback-переходник; API-порт не публикуется даже на хосте.
+    network_mode: service:relay
+    depends_on:
+      relay:
+        condition: service_healthy
+    environment:
+      FNF_API_ORIGIN: http://127.0.0.1:8765
+      FNF_WEB_ORIGIN: ${FNF_STAGE_WEB_ORIGIN:?Set the external HTTPS origin}
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+      - /app/.next/cache:uid=1000,gid=1000,mode=0700,size=64m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 128
+    mem_limit: 512m
+    logging: *logging
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/fanfy/api/health/', {signal: AbortSignal.timeout(4000)}).then(r => {if (!r.ok) process.exit(1)}).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+volumes:
+  stage-data:
+
+networks:
+  backend:
+    internal: true
+  host-access:

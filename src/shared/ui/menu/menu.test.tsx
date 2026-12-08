@@ -65,26 +65,32 @@ describe('Menu', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('closes on outside click and allows the outside action', async () => {
-    const user = userEvent.setup();
-    const outside = vi.fn<() => void>();
-    render(
-      <>
-        <Menu>
-          <MenuTrigger render={<Button>Меню</Button>} />
-          <MenuContent>
-            <MenuItem>Открыть</MenuItem>
-          </MenuContent>
-        </Menu>
-        <button onClick={outside}>Снаружи</button>
-      </>,
-    );
-    const trigger = screen.getByRole('button', { name: 'Меню' });
-    await user.click(trigger);
-    await user.click(screen.getByRole('button', { name: 'Снаружи' }));
-    expect(outside).toHaveBeenCalledOnce();
-    expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  });
+  it.each([0, null])(
+    'closes on outside click and allows the outside action (delay=%s)',
+    async (delay) => {
+      const user = userEvent.setup({ delay });
+      const outside = vi.fn<() => void>();
+      render(
+        <>
+          <Menu>
+            <MenuTrigger render={<Button>Меню</Button>} />
+            <MenuContent>
+              <MenuItem>Открыть</MenuItem>
+            </MenuContent>
+          </Menu>
+          <button onClick={outside}>Снаружи</button>
+        </>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Меню' });
+      await user.click(trigger);
+      // Base UI переносит начальный фокус на кадре после открытия портала.
+      // Внешний клик проверяем после завершения открытия, не во время него.
+      await waitFor(() => expect(screen.getByRole('menu')).toHaveFocus());
+      await user.click(screen.getByRole('button', { name: 'Снаружи' }));
+      expect(outside).toHaveBeenCalledOnce();
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    },
+  );
 
   it('selects a radio item and closes the menu', async () => {
     const user = userEvent.setup();

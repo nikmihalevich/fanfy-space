@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { demosEnabled } from '@/shared/config';
 
 import { MyStoriesLayout } from '@/_app/layouts';
 import { PreviewMyStoriesPage } from '@/_pages/create-story';
@@ -15,7 +16,7 @@ export default async function Page({
 }) {
   const { preview } = await searchParams;
   if (preview === '1') {
-    if (process.env.NODE_ENV !== 'development') notFound();
+    if (!demosEnabled()) notFound();
     return (
       <MyStoriesLayout preview>
         <PreviewMyStoriesPage />
