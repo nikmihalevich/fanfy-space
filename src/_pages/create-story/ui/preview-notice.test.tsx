@@ -21,7 +21,8 @@ test('инструменты демо используют список UI kit �
   });
   expect(select).toHaveTextContent('Глава готова');
   await user.click(select);
-  expect(select).toHaveAttribute('aria-expanded', 'true');
+  // Base UI открывает Select по мыши на следующем animation frame.
+  await waitFor(() => expect(select).toHaveAttribute('aria-expanded', 'true'));
   expect(screen.getByRole('listbox')).toBeVisible();
   await user.click(
     await screen.findByRole('option', { name: 'Ошибка подготовки' }),
