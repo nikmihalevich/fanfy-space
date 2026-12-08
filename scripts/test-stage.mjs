@@ -13,12 +13,16 @@ import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { assertLocalDocker, docker, projectRoot } from './lib/local-docker.mjs';
+import { apiInputs, sha256, writeApiContext } from './lib/stage-api-inputs.mjs';
+import { validateRelease } from './lib/stage-release-v2.mjs';
+import { testCompatibility } from './lib/stage-compatibility.mjs';
+import { testCompatibilityRefusal } from './lib/stage-compatibility-regression.mjs';
 
 const project = `fanfy-stage-qa-${randomUUID().slice(0, 8)}`;
 const sha = process.env.GITHUB_SHA ?? 'a'.repeat(40);
 assert.match(sha, /^[a-f0-9]{40}$/);
 const webImage = 'fanfy-stage-web:qa';
-const apiImage = 'fanfy-stage-api:qa';
+const apiImage = process.env.FNF_STAGE_TEST_API_IMAGE ?? 'fanfy-stage-api:qa';
 const productionImage = 'fanfy-production-web:qa';
 const env = {
   FNF_STAGE_WEB_IMAGE: webImage,
@@ -44,6 +48,7 @@ let productionContainer;
 let releaseContainer;
 let releaseDirectory;
 let created = false;
+let apiDirectory;
 
 function originFor(id) {
   const ports = JSON.parse(
@@ -96,10 +101,38 @@ try {
   );
   const releaseEnv = `FNF_STAGE_COMMIT=${sha}\nFNF_STAGE_WEB_IMAGE=ghcr.io/nikmihalevich/fanfy-space-stage-web@sha256:${'b'.repeat(64)}\nFNF_STAGE_API_IMAGE=ghcr.io/nikmihalevich/fanfy-space-stage-api@sha256:${'c'.repeat(64)}\n`;
   writeFileSync(join(releaseDirectory, 'release.env'), releaseEnv);
+  const releaseMetadata = {
+    schemaVersion: 2,
+    commit: sha,
+    web: `ghcr.io/nikmihalevich/fanfy-space-stage-web@sha256:${'b'.repeat(64)}`,
+    api: `ghcr.io/nikmihalevich/fanfy-space-stage-api@sha256:${'c'.repeat(64)}`,
+    apiInputsSha256: 'd'.repeat(64),
+    apiInputs: { version: 1, paths: ['ops/stage/Dockerfile'] },
+    composeSha256: sha256(
+      readFileSync(join(projectRoot, 'compose.stage.yaml')),
+    ),
+    provenance: {
+      repository: 'nikmihalevich/fanfy-space',
+      workflow: '.github/workflows/stage.yml',
+      runId: '1',
+      runAttempt: '1',
+    },
+    mode: 'bootstrap',
+    previous: null,
+    compatibility: null,
+  };
+  validateRelease(
+    releaseMetadata,
+    releaseEnv,
+    readFileSync(join(projectRoot, 'compose.stage.yaml')),
+  );
+  const metadataBytes = `${JSON.stringify(releaseMetadata)}\n`;
+  writeFileSync(join(releaseDirectory, 'release.json'), metadataBytes);
+  writeFileSync(join(releaseDirectory, 'compatibility.json'), 'null\n');
   docker([
     'build',
     '-f',
-    'ops/stage/release.Dockerfile',
+    'ops/stage/release-v2.Dockerfile',
     '-t',
     'fanfy-stage-release:qa',
     releaseDirectory,
@@ -126,17 +159,45 @@ try {
     readFileSync(join(releaseDirectory, 'extracted.yaml'), 'utf8'),
     readFileSync(join(projectRoot, 'compose.stage.yaml'), 'utf8'),
   );
-  docker(['build', '--target', 'tests', '-f', 'ops/stage/Dockerfile', '.']);
-  docker([
-    'build',
-    '--target',
-    'production',
-    '-f',
-    'ops/stage/Dockerfile',
-    '-t',
-    apiImage,
-    '.',
-  ]);
+  for (const [file, expected] of [
+    ['release.json', metadataBytes],
+    ['compatibility.json', 'null\n'],
+  ]) {
+    docker([
+      'cp',
+      `${releaseContainer}:/${file}`,
+      join(releaseDirectory, `extracted-${file}`),
+    ]);
+    assert.equal(
+      readFileSync(join(releaseDirectory, `extracted-${file}`), 'utf8'),
+      expected,
+    );
+  }
+  if (!process.env.FNF_STAGE_TEST_API_IMAGE) {
+    apiDirectory = mkdtempSync(join(projectRoot, '.runtime', 'stage-api-'));
+    writeApiContext(apiInputs(projectRoot), apiDirectory);
+    for (const target of ['tests', 'production']) {
+      docker([
+        'build',
+        '--platform',
+        'linux/amd64',
+        '--target',
+        target,
+        '-f',
+        join(apiDirectory, 'ops/stage/Dockerfile'),
+        ...(target === 'production' ? ['-t', apiImage] : []),
+        apiDirectory,
+      ]);
+    }
+    // PR без GHCR/secrets проверяет драйвер на двух независимых запусках образа.
+    // Это не свидетельство межверсионной совместимости — оно выдаётся при publish.
+    testCompatibility(
+      { api: apiImage, composeSha256: '0'.repeat(64) },
+      { api: apiImage, composeSha256: '0'.repeat(64) },
+      sha,
+    );
+    testCompatibilityRefusal(apiImage);
+  }
   docker([
     'build',
     '--build-arg',
@@ -301,4 +362,5 @@ try {
   if (productionContainer) docker(['rm', '-f', productionContainer]);
   if (releaseContainer) docker(['rm', releaseContainer]);
   if (releaseDirectory) rmSync(releaseDirectory, { recursive: true });
+  if (apiDirectory) rmSync(apiDirectory, { recursive: true });
 }

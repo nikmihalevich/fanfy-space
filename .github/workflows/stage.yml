@@ -45,56 +45,13 @@ jobs:
       - name: Установить браузер
         run: npm exec -- playwright install --with-deps chromium
 
-      - name: Проверить готовые production-образы
-        run: npm run test:stage
-
       - name: Войти в GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
-      - name: Опубликовать образы и immutable-пакет готового релиза
-        shell: bash
-        run: |
-          set -euo pipefail
-          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
-          web="$repository-stage-web:$GITHUB_SHA"
-          api="$repository-stage-api:$GITHUB_SHA"
-          release="$repository-stage-release"
-          docker tag fanfy-stage-web:qa "$web"
-          docker tag fanfy-stage-api:qa "$api"
-          docker push "$web"
-          docker push "$api"
-          web_digest="$(docker image inspect "$web" --format '{{index .RepoDigests 0}}')"
-          api_digest="$(docker image inspect "$api" --format '{{index .RepoDigests 0}}')"
-          [[ "$web_digest" == "$repository-stage-web@sha256:"* ]]
-          [[ "$api_digest" == "$repository-stage-api@sha256:"* ]]
-          mkdir -p "$RUNNER_TEMP/stage-release"
-          cp compose.stage.yaml "$RUNNER_TEMP/stage-release/compose.stage.yaml"
-          printf 'FNF_STAGE_COMMIT=%s\nFNF_STAGE_WEB_IMAGE=%s\nFNF_STAGE_API_IMAGE=%s\n' \
-            "$GITHUB_SHA" "$web_digest" "$api_digest" > "$RUNNER_TEMP/stage-release/release.env"
-          docker build -f ops/stage/release.Dockerfile \
-            -t "$release:$GITHUB_SHA" "$RUNNER_TEMP/stage-release"
-          docker push "$release:$GITHUB_SHA"
-
-      - name: Прочитать текущий указатель внутри блокировки публикации
-        id: current
-        run: node scripts/stage-current-release.mjs
-
-      - name: Проверить актуальность внутри блокировки публикации
-        id: freshness
-        run: node scripts/stage-publish-guard.mjs
-        env:
-          FNF_STAGE_CURRENT_COMMIT: ${{ steps.current.outputs.commit }}
-
-      - name: Обновить указатель готового релиза
-        if: steps.freshness.outputs.promote == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          release="ghcr.io/${GITHUB_REPOSITORY,,}-stage-release"
-          docker tag "$release:$GITHUB_SHA" "$release:dev"
-          docker push "$release:dev"
+      - name: Проверить образы, совместимость и опубликовать контракт v2
+        run: node scripts/publish-stage-v2.mjs
 
       - name: Завершить сессию GHCR
         if: always()
