@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { buildCommit, demosEnabled, isStageBuild } from '@/shared/config';
 
 import { LanguageSwitcher } from '@/features/language-switcher';
 import { ThemeToggle } from '@/features/theme-toggle';
@@ -42,7 +43,7 @@ export function HomePage() {
           <Text catalog={homeCopy} id="read" />
         </Link>
         <Link
-          href="/stories/new/"
+          href={isStageBuild() ? '/stories/new/?preview=1' : '/stories/new/'}
           className={buttonVariants({
             variant: 'outline',
             className: 'self-start',
@@ -51,7 +52,7 @@ export function HomePage() {
           <Text catalog={commonCopy} id="create" />
         </Link>
         <Link
-          href="/my-stories/"
+          href={isStageBuild() ? '/my-stories/?preview=1' : '/my-stories/'}
           className={buttonVariants({
             variant: 'outline',
             className: 'self-start',
@@ -62,7 +63,12 @@ export function HomePage() {
         <p className="text-muted-foreground">
           <Text catalog={homeCopy} id="isolation" />
         </p>
-        {process.env.NODE_ENV !== 'production' && (
+        {isStageBuild() && (
+          <p className="text-sm text-muted-foreground">
+            <Text catalog={homeCopy} id="stage" /> <code>{buildCommit()}</code>
+          </p>
+        )}
+        {demosEnabled() && (
           <Link
             href="/ui-kit/"
             className="inline-flex min-h-11 items-center text-primary underline underline-offset-4"

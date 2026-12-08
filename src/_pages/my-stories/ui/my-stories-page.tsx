@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { demosEnabled } from '@/shared/config';
 
 import { Text } from '@/shared/lib/i18n';
 import { Notice } from '@/shared/ui/notice';
@@ -15,7 +16,7 @@ export function MyStoriesPage() {
       className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-4 py-8 sm:space-y-10 sm:px-8 sm:py-12"
     >
       <MyStoriesHeader />
-      {process.env.NODE_ENV === 'development' && (
+      {demosEnabled() && (
         <Notice>
           <p>
             <Text catalog={myStoriesCopy} id="previewHint" />

@@ -1,6 +1,12 @@
 import type { Catalog } from '@/shared/lib/i18n';
 
 export const homeCopy = {
+  stage: [
+    'Закрытый тестовый стенд. Редактор — демо без сохранения в базу. Вход и ИИ выключены. Версия:',
+    'Private test stage. The editor is a demo without database storage. Sign-in and AI are disabled. Version:',
+    'Entorno privado de pruebas. El editor es una demo sin guardar en la base de datos. Acceso e IA desactivados. Versión:',
+    'Ambiente privado de testes. O editor é uma demo sem salvar no banco de dados. Login e IA desativados. Versão:',
+  ],
   foundation: [
     'Техническая основа нового фронтенда',
     'Foundation of the new frontend',

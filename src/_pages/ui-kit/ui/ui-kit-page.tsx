@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { demosEnabled } from '@/shared/config';
 
 import { LanguageSwitcher } from '@/features/language-switcher';
 import { ThemeToggle } from '@/features/theme-toggle';
@@ -21,7 +22,7 @@ const sections = [
 ] as const;
 
 export function UiKitPage() {
-  if (process.env.NODE_ENV === 'production') notFound();
+  if (!demosEnabled()) notFound();
 
   return (
     <main id="main-content" tabIndex={-1} className="min-h-dvh bg-surface">

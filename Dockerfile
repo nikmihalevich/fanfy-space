@@ -13,6 +13,10 @@ EXPOSE 3000
 CMD ["node", "node_modules/next/dist/bin/next", "dev", "--hostname", "0.0.0.0"]
 
 FROM dependencies AS build
+ARG FNF_STAGE_DEMOS=0
+ARG FNF_COMMIT_SHA=unknown
+ENV FNF_STAGE_DEMOS=$FNF_STAGE_DEMOS
+ENV FNF_COMMIT_SHA=$FNF_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV FNF_STANDALONE=1
 COPY . .

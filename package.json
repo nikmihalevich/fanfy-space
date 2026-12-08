@@ -22,6 +22,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:backend": "node scripts/test-local-backend.mjs",
+    "test:stage": "node scripts/test-stage.mjs",
     "backend:verify": "node scripts/verify-backend.mjs",
     "backend:up": "node scripts/local-backend.mjs up",
     "backend:build": "node scripts/local-backend.mjs build",

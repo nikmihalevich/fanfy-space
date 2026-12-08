@@ -1,0 +1,81 @@
+name: Stage images
+
+on:
+  push:
+    branches: [dev]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-publish-dev
+  # Не прерываем публикацию между образами и указателем готового релиза.
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Проверить и опубликовать stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - name: Получить исходники
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Настроить Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Установить зависимости
+        run: npm ci
+
+      - name: Установить браузер
+        run: npm exec -- playwright install --with-deps chromium
+
+      - name: Проверить готовые production-образы
+        run: npm run test:stage
+
+      - name: Войти в GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Опубликовать образы и затем указатель готового релиза
+        shell: bash
+        run: |
+          set -euo pipefail
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+          web="$repository-stage-web:$GITHUB_SHA"
+          api="$repository-stage-api:$GITHUB_SHA"
+          release="$repository-stage-release"
+          docker tag fanfy-stage-web:qa "$web"
+          docker tag fanfy-stage-api:qa "$api"
+          docker push "$web"
+          docker push "$api"
+          web_digest="$(docker image inspect "$web" --format '{{index .RepoDigests 0}}')"
+          api_digest="$(docker image inspect "$api" --format '{{index .RepoDigests 0}}')"
+          [[ "$web_digest" == "$repository-stage-web@sha256:"* ]]
+          [[ "$api_digest" == "$repository-stage-api@sha256:"* ]]
+          mkdir -p "$RUNNER_TEMP/stage-release"
+          cp compose.stage.yaml "$RUNNER_TEMP/stage-release/compose.stage.yaml"
+          printf 'FNF_STAGE_COMMIT=%s\nFNF_STAGE_WEB_IMAGE=%s\nFNF_STAGE_API_IMAGE=%s\n' \
+            "$GITHUB_SHA" "$web_digest" "$api_digest" > "$RUNNER_TEMP/stage-release/release.env"
+          docker build -f ops/stage/release.Dockerfile \
+            -t "$release:$GITHUB_SHA" -t "$release:dev" "$RUNNER_TEMP/stage-release"
+          docker push "$release:$GITHUB_SHA"
+          docker push "$release:dev"
+
+      - name: Завершить сессию GHCR
+        if: always()
+        run: docker logout ghcr.io

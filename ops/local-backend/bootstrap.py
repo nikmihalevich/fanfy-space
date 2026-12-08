@@ -29,7 +29,7 @@ def verify_snapshot(root=SNAPSHOT):
         raise RuntimeError("Backend snapshot file list changed")
 
 
-def prepare_database(server, data=DATA):
+def prepare_database(server, data=DATA, *, identity_kind=IDENTITY):
     marker = data / "identity.json"
     database = data / "db" / "fanfy.sqlite3"
     if data.is_symlink():
@@ -37,7 +37,7 @@ def prepare_database(server, data=DATA):
     data.mkdir(mode=0o755, parents=True, exist_ok=True)
     if marker.is_file() and not marker.is_symlink():
         identity = json.loads(marker.read_text(encoding="utf-8"))
-        if (identity.get("kind") != IDENTITY
+        if (identity.get("kind") != identity_kind
                 or not isinstance(identity.get("public_story_ids"), list)
                 or not database.is_file() or database.is_symlink()):
             raise RuntimeError("Not a recognized local database; refusing to alter it")
@@ -73,7 +73,7 @@ def prepare_database(server, data=DATA):
         except BaseException:
             db.rollback()
             raise
-    marker.write_text(json.dumps({"kind": IDENTITY, "public_story_ids": public}), encoding="utf-8")
+    marker.write_text(json.dumps({"kind": identity_kind, "public_story_ids": public}), encoding="utf-8")
     marker.chmod(0o600)
     return public
 
