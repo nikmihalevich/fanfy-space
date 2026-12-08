@@ -1,0 +1,9 @@
+**
+!backend/
+!backend/**
+!vendor/
+!vendor/fanfy/
+!vendor/fanfy/**
+!ops/
+!ops/local-backend/
+!ops/local-backend/**

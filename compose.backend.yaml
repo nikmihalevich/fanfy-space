@@ -1,0 +1,71 @@
+name: fanfy-local-backend
+
+services:
+  api:
+    image: fanfy-local-api:dev
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: ops/local-backend/Dockerfile
+    init: true
+    read_only: true
+    volumes:
+      - backend-data:/data
+    tmpfs:
+      - /run/fanfy:mode=0755
+      - /tmp:mode=1777,size=64m
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+    pids_limit: 64
+    mem_limit: 256m
+    healthcheck:
+      test: ['CMD', 'python', '-B', 'ops/local-backend/healthcheck.py']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  gateway:
+    image: fanfy-local-api:dev
+    pull_policy: never
+    command: ['python', '-B', 'ops/local-backend/relay.py']
+    user: '10001:10001'
+    init: true
+    read_only: true
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${FNF_BACKEND_PORT:-8765}:8765'
+    networks:
+      - backend
+      - host-access
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 64
+    mem_limit: 64m
+    healthcheck:
+      test: ['CMD', 'python', '-B', 'ops/local-backend/healthcheck.py']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+volumes:
+  backend-data:
+
+networks:
+  backend:
+    internal: true
+  host-access:

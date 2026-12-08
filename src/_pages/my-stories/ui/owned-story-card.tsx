@@ -1,0 +1,112 @@
+'use client';
+
+import { BookOpen, Globe2, NotebookPen, Pencil } from 'lucide-react';
+import Link from 'next/link';
+
+import type { OwnedStorySummary } from '@/shared/api';
+import { commonCopy, useCopy, useLocaleSettings } from '@/shared/lib/i18n';
+import { languageLabel } from '@/shared/lib/language-label';
+import { Badge } from '@/shared/ui/badge';
+import { buttonVariants } from '@/shared/ui/button';
+import { IconTile } from '@/shared/ui/icon-tile';
+import { myStoriesCopy } from '../config/messages';
+
+export function OwnedStoryCard({ story }: { story: OwnedStorySummary }) {
+  const t = useCopy(myStoriesCopy);
+  const c = useCopy(commonCopy);
+  const { locale } = useLocaleSettings();
+  const title = story.title || c('untitled');
+  const hasChapters = story.chapterCount > 0;
+  return (
+    <article className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-background p-5 [overflow-wrap:anywhere] sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <IconTile icon={<NotebookPen />} />
+        <Badge
+          variant={
+            story.publicationStatus === 'published' ? 'accent' : 'outline'
+          }
+          className="text-right"
+        >
+          {story.publicationStatus === 'draft' ? t('draft') : t('published')}
+        </Badge>
+      </div>
+      <div className="space-y-2">
+        <h3 className="text-xl leading-snug font-medium tracking-tight">
+          <Link
+            href={`/stories/${story.id}/`}
+            className="inline-flex min-h-11 items-center py-1 underline-offset-4 hover:underline"
+          >
+            {title}
+          </Link>
+        </h3>
+        <p className="text-sm text-muted-foreground">
+          {story.fandom || c('noFandom')}
+        </p>
+      </div>
+      <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
+        {story.excerpt ||
+          story.world ||
+          (hasChapters ? t('readHint') : t('noChaptersHint'))}
+      </p>
+      {story.tags.length > 0 && (
+        <ul aria-label={t('tags')} className="flex flex-wrap gap-2">
+          {story.tags.slice(0, 3).map((tag, index) => (
+            <li key={`${index}:${tag}`} className="max-w-full min-w-0">
+              <Badge>{tag}</Badge>
+            </li>
+          ))}
+          {story.tags.length > 3 && (
+            <li>
+              <Badge
+                variant="outline"
+                aria-label={t('moreTags', { count: story.tags.length - 3 })}
+              >
+                {`+${story.tags.length - 3}`}
+              </Badge>
+            </li>
+          )}
+        </ul>
+      )}
+      <dl className="mt-auto flex flex-wrap gap-x-4 gap-y-2 pt-2 text-sm text-muted-foreground">
+        <div className="flex items-center gap-1.5">
+          <dt className="sr-only">{c('language')}</dt>
+          <dd className="flex items-center gap-1.5">
+            <Globe2 aria-hidden="true" className="size-4 shrink-0" />
+            {languageLabel(story.language, locale)}
+          </dd>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <dt className="sr-only">{c('chapterCountLabel')}</dt>
+          <dd className="flex items-center gap-1.5">
+            <BookOpen aria-hidden="true" className="size-4 shrink-0" />
+            {c('chapters', { count: story.chapterCount })}
+          </dd>
+        </div>
+      </dl>
+      <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+        <Link
+          href={`/stories/${story.id}/`}
+          aria-label={c(hasChapters ? 'readLabel' : 'openLabel', { title })}
+          className={buttonVariants({
+            variant: 'outline',
+            className: 'flex-1 px-3 [overflow-wrap:normal]',
+          })}
+        >
+          <BookOpen aria-hidden="true" className="size-4 shrink-0" />
+          {c(hasChapters ? 'read' : 'open')}
+        </Link>
+        <Link
+          href={`/stories/${story.id}/edit/`}
+          aria-label={t('editLabel', { title })}
+          className={buttonVariants({
+            variant: 'ghost',
+            className: 'flex-1 px-3 [overflow-wrap:normal]',
+          })}
+        >
+          <Pencil aria-hidden="true" className="size-4 shrink-0" />
+          <span className="whitespace-nowrap">{c('edit')}</span>
+        </Link>
+      </div>
+    </article>
+  );
+}

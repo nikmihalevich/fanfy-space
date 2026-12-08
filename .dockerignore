@@ -1,0 +1,15 @@
+.git
+.next
+node_modules
+coverage
+playwright-report
+test-results
+.runtime
+.env*
+*.log
+*.db
+*.db-*
+*.sqlite*
+*.tsbuildinfo
+vendor
+ops

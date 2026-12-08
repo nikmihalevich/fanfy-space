@@ -1,0 +1,35 @@
+import type { Catalog } from '@/shared/lib/i18n';
+
+export const homeCopy = {
+  foundation: [
+    'Техническая основа нового фронтенда',
+    'Foundation of the new frontend',
+    'Base del nuevo frontend',
+    'Base do novo frontend',
+  ],
+  title: [
+    'Постепенно собираем приложение',
+    'Building the app step by step',
+    'Construyendo la aplicación paso a paso',
+    'Construindo o aplicativo passo a passo',
+  ],
+  hint: [
+    'Каталог и читалка уже доступны. Это ещё не готовый сайт и не новый дизайн: создание без ИИ доступно с локальной сессией; настоящий вход и генерация будут перенесены отдельно.',
+    'The library and reader are available. This is still a work in progress: creation without AI uses a local session; real sign-in and generation come later.',
+    'La biblioteca y la lectura están disponibles. El sitio sigue en desarrollo: crear sin IA requiere una sesión local; el acceso real y la generación llegarán después.',
+    'A biblioteca e a leitura estão disponíveis. O site segue em desenvolvimento: criar sem IA usa uma sessão local; o login real e a geração virão depois.',
+  ],
+  read: ['Читать фанфики', 'Read fanfiction', 'Leer fanfics', 'Ler fanfics'],
+  isolation: [
+    'Сейчас страница работает без backend, авторизации и внешних ИИ-сервисов. Исходная версия приложения не изменена.',
+    'This page works without a backend, authentication or external AI services. The original app is unchanged.',
+    'Esta página funciona sin backend, autenticación ni servicios externos de IA. La aplicación original no cambia.',
+    'Esta página funciona sem backend, autenticação ou serviços externos de IA. O aplicativo original não foi alterado.',
+  ],
+  kit: [
+    'Витрина UI kit',
+    'UI kit showcase',
+    'Muestra del UI kit',
+    'Vitrine do UI kit',
+  ],
+} satisfies Catalog;

@@ -1,0 +1,222 @@
+import { expect, test } from '@playwright/test';
+
+import { story } from '../fixtures/stories';
+
+test('одно оглавление меняет компоновку, сохраняет id и фокус без повторного чтения API', async ({
+  page,
+}) => {
+  let requests = 0;
+  await page.route('**/fanfy/api/stories/1/', (route) => {
+    requests++;
+    return route.fulfill({ json: story });
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/fanfy/stories/1/?chapter=21');
+  const contents = page.getByRole('group', { name: 'Оглавление истории' });
+  const article = page.getByRole('article');
+  const navigation = page.getByRole('navigation', {
+    name: 'Навигация по главам',
+  });
+  await expect(article).toContainText('Свет за горизонтом.');
+  const initialRequests = requests;
+  await expect(page.getByRole('banner')).toHaveCount(1);
+  await expect(contents).toHaveCount(1);
+  await expect(contents).toHaveAttribute('open');
+  await expect(
+    contents.getByRole('link', { name: '2. Огонь' }),
+  ).toHaveAttribute('aria-current', 'page');
+  const contentsBox = await contents.boundingBox();
+  const articleBox = await article.boundingBox();
+  expect(
+    contentsBox &&
+      articleBox &&
+      contentsBox.x + contentsBox.width <= articleBox.x,
+  ).toBe(true);
+  await contents.getByRole('link', { name: '1. Письмо' }).click();
+  await expect(page).toHaveURL(/chapter=8#chapter-heading$/);
+  await expect(
+    page.getByRole('heading', { name: 'Письмо', exact: true }),
+  ).toBeFocused();
+  await expect(contents).toHaveAttribute('open');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(contents).not.toHaveAttribute('open');
+  const mobileContentsBox = await contents.boundingBox();
+  const mobileArticleBox = await article.boundingBox();
+  expect(
+    mobileContentsBox &&
+      mobileArticleBox &&
+      mobileContentsBox.y < mobileArticleBox.y,
+  ).toBe(true);
+  await navigation.last().getByRole('button', { name: 'Содержание' }).click();
+  await expect(contents.locator('summary')).toBeFocused();
+  await contents.getByRole('link', { name: '1. Письмо' }).click();
+  await expect(contents).not.toHaveAttribute('open');
+  await expect(
+    page.getByRole('heading', { name: 'Письмо', exact: true }),
+  ).toBeFocused();
+  await navigation.first().getByRole('link', { name: 'Далее' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Огонь', exact: true }),
+  ).toBeFocused();
+  await expect(contents).not.toHaveAttribute('open');
+  await page.goBack();
+  await expect(
+    page.getByRole('heading', { name: 'Письмо', exact: true }),
+  ).toBeVisible();
+  await page.goForward();
+  await expect(
+    page.getByRole('heading', { name: 'Огонь', exact: true }),
+  ).toBeVisible();
+  expect(requests).toBe(initialRequests);
+  await page.reload();
+  await expect(page.getByRole('article')).toContainText('Свет за горизонтом.');
+  await expect(contents).not.toHaveAttribute('open');
+});
+
+test('обе темы и длинный исходный текст сохраняют чтение на узком экране и при крупном шрифте', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  const longText = 'ДлинноеНазвание'.repeat(30);
+  const body = `  Начало.\n\n<script>window.XSS = true</script>\n\t${longText}\nКонец.  `;
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.route('**/fanfy/api/stories/1/', (route) =>
+    route.fulfill({
+      json: {
+        ...story,
+        title: longText,
+        world: longText,
+        fandom: longText,
+        tags: [longText, 'тайна'],
+        characters: [{ name: longText, description: longText }],
+        chapters: [{ ...story.chapters[0], title: longText, body }],
+      },
+    }),
+  );
+  await page.goto('/fanfy/stories/1/');
+  await expect(page.getByRole('article')).toBeVisible();
+  await page.getByText('Персонажи · 1', { exact: true }).click();
+  const text = page.getByRole('article').getByText(/Начало/);
+  expect(await text.textContent()).toBe(body);
+  await expect(text).toHaveCSS('white-space', 'pre-wrap');
+  for (const theme of ['light', 'dark']) {
+    if (theme === 'dark')
+      await page.getByRole('button', { name: 'Переключить тему' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    for (const viewport of [
+      { width: 320, height: 740 },
+      { width: 375, height: 812 },
+      { width: 812, height: 375 },
+      { width: 1440, height: 1000 },
+    ]) {
+      await page.setViewportSize(viewport);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      for (const action of await page
+        .getByRole('navigation', { name: 'Навигация по главам' })
+        .getByRole('button')
+        .all()) {
+        expect((await action.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      }
+    }
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  expect(await text.textContent()).toBe(body);
+  expect(await page.evaluate(() => Object.hasOwn(window, 'XSS'))).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('перепроверка доступа сразу скрывает текст и оглавление прежней сессии', async ({
+  page,
+}) => {
+  let allowed = true;
+  const ready = Promise.withResolvers<void>();
+  await page.route('**/fanfy/api/stories/1/', async (route) => {
+    if (allowed) return route.fulfill({ json: story });
+    await ready.promise;
+    return route.fulfill({ status: 404, json: { error: 'PRIVATE_DETAIL' } });
+  });
+  await page.goto('/fanfy/stories/1/?chapter=21');
+  await expect(page.getByRole('article')).toContainText('Свет за горизонтом.');
+  allowed = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
+    'Загружаем историю…',
+  );
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await expect(
+    page.getByRole('group', { name: 'Оглавление истории' }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: story.title, exact: true }),
+  ).toHaveCount(0);
+  ready.resolve();
+  await expect(
+    page.getByRole('heading', { name: 'История недоступна' }),
+  ).toBeVisible();
+  await expect(page.getByText('PRIVATE_DETAIL')).toHaveCount(0);
+  await expect(
+    page.getByRole('navigation', { name: 'Навигация по главам' }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'К библиотеке' })).toBeVisible();
+  allowed = true;
+  await page.reload();
+  await expect(page.getByRole('article')).toContainText('Свет за горизонтом.');
+  allowed = false;
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent('pageshow', { persisted: true }),
+    ),
+  );
+  await expect(
+    page.getByRole('heading', { name: 'История недоступна' }),
+  ).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(0);
+});
+
+test('ошибка с повтором сохраняет прямую ссылку на главу; шапка доступна во всех состояниях', async ({
+  page,
+}) => {
+  let failing = true;
+  await page.route('**/fanfy/api/stories/1/', (route) =>
+    route.fulfill(
+      failing
+        ? { status: 503, json: { error: 'INTERNAL_DETAIL' } }
+        : { json: story },
+    ),
+  );
+  await page.goto('/fanfy/stories/1/?chapter=21');
+  await expect(
+    page.getByRole('heading', { name: 'Не удалось загрузить историю' }),
+  ).toBeVisible();
+  const mainNavigation = page.getByRole('navigation', {
+    name: 'Основная навигация',
+  });
+  await expect(
+    mainNavigation.getByRole('link', { name: 'Мои истории' }),
+  ).toBeVisible();
+  await expect(
+    mainNavigation.getByRole('link', { name: 'Библиотека' }),
+  ).toBeVisible();
+  await expect(mainNavigation.locator('[aria-current]')).toHaveCount(0);
+  failing = false;
+  await page.getByRole('button', { name: 'Попробовать снова' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Огонь', exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/chapter=21$/);
+  await expect(page.getByText('INTERNAL_DETAIL')).toHaveCount(0);
+});

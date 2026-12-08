@@ -1,0 +1,138 @@
+import type { Catalog } from '@/shared/lib/i18n';
+
+export const myStoriesCopy = {
+  space: ['Ваше пространство', 'Your space', 'Tu espacio', 'Seu espaço'],
+  hint: [
+    'Возвращайтесь к своим историям или начните новый мир.',
+    'Return to your stories or start a new world.',
+    'Retoma tus historias o empieza un mundo nuevo.',
+    'Retome suas histórias ou comece um novo mundo.',
+  ],
+  privacy: [
+    'Неопубликованные истории видны только вам. В библиотеке — только опубликованные истории.',
+    'Only you can see unpublished stories. The library contains only published stories.',
+    'Solo tú puedes ver las historias sin publicar. La biblioteca solo contiene historias publicadas.',
+    'Só você pode ver histórias não publicadas. A biblioteca contém apenas histórias publicadas.',
+  ],
+  previewHint: [
+    'Проверяем авторский путь без API: личный список → создание → главы → возвращение к истории.',
+    'Try the author flow without an API: my stories → create → chapters → resume.',
+    'Prueba el flujo sin API: mis historias → crear → capítulos → retomar.',
+    'Teste o fluxo sem API: minhas histórias → criar → capítulos → retomar.',
+  ],
+  previewLink: [
+    'Открыть демонстрацию «Моих историй»',
+    'Open “My stories” demo',
+    'Abrir demo de «Mis historias»',
+    'Abrir demonstração de “Minhas histórias”',
+  ],
+  savedStories: [
+    'Сохранённые истории',
+    'Saved stories',
+    'Historias guardadas',
+    'Histórias salvas',
+  ],
+  found: [
+    'Найдено: {count, number}',
+    'Found: {count, number}',
+    'Resultados: {count, number}',
+    'Resultados: {count, number}',
+  ],
+  refresh: [
+    'Обновить список',
+    'Refresh list',
+    'Actualizar lista',
+    'Atualizar lista',
+  ],
+  loading: [
+    'Загружаем ваши истории…',
+    'Loading your stories…',
+    'Cargando tus historias…',
+    'Carregando suas histórias…',
+  ],
+  empty: [
+    'У вас пока нет сохранённых историй',
+    'You have no saved stories yet',
+    'Aún no tienes historias guardadas',
+    'Você ainda não tem histórias salvas',
+  ],
+  emptyHint: [
+    'Начните с мира и персонажей — после сохранения история появится здесь. Неотправленный черновик остаётся в этом браузере на странице создания.',
+    'Start with a world and characters. Saved stories appear here; unsent drafts stay in this browser on the creation page.',
+    'Empieza con un mundo y personajes. Las historias guardadas aparecen aquí; los borradores quedan en este navegador en la página de creación.',
+    'Comece com um mundo e personagens. As histórias salvas aparecem aqui; os rascunhos ficam neste navegador na página de criação.',
+  ],
+  session: [
+    'Нужна действующая сессия',
+    'An active session is required',
+    'Se necesita una sesión activa',
+    'É necessária uma sessão ativa',
+  ],
+  sessionHint: [
+    'Ваши истории доступны только вашему аккаунту. Восстановите сессию того же аккаунта и повторите проверку.',
+    'Your stories are available only to your account. Sign back into the same account and check again.',
+    'Solo tu cuenta puede acceder a tus historias. Vuelve a iniciar sesión con la misma cuenta y comprueba de nuevo.',
+    'Só sua conta pode acessar suas histórias. Entre novamente na mesma conta e verifique outra vez.',
+  ],
+  checkSession: [
+    'Проверить сессию',
+    'Check session',
+    'Comprobar sesión',
+    'Verificar sessão',
+  ],
+  error: [
+    'Не удалось загрузить истории',
+    'Could not load stories',
+    'No se pudieron cargar las historias',
+    'Não foi possível carregar as histórias',
+  ],
+  errorHint: [
+    'Проверьте соединение и попробуйте ещё раз. Ваши сохранённые истории остаются на сервере.',
+    'Check your connection and try again. Your saved stories remain on the server.',
+    'Revisa la conexión e inténtalo de nuevo. Tus historias siguen en el servidor.',
+    'Verifique a conexão e tente novamente. Suas histórias continuam no servidor.',
+  ],
+  errorAlert: [
+    'Не удалось загрузить истории. Проверьте соединение и попробуйте ещё раз.',
+    'Could not load stories. Check your connection and try again.',
+    'No se pudieron cargar las historias. Revisa la conexión e inténtalo de nuevo.',
+    'Não foi possível carregar as histórias. Verifique a conexão e tente novamente.',
+  ],
+  draft: [
+    'Не опубликована · только вам',
+    'Unpublished · only you',
+    'Sin publicar · solo tú',
+    'Não publicada · só você',
+  ],
+  published: ['Опубликована', 'Published', 'Publicada', 'Publicada'],
+  readHint: [
+    'Откройте историю, чтобы продолжить чтение.',
+    'Open the story to continue reading.',
+    'Abre la historia para seguir leyendo.',
+    'Abra a história para continuar lendo.',
+  ],
+  noChaptersHint: [
+    'Пока нет текста глав. Описание мира и персонажей можно изменить в редакторе.',
+    'No chapters yet. Edit the world and characters in the editor.',
+    'Aún no hay capítulos. Puedes editar el mundo y los personajes.',
+    'Ainda não há capítulos. Você pode editar o mundo e os personagens.',
+  ],
+  tags: [
+    'Теги истории',
+    'Story tags',
+    'Etiquetas de la historia',
+    'Tags da história',
+  ],
+  moreTags: [
+    'Ещё тегов: {count, number}',
+    '{count, plural, one {# more tag} other {# more tags}}',
+    '{count, plural, one {# etiqueta más} other {# etiquetas más}}',
+    '{count, plural, one {Mais # tag} other {Mais # tags}}',
+  ],
+  editLabel: [
+    'Редактировать: {title}',
+    'Edit: {title}',
+    'Editar: {title}',
+    'Editar: {title}',
+  ],
+} satisfies Catalog;

@@ -1,0 +1,132 @@
+'use client';
+
+import { ArrowRight, BookOpen, Globe2 } from 'lucide-react';
+import Link from 'next/link';
+
+import type { StorySummary } from '@/shared/api';
+import { commonCopy, useCopy, useLocaleSettings } from '@/shared/lib/i18n';
+import { languageLabel } from '@/shared/lib/language-label';
+import { buttonVariants } from '@/shared/ui/button';
+import { IconTile } from '@/shared/ui/icon-tile';
+import { libraryCopy } from '../config/messages';
+import {
+  addLibraryTag,
+  emptyLibraryFilters,
+  libraryHref,
+} from '../model/filter-stories';
+import type { LibraryFilters } from '../model/filter-stories';
+
+export function StoryCard({
+  story,
+  filters = emptyLibraryFilters,
+}: {
+  story: StorySummary;
+  filters?: LibraryFilters;
+}) {
+  const t = useCopy(libraryCopy);
+  const c = useCopy(commonCopy);
+  const { locale } = useLocaleSettings();
+  const title = story.title || c('untitled');
+  const hasChapters = story.chapterCount > 0;
+  const tags = [...new Set(story.tags)];
+  const excerpt =
+    story.excerpt ||
+    story.world ||
+    (hasChapters ? t('readHint') : t('noChapters'));
+  return (
+    <article className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-background p-5 [overflow-wrap:anywhere] sm:p-6">
+      <IconTile icon={<BookOpen />} />
+      <div className="space-y-2">
+        <h3 className="text-xl leading-snug font-medium tracking-tight">
+          <Link
+            className="inline-flex min-h-11 items-center py-1 underline-offset-4 hover:underline"
+            href={`/stories/${story.id}/`}
+          >
+            {title}
+          </Link>
+        </h3>
+        {story.fandom ? (
+          <Link
+            href={libraryHref({ ...filters, fandom: story.fandom })}
+            scroll={false}
+            className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            {story.fandom}
+          </Link>
+        ) : (
+          <p className="text-sm text-muted-foreground">{c('noFandom')}</p>
+        )}
+      </div>
+      <p className="line-clamp-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+        {excerpt.slice(0, 180)}
+        {excerpt.length > 180 && '…'}
+      </p>
+      {tags.length > 0 && (
+        <div className="space-y-2">
+          <ul aria-label={c('tags')} className="flex flex-wrap gap-2">
+            {tags.slice(0, 3).map((tag) => (
+              <li key={tag} className="max-w-full min-w-0">
+                <Link
+                  className="inline-flex min-h-11 max-w-full items-center rounded-lg bg-muted px-3 py-2 text-sm text-foreground interaction-transition hover:bg-muted-hover"
+                  href={libraryHref(addLibraryTag(filters, tag))}
+                  scroll={false}
+                >
+                  {tag}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {tags.length > 3 && (
+            <details className="group">
+              <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-lg px-2 text-sm text-muted-foreground underline-offset-4 hover:underline">
+                {t('moreTags', { count: tags.length - 3 })}
+              </summary>
+              <ul aria-label={c('tags')} className="flex flex-wrap gap-2 pt-2">
+                {tags.slice(3).map((tag) => (
+                  <li key={tag} className="max-w-full min-w-0">
+                    <Link
+                      href={libraryHref(addLibraryTag(filters, tag))}
+                      scroll={false}
+                      className="inline-flex min-h-11 max-w-full items-center rounded-lg bg-muted px-3 py-2 text-sm text-foreground interaction-transition hover:bg-muted-hover"
+                    >
+                      {tag}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+      <dl className="mt-auto flex flex-wrap gap-x-4 gap-y-2 pt-2 text-sm text-muted-foreground">
+        <div>
+          <dt className="sr-only">{c('language')}</dt>
+          <dd className="flex items-center gap-1.5">
+            <Globe2 aria-hidden="true" className="size-4 shrink-0" />
+            {languageLabel(story.language, locale)}
+          </dd>
+        </div>
+        <div>
+          <dt className="sr-only">{c('chapterCountLabel')}</dt>
+          <dd className="flex items-center gap-1.5">
+            <BookOpen aria-hidden="true" className="size-4 shrink-0" />
+            {c('chapters', { count: story.chapterCount })}
+          </dd>
+        </div>
+      </dl>
+      <div className="border-t border-border pt-4">
+        <Link
+          href={`/stories/${story.id}/`}
+          aria-label={c(hasChapters ? 'readLabel' : 'openLabel', { title })}
+          className={buttonVariants({
+            variant: 'outline',
+            className: 'w-full',
+          })}
+        >
+          {c(hasChapters ? 'read' : 'open')}
+          <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+        </Link>
+      </div>
+    </article>
+  );
+}
