@@ -1,5 +1,19 @@
 import { expect, test } from '@playwright/test';
 import type { BrowserContext } from '@playwright/test';
+import { trackCreationDiagnostics } from '../helpers/creation-diagnostics';
+
+let diagnostics: ReturnType<typeof trackCreationDiagnostics>;
+test.beforeEach(({ page }) => {
+  diagnostics = trackCreationDiagnostics(page);
+});
+test.afterEach(async ({}, testInfo) => {
+  if (testInfo.status !== testInfo.expectedStatus) {
+    console.log(
+      'Creation failure diagnostics:',
+      JSON.stringify(await diagnostics()),
+    );
+  }
+});
 
 type Session = { accountId: number; session: string };
 const sessions = JSON.parse(process.env.FNF_TEST_SESSIONS ?? '{}') as Record<
