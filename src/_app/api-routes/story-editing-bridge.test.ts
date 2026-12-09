@@ -21,7 +21,7 @@ const context = (parts = ['stories', '8']) => ({
 function request(
   headers: Record<string, string> = {},
   body = JSON.stringify(payload),
-  url = 'http://localhost:3000/fanfy/api/stories/8/',
+  url = 'http://localhost:3000/api/stories/8/',
 ) {
   return new Request(url, {
     method: 'PUT',
@@ -152,7 +152,7 @@ test('проверяет фактическое тело, query, пути и м�
         request(
           {},
           undefined,
-          'http://localhost:3000/fanfy/api/stories/8/?revision=3',
+          'http://localhost:3000/api/stories/8/?revision=3',
         ),
         context(),
       )

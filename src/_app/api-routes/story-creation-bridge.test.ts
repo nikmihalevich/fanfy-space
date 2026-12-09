@@ -23,7 +23,7 @@ function request(
   headers: Record<string, string> = {},
   body = JSON.stringify(payload),
 ) {
-  return new Request('http://127.0.0.1:3000/fanfy/api/stories/', {
+  return new Request('http://127.0.0.1:3000/api/stories/', {
     method: 'POST',
     headers: {
       Origin: 'http://127.0.0.1:3000',
@@ -162,7 +162,7 @@ test('нормализованный внутренний URL Next.js не оп�
     getWebOrigin: () => 'http://127.0.0.1:3100',
     fetcher,
   });
-  const incoming = new Request('http://localhost:3100/fanfy/api/stories/', {
+  const incoming = new Request('http://localhost:3100/api/stories/', {
     method: 'POST',
     headers: {
       Origin: 'http://127.0.0.1:3100',

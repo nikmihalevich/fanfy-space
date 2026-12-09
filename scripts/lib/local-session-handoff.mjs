@@ -31,13 +31,13 @@ export async function sessionHandoff(session, port = 3000) {
       return;
     }
     used = true;
-    response.setHeader(
-      'Set-Cookie',
-      `fanfy_session=${session}; Path=/fanfy/; Max-Age=604800; HttpOnly; SameSite=Lax`,
-    );
+    response.setHeader('Set-Cookie', [
+      'fanfy_session=; Path=/fanfy/; Max-Age=0; HttpOnly; SameSite=Lax',
+      `fanfy_session=${session}; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax`,
+    ]);
     response
       .writeHead(303, {
-        Location: `http://127.0.0.1:${port}/fanfy/stories/new/`,
+        Location: `http://127.0.0.1:${port}/stories/new/`,
       })
       .end();
     server.close();

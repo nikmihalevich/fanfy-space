@@ -21,7 +21,7 @@ test('owner-only чтение не кешируется и проверяет а
   vi.stubGlobal('fetch', fetcher);
   expect(await getEditableStory('8')).toEqual({ accountId: 7, story });
   expect(fetcher).toHaveBeenCalledWith(
-    '/fanfy/api/account/stories/8/',
+    '/api/account/stories/8/',
     expect.objectContaining({ credentials: 'same-origin', cache: 'no-store' }),
   );
   await expect(getEditableStory('9')).rejects.toThrow('Invalid editable');
@@ -43,7 +43,7 @@ test('PUT передаёт исходный If-Match, без автоматич�
   vi.stubGlobal('fetch', fetcher);
   expect((await updateStoryMetadata(8, 3, payload)).revision).toBe(4);
   expect(fetcher).toHaveBeenCalledWith(
-    '/fanfy/api/stories/8/',
+    '/api/stories/8/',
     expect.objectContaining({
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'If-Match': '3' },

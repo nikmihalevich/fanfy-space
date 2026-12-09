@@ -22,7 +22,7 @@ async function login(context: BrowserContext, session: Session) {
       name: 'fanfy_session',
       value: session.session,
       domain: '127.0.0.1',
-      path: '/fanfy/',
+      path: '/',
       httpOnly: true,
       secure: false,
       sameSite: 'Lax',
@@ -30,7 +30,7 @@ async function login(context: BrowserContext, session: Session) {
   ]);
 }
 async function create(request: APIRequestContext, title: string) {
-  const response = await request.post('/fanfy/api/stories/', {
+  const response = await request.post('/api/stories/', {
     headers: { Origin: webOrigin },
     data: {
       ...metadata,
@@ -52,7 +52,7 @@ test('владелец меняет все метаданные; избранн�
   await login(context, sessions.author);
   const saved = await create(page.request, 'QA: метаданные до правки');
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/fanfy/my-stories/');
+  await page.goto('/my-stories/');
   await page
     .getByRole('link', { name: 'Редактировать: QA: метаданные до правки' })
     .click();
@@ -74,7 +74,7 @@ test('владелец меняет все метаданные; избранн�
   await expect(
     page.getByText('Изменения сохранены.', { exact: true }),
   ).toBeVisible();
-  const result = await page.request.get(`/fanfy/api/stories/${saved.id}/`);
+  const result = await page.request.get(`/api/stories/${saved.id}/`);
   expect(await result.json()).toMatchObject({
     revision: 1,
     title: 'QA: метаданные после правки',
@@ -95,7 +95,7 @@ test('владелец меняет все метаданные; избранн�
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'QA: метаданные после правки',
   );
-  const catalog = await page.request.get('/fanfy/api/stories/summaries/');
+  const catalog = await page.request.get('/api/stories/summaries/');
   expect(
     ((await catalog.json()) as { id: number }[]).some(
       (entry) => entry.id === saved.id,
@@ -109,7 +109,7 @@ test('две вкладки: 409, сравнение и явное продол�
 }) => {
   await login(context, sessions.author);
   const saved = await create(page.request, 'QA: конфликт');
-  const url = `/fanfy/stories/${saved.id}/edit/`;
+  const url = `/stories/${saved.id}/edit/`;
   page.on('dialog', (dialog) => dialog.accept());
   await page.goto(url);
   await page
@@ -173,14 +173,14 @@ test('потерянный настоящий ответ: reload не повто
   const saved = await create(page.request, 'QA: потеря ответа правки');
   page.on('dialog', (dialog) => dialog.accept());
   let writes = 0;
-  await page.route(`**/fanfy/api/stories/${saved.id}/`, async (route) => {
+  await page.route(`**/api/stories/${saved.id}/`, async (route) => {
     if (route.request().method() !== 'PUT') return route.continue();
     writes++;
     const response = await route.fetch();
     expect(response.status()).toBe(200);
     await route.abort('failed');
   });
-  await page.goto(`/fanfy/stories/${saved.id}/edit/`);
+  await page.goto(`/stories/${saved.id}/edit/`);
   await page
     .getByLabel('Название (обязательно)')
     .fill('QA: сохранено без ответа');
@@ -203,9 +203,9 @@ test('потерянный настоящий ответ: reload не повто
   expect(writes).toBe(1);
   expect(
     (
-      (await (
-        await page.request.get(`/fanfy/api/stories/${saved.id}/`)
-      ).json()) as { revision: number }
+      (await (await page.request.get(`/api/stories/${saved.id}/`)).json()) as {
+        revision: number;
+      }
     ).revision,
   ).toBe(1);
 });
@@ -216,7 +216,7 @@ test('истёкшая и чужая сессии скрывают чернов�
 }) => {
   await login(context, sessions.author);
   const saved = await create(page.request, 'QA: изоляция правки');
-  await page.goto(`/fanfy/stories/${saved.id}/edit/`);
+  await page.goto(`/stories/${saved.id}/edit/`);
   await page.getByLabel('Название (обязательно)').fill('Только мой ввод');
   await login(context, sessions.expired);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -229,10 +229,10 @@ test('истёкшая и чужая сессии скрывают чернов�
   await expect(
     page.getByRole('heading', { name: 'Редактирование недоступно' }),
   ).toBeVisible();
-  const ownerView = `/fanfy/api/account/stories/${saved.id}/`;
+  const ownerView = `/api/account/stories/${saved.id}/`;
   expect((await page.request.get(ownerView)).status()).toBe(404);
   expect((await page.request.head(ownerView)).status()).toBe(404);
-  const forbidden = await page.request.put(`/fanfy/api/stories/${saved.id}/`, {
+  const forbidden = await page.request.put(`/api/stories/${saved.id}/`, {
     headers: { Origin: webOrigin, 'If-Match': '0' },
     data: { ...metadata, expectedAccountId: sessions.other.accountId },
   });
@@ -256,7 +256,7 @@ test('мост не записывает без Origin/If-Match и при зак
 }) => {
   await login(context, sessions.author);
   const saved = await create(page.request, 'QA: защита правки');
-  const url = `/fanfy/api/stories/${saved.id}/`;
+  const url = `/api/stories/${saved.id}/`;
   const data = { ...metadata, expectedAccountId: sessions.author.accountId };
   expect(
     (

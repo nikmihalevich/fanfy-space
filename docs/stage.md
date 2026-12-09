@@ -6,10 +6,10 @@
 ## Возможности и ограничения
 
 - Настоящий синтетический каталог и читалка из аккаунтного Python runtime.
-- Демо: `/fanfy/my-stories/?preview=1`, `/fanfy/stories/new/?preview=1`,
-  `/fanfy/stories/preview/`; данные только в sessionStorage вкладки, без API.
-- `/fanfy/ui-kit/`. Главная показывает commit и ведёт на демо создания/списка.
-- `/fanfy/api/health/`: `200 {"ok":true,"commit":"<40 hex>"}`, когда отвечает
+- Демо: `/my-stories/?preview=1`, `/stories/new/?preview=1`,
+  `/stories/preview/`; данные только в sessionStorage вкладки, без API.
+- `/ui-kit/`. Главная показывает commit и ведёт на демо создания/списка.
+- `/api/health/`: `200 {"ok":true,"commit":"<40 hex>"}`, когда отвечает
   JSON read API; иначе `503`. Не проверяет внешний HTTPS/access.
 
 Stage-сборка возвращает `404` на POST/PUT моста. Личное чтение требует штатную
@@ -93,6 +93,11 @@ fingerprint и ограниченного Docker build context. В него вх
 local launcher, fixtures, healthcheck, relay и requirements lock.
 Также учитываются builder/fingerprint, publisher и stage workflow: изменение
 самого рецепта или способа вызова сборки консервативно меняет fingerprint.
+Учтён и `scripts/lib/local-build-network.mjs`: его локальный opt-in выбирает
+IPv4 CDN только для скачивания Python wheels. В CI он запрещён и по умолчанию
+не меняет аргументы сборки; [локальная инструкция](local-backend.md#локальный-обход-недоступного-cdn-pypi-при-сборке).
+Добавление этого входа меняет fingerprint и требует обычной сборки API/проверок,
+не даёт исключения из совместимости или ручного допуска изменённого Compose.
 Fingerprint v1 — SHA-256 JSON с версией алгоритма, платформой `linux/amd64`,
 target `production` и отсортированными парами «путь, SHA-256 байтов».
 Добавление, удаление, переименование и изменение файла учитываются.
@@ -349,7 +354,8 @@ FNF_STAGE_WEB_ORIGIN=https://files.exitvpn.org
 ```
 
 Это пример, не разрешение переключать маршрут. Порт проверить на занятость;
-Origin без `/fanfy/`. При временном адресе префикс остаётся `/fanfy`.
+Origin без пути. В новой сборке временный внешний префикс `/fanfy` удалён;
+это требует отдельного согласованного [переключения VPS](root-routing.md).
 Origin зарезервирован для будущего входа: запись сейчас закрыта, существующая
 loopback-проверка Origin не ослаблена. Публиковать только `127.0.0.1`, не `0.0.0.0`.
 

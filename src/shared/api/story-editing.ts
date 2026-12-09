@@ -1,4 +1,3 @@
-import { APP_BASE_PATH } from '../config';
 import { ApiError, isMetadata, isStory } from './stories';
 import type { StoryMetadata, Story } from './stories';
 
@@ -12,7 +11,7 @@ export async function getEditableStory(
   signal?: AbortSignal,
 ): Promise<EditableStory> {
   if (!/^[1-9]\d{0,17}$/.test(id)) throw new ApiError(404);
-  const response = await fetch(`${APP_BASE_PATH}/api/account/stories/${id}/`, {
+  const response = await fetch(`/api/account/stories/${id}/`, {
     cache: 'no-store',
     credentials: 'same-origin',
     redirect: 'error',
@@ -45,7 +44,7 @@ export async function updateStoryMetadata(
   revision: number,
   payload: MetadataUpdate,
 ): Promise<Story> {
-  const response = await fetch(`${APP_BASE_PATH}/api/stories/${id}/`, {
+  const response = await fetch(`/api/stories/${id}/`, {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',

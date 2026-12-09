@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { demosEnabled } from '@/shared/config';
 
+import { SiteFooter } from '@/widgets/site-footer';
 import { LanguageSwitcher } from '@/features/language-switcher';
 import { ThemeToggle } from '@/features/theme-toggle';
 import { commonCopy, Text } from '@/shared/lib/i18n';
@@ -25,59 +26,62 @@ export function UiKitPage() {
   if (!demosEnabled()) notFound();
 
   return (
-    <main id="main-content" tabIndex={-1} className="min-h-dvh bg-surface">
-      <header className="border-b border-border bg-background">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-8">
-          <Link href="/" className="text-lg font-medium tracking-tight">
-            Arcon Fanfy
-          </Link>
-          <div className="flex items-center gap-2">
-            <LanguageSwitcher />
-            <ThemeToggle />
+    <div className="flex min-h-dvh flex-col bg-surface">
+      <main id="main-content" tabIndex={-1} className="flex-1">
+        <header className="border-b border-border bg-background">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-8">
+            <Link href="/" className="text-lg font-medium tracking-tight">
+              Arcon Fanfy
+            </Link>
+            <div className="flex items-center gap-2">
+              <LanguageSwitcher />
+              <ThemeToggle />
+            </div>
+          </div>
+        </header>
+        <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-10 sm:px-8 sm:py-14">
+          <div className="flex flex-col gap-4">
+            <div>
+              <ShowcaseBadge />
+            </div>
+            <h1 className="text-4xl font-medium tracking-tight sm:text-5xl">
+              UI kit Fanfy
+            </h1>
+            <p className="max-w-2xl text-muted-foreground">
+              <Text catalog={kitCopy} id="hint" />
+            </p>
+            <nav aria-label="UI kit" className="flex flex-wrap gap-2">
+              {sections.map(([id, label]) => (
+                <a
+                  key={id}
+                  href={`#${id}`}
+                  className={buttonVariants({
+                    variant: 'outline',
+                    size: 'small',
+                  })}
+                >
+                  <Text catalog={kitCopy} id={label} />
+                </a>
+              ))}
+            </nav>
+          </div>
+          <FoundationPreview />
+          <InteractivePreviews />
+          <StatesPreview />
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+            <p>
+              <Text catalog={kitCopy} id="footer" />
+            </p>
+            <Link
+              href="/library/"
+              className={buttonVariants({ variant: 'ghost' })}
+            >
+              <Text catalog={commonCopy} id="backLibrary" />
+            </Link>
           </div>
         </div>
-      </header>
-      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-10 sm:px-8 sm:py-14">
-        <div className="flex flex-col gap-4">
-          <div>
-            <ShowcaseBadge />
-          </div>
-          <h1 className="text-4xl font-medium tracking-tight sm:text-5xl">
-            UI kit Fanfy
-          </h1>
-          <p className="max-w-2xl text-muted-foreground">
-            <Text catalog={kitCopy} id="hint" />
-          </p>
-          <nav aria-label="UI kit" className="flex flex-wrap gap-2">
-            {sections.map(([id, label]) => (
-              <a
-                key={id}
-                href={`#${id}`}
-                className={buttonVariants({
-                  variant: 'outline',
-                  size: 'small',
-                })}
-              >
-                <Text catalog={kitCopy} id={label} />
-              </a>
-            ))}
-          </nav>
-        </div>
-        <FoundationPreview />
-        <InteractivePreviews />
-        <StatesPreview />
-        <footer className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-          <p>
-            <Text catalog={kitCopy} id="footer" />
-          </p>
-          <Link
-            href="/library/"
-            className={buttonVariants({ variant: 'ghost' })}
-          >
-            <Text catalog={commonCopy} id="backLibrary" />
-          </Link>
-        </footer>
-      </div>
-    </main>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

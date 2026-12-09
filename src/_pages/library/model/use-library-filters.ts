@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { APP_BASE_PATH } from '@/shared/config';
-
 import { libraryHref, readLibraryFilters } from './filter-stories';
 import type { LibraryFilters } from './filter-stories';
 
@@ -65,7 +63,7 @@ export function useLibraryFilters(filters: LibraryFilters) {
       window.history[mode === 'push' ? 'pushState' : 'replaceState'](
         null,
         '',
-        `${APP_BASE_PATH}${href}`,
+        href,
       );
     }
   }

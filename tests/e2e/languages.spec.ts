@@ -24,7 +24,7 @@ for (const language of [
   test.describe(`первое посещение: ${language.browser}`, () => {
     test.use({ locale: language.browser });
     test('выбирает язык браузера ещё в серверном HTML', async ({ page }) => {
-      const response = await page.goto('/fanfy/my-stories/?preview=1');
+      const response = await page.goto('/my-stories/?preview=1');
       expect(await response?.text()).toContain(
         `<html lang="${language.locale}"`,
       );
@@ -39,6 +39,37 @@ for (const language of [
   });
 }
 
+test('выбор языка в корне удаляет старую scoped-cookie и сохраняется на главной', async ({
+  page,
+  context,
+}) => {
+  await context.addCookies([
+    {
+      name: 'fanfy_locale',
+      value: 'es',
+      domain: '127.0.0.1',
+      path: '/fanfy/',
+      sameSite: 'Lax',
+    },
+  ]);
+  await page.goto('/my-stories/?preview=1');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await chooseLanguage(page, 'English');
+  const cookies = (await context.cookies()).filter(
+    (cookie) => cookie.name === 'fanfy_locale',
+  );
+  expect(cookies).toHaveLength(1);
+  expect(cookies[0]).toMatchObject({
+    value: 'en',
+    path: '/',
+    sameSite: 'Lax',
+  });
+  const response = await page.goto('/');
+  expect(await response?.text()).toContain('<html lang="en"');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});
+
 test('четыре языка переключаются на месте, выбор переживает переходы и reload', async ({
   page,
 }) => {
@@ -48,16 +79,16 @@ test('четыре языка переключаются на месте, выб
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
-  await page.route('**/fanfy/api/stories/summaries/', (route) => {
+  await page.route('**/api/stories/summaries/', (route) => {
     requests++;
     return route.fulfill({ json: summaries });
   });
-  await page.route('**/fanfy/api/account/stories/summaries/', (route) =>
+  await page.route('**/api/account/stories/summaries/', (route) =>
     route.fulfill({ json: [] }),
   );
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.clock.install();
-  await page.goto('/fanfy/library/?search=USER_QUERY&tag=USER_TAG');
+  await page.goto('/library/?search=USER_QUERY&tag=USER_TAG');
   const search = page.getByRole('searchbox');
   await expect(search).toHaveValue('USER_QUERY');
   // Переключение локали не должно применять поиск раньше его паузы 400 мс.
@@ -130,7 +161,7 @@ test('параметры, персонажи и валидация демофо�
     if (new URL(request.url()).pathname.includes('/api/'))
       requests.push(request.url());
   });
-  await page.goto('/fanfy/stories/new/?preview=1');
+  await page.goto('/stories/new/?preview=1');
   await page.getByLabel('Фандом', { exact: true }).fill('USER_FANDOM');
   await page
     .getByRole('button', { name: 'Добавить персонажа', exact: true })
@@ -189,7 +220,7 @@ test('параметры, персонажи и валидация демофо�
 test('потерянный ответ не запускает новую операцию при переводе и проверяется тем же ID', async ({
   page,
 }) => {
-  await page.goto('/fanfy/stories/new/?preview=1');
+  await page.goto('/stories/new/?preview=1');
   await page.getByLabel('Название (обязательно)').fill('USER_TITLE');
   await page.getByText('Проверить состояния демо', { exact: true }).click();
   await choosePreviewOutcome(page, 'unknown');
@@ -230,14 +261,14 @@ test('потерянный ответ не запускает новую опе�
 test('редактор не теряет ввод и сохраняет исходные данные и ревизию после переключения', async ({
   page,
 }) => {
-  await page.route('**/fanfy/api/account/', (route) =>
+  await page.route('**/api/account/', (route) =>
     route.fulfill({ json: { id: 7 } }),
   );
-  await page.route('**/fanfy/api/account/stories/1/', (route) =>
+  await page.route('**/api/account/stories/1/', (route) =>
     route.fulfill({ json: { accountId: 7, story } }),
   );
   const writes: { payload: unknown; revision: string | undefined }[] = [];
-  await page.route('**/fanfy/api/stories/1/', (route) => {
+  await page.route('**/api/stories/1/', (route) => {
     writes.push({
       payload: route.request().postDataJSON(),
       revision: route.request().headers()['if-match'],
@@ -251,7 +282,7 @@ test('редактор не теряет ввод и сохраняет исхо
     dialogs++;
     void dialog.dismiss();
   });
-  await page.goto('/fanfy/stories/1/edit/');
+  await page.goto('/stories/1/edit/');
   await page.getByLabel('Название (обязательно)').fill('USER_TITLE');
   const key = 'fanfy:editing:v1:account:7:story:1';
   const before = await page.evaluate(
@@ -288,7 +319,7 @@ test('редактор не теряет ввод и сохраняет исхо
 test('меню доступно с клавиатуры, не выходит за экран и работает в обеих темах', async ({
   page,
 }) => {
-  await page.goto('/fanfy/my-stories/?preview=1');
+  await page.goto('/my-stories/?preview=1');
   await page.setViewportSize({ width: 320, height: 900 });
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
@@ -332,7 +363,7 @@ test('запрет cookie не мешает переключать язык те
       },
     });
   });
-  await page.goto('/fanfy/my-stories/?preview=1');
+  await page.goto('/my-stories/?preview=1');
   await chooseLanguage(page, 'Español');
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
@@ -376,7 +407,7 @@ test('переключение языка не меняет ожидающий �
     },
     { key: previewKey, now: Date.now() },
   );
-  await page.goto('/fanfy/my-stories/?preview=1');
+  await page.goto('/my-stories/?preview=1');
   const before = await page.evaluate(
     (key) => sessionStorage.getItem(key),
     previewKey,
@@ -397,7 +428,7 @@ test('переключение языка не меняет ожидающий �
 test('смена языка не принимает кандидата и не меняет тексты сравнения', async ({
   page,
 }) => {
-  await page.goto('/fanfy/stories/new/?preview=1');
+  await page.goto('/stories/new/?preview=1');
   await page.getByLabel('Название (обязательно)').fill('USER_TITLE');
   await page
     .getByRole('button', { name: 'Создать историю', exact: true })
@@ -444,18 +475,18 @@ test('смена языка не принимает кандидата и не �
 test('неизвестный результат настоящего PUT сохраняется при переводе без повторной записи', async ({
   page,
 }) => {
-  await page.route('**/fanfy/api/account/', (route) =>
+  await page.route('**/api/account/', (route) =>
     route.fulfill({ json: { id: 7 } }),
   );
-  await page.route('**/fanfy/api/account/stories/1/', (route) =>
+  await page.route('**/api/account/stories/1/', (route) =>
     route.fulfill({ json: { accountId: 7, story } }),
   );
   let writes = 0;
-  await page.route('**/fanfy/api/stories/1/', (route) => {
+  await page.route('**/api/stories/1/', (route) => {
     writes++;
     return route.abort('failed');
   });
-  await page.goto('/fanfy/stories/1/edit/');
+  await page.goto('/stories/1/edit/');
   await page.getByLabel('Название (обязательно)').fill('USER_TITLE');
   await page
     .getByRole('button', { name: 'Сохранить изменения', exact: true })

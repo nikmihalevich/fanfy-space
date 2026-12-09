@@ -6,23 +6,23 @@ test('Мои истории → редактирование: все поля, �
   page,
 }) => {
   page.on('dialog', (dialog) => dialog.accept());
-  await page.route('**/fanfy/api/account/stories/summaries/', (route) =>
+  await page.route('**/api/account/stories/summaries/', (route) =>
     route.fulfill({ json: [{ ...summaries[0], publicationStatus: 'draft' }] }),
   );
-  await page.route('**/fanfy/api/account/stories/1/', (route) =>
+  await page.route('**/api/account/stories/1/', (route) =>
     route.fulfill({ json: { accountId: 7, story } }),
   );
   let sent:
     | { revision: string | undefined; payload: Record<string, unknown> }
     | undefined;
-  await page.route('**/fanfy/api/stories/1/', (route) => {
+  await page.route('**/api/stories/1/', (route) => {
     sent = {
       revision: route.request().headers()['if-match'],
       payload: route.request().postDataJSON() as Record<string, unknown>,
     };
     return route.fulfill({ json: { ...story, ...sent.payload, revision: 1 } });
   });
-  await page.goto('/fanfy/my-stories/');
+  await page.goto('/my-stories/');
   await page
     .getByRole('link', { name: `Редактировать: ${story.title}` })
     .click();
@@ -90,14 +90,14 @@ test('повреждённое хранилище и отказ доступа �
     sessionStorage.setItem('fanfy:editing:v1:account:7:story:1', 'broken'),
   );
   let denied = false;
-  await page.route('**/fanfy/api/account/stories/1/', (route) =>
+  await page.route('**/api/account/stories/1/', (route) =>
     route.fulfill(
       denied
         ? { status: 404, json: { error: 'Not found' } }
         : { json: { accountId: 7, story } },
     ),
   );
-  await page.goto('/fanfy/stories/1/edit/');
+  await page.goto('/stories/1/edit/');
   await expect(
     page.getByRole('heading', { name: 'Не удалось восстановить черновик' }),
   ).toBeVisible();
@@ -122,14 +122,14 @@ test('недоступное sessionStorage оставляет текст и б�
       throw new DOMException('QuotaExceededError');
     };
   });
-  await page.route('**/fanfy/api/account/stories/1/', (route) =>
+  await page.route('**/api/account/stories/1/', (route) =>
     route.fulfill({ json: { accountId: 7, story } }),
   );
   let requests = 0;
   page.on('request', (request) => {
     if (request.method() === 'PUT') requests++;
   });
-  await page.goto('/fanfy/stories/1/edit/');
+  await page.goto('/stories/1/edit/');
   await page.getByLabel('Название (обязательно)').fill('Не потерять текст');
   await page
     .getByRole('button', { name: 'Сохранить изменения', exact: true })

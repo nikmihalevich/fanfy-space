@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { withLocalComposeBuildHosts } from './local-build-network.mjs';
 
 export const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -34,17 +35,23 @@ export function assertLocalDocker() {
 }
 
 export function compose(project, args, options) {
-  return docker(
-    [
-      'compose',
-      '--env-file',
-      'ops/local-backend/compose.env',
-      '-f',
-      'compose.backend.yaml',
-      '-p',
-      project,
-      ...args,
-    ],
-    options,
+  return withLocalComposeBuildHosts(
+    args,
+    (override) =>
+      docker(
+        [
+          'compose',
+          '--env-file',
+          'ops/local-backend/compose.env',
+          '-f',
+          'compose.backend.yaml',
+          ...override,
+          '-p',
+          project,
+          ...args,
+        ],
+        options,
+      ),
+    { ...process.env, ...options?.env },
   );
 }

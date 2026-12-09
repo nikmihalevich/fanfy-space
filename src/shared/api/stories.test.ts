@@ -26,7 +26,7 @@ test('читает same-origin API без кэша, редиректов и capa
   const controller = new AbortController();
   expect(await listStories(controller.signal)).toHaveLength(1);
   const [url, options] = fetcher.mock.calls[0];
-  expect(url).toBe('/fanfy/api/stories/summaries/');
+  expect(url).toBe('/api/stories/summaries/');
   expect(options).toMatchObject({
     cache: 'no-store',
     credentials: 'same-origin',
@@ -103,7 +103,7 @@ test('читает свои истории только из аккаунтно�
   vi.stubGlobal('fetch', fetcher);
   expect(await listMyStories()).toEqual(rows);
   expect(fetcher).toHaveBeenCalledWith(
-    '/fanfy/api/account/stories/summaries/',
+    '/api/account/stories/summaries/',
     expect.objectContaining({
       credentials: 'same-origin',
       cache: 'no-store',

@@ -33,7 +33,7 @@ const stories: StorySummary[] = [
   },
 ];
 
-beforeEach(() => history.replaceState(null, '', '/fanfy/library/'));
+beforeEach(() => history.replaceState(null, '', '/library/'));
 
 function currentFilters() {
   return readLibraryFilters(new URLSearchParams(location.search));
@@ -63,7 +63,7 @@ test('язык выбирается через список UI kit, примен
 test('неизвестный язык из URL остаётся видимым и выбранным в списке', async () => {
   const user = userEvent.setup();
   const filters = { ...emptyLibraryFilters, language: 'not_a_language' };
-  history.replaceState(null, '', '/fanfy/library/?language=not_a_language');
+  history.replaceState(null, '', '/library/?language=not_a_language');
   render(<LibraryFiltersForm stories={stories} filters={filters} />);
   const language = screen.getByRole('combobox', { name: 'Язык' });
   expect(language).toHaveTextContent('not_a_language');
@@ -196,7 +196,7 @@ test('сброс сразу очищает все условия, в том чи
   history.replaceState(
     null,
     '',
-    '/fanfy/library/?search=История&fandom=Остров&language=missing-language&tag=unknown',
+    '/library/?search=История&fandom=Остров&language=missing-language&tag=unknown',
   );
   render(<LibraryFiltersForm stories={stories} filters={filters} />);
   await user.click(screen.getByRole('button', { name: 'Сбросить фильтры' }));

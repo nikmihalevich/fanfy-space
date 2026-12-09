@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 
 import { choosePreviewOutcome } from '../helpers/select-controls';
 
-const listUrl = '/fanfy/my-stories/?preview=1';
+const listUrl = '/my-stories/?preview=1';
 const key = 'fanfy:story-preview:v1';
 
 async function createFromList(page: Page, outcome = 'success') {
@@ -127,7 +127,7 @@ test('карточка возвращает к последней открыто
     .getByRole('link', { name: 'Продолжить историю', exact: true });
   await expect(resume).toHaveAttribute(
     'href',
-    '/fanfy/stories/preview/?chapter=1#preview-chapter-heading',
+    '/stories/preview/?chapter=1#preview-chapter-heading',
   );
   await resume.click();
   await expect(
@@ -201,7 +201,7 @@ test('ожидание первой главы завершается прямо
   await expect(card).toContainText('Глав: 0');
   await expect(
     card.getByRole('link', { name: 'Открыть историю', exact: true }),
-  ).toHaveAttribute('href', '/fanfy/stories/preview/#preview-generation');
+  ).toHaveAttribute('href', '/stories/preview/#preview-generation');
   await page.clock.fastForward(61_000);
   await expect(card.getByRole('status')).toContainText('Можно продолжить');
   await expect(card).toContainText('Глав: 1');

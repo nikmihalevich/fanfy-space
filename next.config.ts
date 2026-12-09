@@ -1,12 +1,12 @@
 import type { NextConfig } from 'next';
-import { APP_BASE_PATH } from './src/shared/config/index';
+import { version } from './package.json';
 
 const config: NextConfig = {
-  basePath: APP_BASE_PATH,
   trailingSlash: true,
   poweredByHeader: false,
   // Только несекретные build-time значения; обычный production не становится stage.
   env: {
+    FNF_APP_VERSION: version,
     FNF_STAGE_DEMOS: process.env.FNF_STAGE_DEMOS === '1' ? '1' : '0',
     FNF_COMMIT_SHA: /^[a-f0-9]{40}$/.test(process.env.FNF_COMMIT_SHA ?? '')
       ? process.env.FNF_COMMIT_SHA

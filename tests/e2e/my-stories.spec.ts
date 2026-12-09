@@ -16,16 +16,16 @@ test('личные карточки → чтение; общая навигац�
     if (message.type() === 'error') errors.push(message.text());
   });
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.route('**/fanfy/api/account/stories/summaries/', (route) =>
+  await page.route('**/api/account/stories/summaries/', (route) =>
     route.fulfill({ json: ownedStories }),
   );
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: summaries }),
   );
-  await page.route('**/fanfy/api/stories/1/', (route) =>
+  await page.route('**/api/stories/1/', (route) =>
     route.fulfill({ json: story }),
   );
-  await page.goto('/fanfy/my-stories/');
+  await page.goto('/my-stories/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Мои истории',
   );
@@ -53,7 +53,7 @@ test('личные карточки → чтение; общая навигац�
   await page.getByRole('button', { name: 'Переключить тему' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await navigation.getByRole('link', { name: 'Библиотека' }).click();
-  await expect(page).toHaveURL(/\/fanfy\/library\/$/);
+  await expect(page).toHaveURL(/\/library\/$/);
   await expect(
     navigation.getByRole('link', { name: 'Библиотека' }),
   ).toHaveAttribute('aria-current', 'page');
@@ -62,7 +62,7 @@ test('личные карточки → чтение; общая навигац�
   await page.getByRole('button', { name: 'Переключить тему' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('link', { name: `Читать: ${story.title}` }).click();
-  await expect(page).toHaveURL(/\/fanfy\/stories\/1\/$/);
+  await expect(page).toHaveURL(/\/stories\/1\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(story.title);
   expect(errors).toEqual([]);
 });
@@ -71,11 +71,11 @@ test('загрузка → пустой список и переход к соз
   page,
 }) => {
   const ready = Promise.withResolvers<void>();
-  await page.route('**/fanfy/api/account/stories/summaries/', async (route) => {
+  await page.route('**/api/account/stories/summaries/', async (route) => {
     await ready.promise;
     await route.fulfill({ json: [] });
   });
-  await page.goto('/fanfy/my-stories/');
+  await page.goto('/my-stories/');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Загружаем ваши истории…',
   );
@@ -94,7 +94,7 @@ test('загрузка → пустой список и переход к соз
     .getByRole('link', { name: 'Создать историю' });
   await create.focus();
   await create.press('Enter');
-  await expect(page).toHaveURL(/\/fanfy\/stories\/new\/$/);
+  await expect(page).toHaveURL(/\/stories\/new\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Создать историю',
   );
@@ -105,7 +105,7 @@ test('ошибка требует повтора; истёкшая сессия 
 }) => {
   let state: 'error' | 'ready' | 'session' = 'error';
   let requests = 0;
-  await page.route('**/fanfy/api/account/stories/summaries/', (route) => {
+  await page.route('**/api/account/stories/summaries/', (route) => {
     requests++;
     return route.fulfill(
       state === 'ready'
@@ -116,7 +116,7 @@ test('ошибка требует повтора; истёкшая сессия 
           },
     );
   });
-  await page.goto('/fanfy/my-stories/');
+  await page.goto('/my-stories/');
   await expect(
     page.getByRole('heading', { name: 'Не удалось загрузить истории' }),
   ).toBeVisible();
@@ -145,7 +145,7 @@ test('длинные метаданные, увеличенный шрифт и 
 }) => {
   const longText = 'ОченьДлинноеНазвание'.repeat(30);
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
-  await page.route('**/fanfy/api/account/stories/summaries/', (route) =>
+  await page.route('**/api/account/stories/summaries/', (route) =>
     route.fulfill({
       json: [
         {
@@ -158,7 +158,7 @@ test('длинные метаданные, увеличенный шрифт и 
       ],
     }),
   );
-  await page.goto('/fanfy/my-stories/');
+  await page.goto('/my-stories/');
   await expect(page.getByRole('article')).toHaveCount(1);
   for (const viewport of [
     { width: 320, height: 740 },

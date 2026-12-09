@@ -19,6 +19,7 @@ test('оболочка показывает текущий раздел, тем�
     within(navigation).getByRole('link', { name: 'Библиотека' }),
   ).not.toHaveAttribute('aria-current');
   expect(screen.getAllByRole('main')).toHaveLength(1);
+  expect(screen.getAllByRole('contentinfo')).toHaveLength(1);
   expect(
     screen.getByRole('button', { name: 'Переключить тему' }),
   ).toBeInTheDocument();
@@ -32,11 +33,14 @@ test('оболочка показывает текущий раздел, тем�
       <main>Публичные истории</main>
     </LibraryLayout>,
   );
-  expect(screen.getByRole('link', { name: 'Библиотека' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
+  const updatedNavigation = screen.getByRole('navigation', {
+    name: 'Основная навигация',
+  });
+  expect(
+    within(updatedNavigation).getByRole('link', { name: 'Библиотека' }),
+  ).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: 'Мои истории' })).not.toHaveAttribute(
     'aria-current',
   );
+  expect(screen.getAllByRole('contentinfo')).toHaveLength(1);
 });

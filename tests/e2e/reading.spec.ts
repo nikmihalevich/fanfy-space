@@ -10,11 +10,11 @@ import {
 
 test('загрузка каталога сменяется пустым состоянием', async ({ page }) => {
   const ready = Promise.withResolvers<void>();
-  await page.route('**/fanfy/api/stories/summaries/', async (route) => {
+  await page.route('**/api/stories/summaries/', async (route) => {
     await ready.promise;
     await route.fulfill({ json: [] });
   });
-  await page.goto('/fanfy/library/');
+  await page.goto('/library/');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Загружаем каталог…',
   );
@@ -31,11 +31,11 @@ test('поиск и совмещённые фильтры сохраняются
   page,
 }) => {
   let requests = 0;
-  await page.route('**/fanfy/api/stories/summaries/', (route) => {
+  await page.route('**/api/stories/summaries/', (route) => {
     requests++;
     return route.fulfill({ json: summaries });
   });
-  await page.goto('/fanfy/library/?fandom=Остров');
+  await page.goto('/library/?fandom=Остров');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Найдено: 1',
   );
@@ -74,10 +74,10 @@ test('поиск и совмещённые фильтры сохраняются
 test('несуществующий фильтр даёт пустую выдачу и возможность сброса', async ({
   page,
 }) => {
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: summaries }),
   );
-  await page.goto('/fanfy/library/?tag=unknown');
+  await page.goto('/library/?tag=unknown');
   await expect(
     page.getByRole('heading', { name: 'Ничего не найдено' }),
   ).toBeVisible();
@@ -96,13 +96,13 @@ test('ошибка каталога требует явного повтора, 
 }) => {
   let requests = 0;
   let failing = true;
-  await page.route('**/fanfy/api/stories/summaries/', (route) => {
+  await page.route('**/api/stories/summaries/', (route) => {
     requests++;
     return route.fulfill({
       json: failing ? { unexpected: 'INTERNAL_SECRET' } : summaries,
     });
   });
-  await page.goto('/fanfy/library/');
+  await page.goto('/library/');
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
     'Не удалось загрузить данные',
   );
@@ -121,11 +121,11 @@ test('глава выбирается по id, обновлению и back/forw
   page,
 }) => {
   let requests = 0;
-  await page.route('**/fanfy/api/stories/1/', (route) => {
+  await page.route('**/api/stories/1/', (route) => {
     requests++;
     return route.fulfill({ json: story });
   });
-  await page.goto('/fanfy/stories/1/?chapter=21');
+  await page.goto('/stories/1/?chapter=21');
   await expect(
     page.getByRole('heading', { name: 'Огонь', exact: true }),
   ).toBeVisible();
@@ -178,7 +178,7 @@ test('глава выбирается по id, обновлению и back/forw
   await expect(
     page.getByRole('heading', { name: 'Огонь', exact: true }),
   ).toBeVisible();
-  await page.goto('/fanfy/stories/1/?chapter=999');
+  await page.goto('/stories/1/?chapter=999');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Такой главы нет. Открыта первая глава.',
   );
@@ -193,7 +193,7 @@ test('читалка различает загрузку, временный о�
   const ready = Promise.withResolvers<void>();
   let requests = 0;
   let failing = true;
-  await page.route('**/fanfy/api/stories/1/', async (route) => {
+  await page.route('**/api/stories/1/', async (route) => {
     requests++;
     if (failing) {
       await ready.promise;
@@ -202,7 +202,7 @@ test('читалка различает загрузку, временный о�
       await route.fulfill({ json: { ...story, chapters: [] } });
     }
   });
-  await page.goto('/fanfy/stories/1/');
+  await page.goto('/stories/1/');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Загружаем историю…',
   );
@@ -219,10 +219,10 @@ test('читалка различает загрузку, временный о�
   await expect(
     page.getByRole('navigation', { name: 'Навигация по главам' }),
   ).toHaveCount(0);
-  await page.route('**/fanfy/api/stories/4/', (route) =>
+  await page.route('**/api/stories/4/', (route) =>
     route.fulfill({ status: 404, json: { error: 'Not found' } }),
   );
-  await page.goto('/fanfy/stories/4/');
+  await page.goto('/stories/4/');
   await expect(
     page.getByRole('heading', { name: 'История недоступна' }),
   ).toBeVisible();
@@ -236,10 +236,10 @@ test('длинный текст не создаёт горизонтальный
   page,
 }) => {
   const title = 'ДлинноеНазвание'.repeat(30);
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: [{ ...summaries[0], title, tags: [title] }] }),
   );
-  await page.route('**/fanfy/api/stories/1/', (route) =>
+  await page.route('**/api/stories/1/', (route) =>
     route.fulfill({
       json: {
         ...story,
@@ -258,7 +258,7 @@ test('длинный текст не создаёт горизонтальный
   );
   await page.setViewportSize({ width: 375, height: 812 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/fanfy/library/');
+  await page.goto('/library/');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Найдено: 1',
   );
@@ -299,13 +299,13 @@ test('длинный текст не создаёт горизонтальный
 test('поиск, оглавление и переход главы доступны с клавиатуры', async ({
   page,
 }) => {
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: summaries }),
   );
-  await page.route('**/fanfy/api/stories/1/', (route) =>
+  await page.route('**/api/stories/1/', (route) =>
     route.fulfill({ json: story }),
   );
-  await page.goto('/fanfy/library/');
+  await page.goto('/library/');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'К содержимому' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -320,7 +320,7 @@ test('поиск, оглавление и переход главы доступ
   const storyLink = page.getByRole('link', { name: story.title, exact: true });
   await storyLink.focus();
   await storyLink.press('Enter');
-  await expect(page).toHaveURL(/\/fanfy\/stories\/1\/$/);
+  await expect(page).toHaveURL(/\/stories\/1\/$/);
   await expect(page.getByRole('article')).toBeVisible();
   const contentsButton = page
     .getByRole('navigation', { name: 'Навигация по главам' })
@@ -346,7 +346,7 @@ test('поиск, оглавление и переход главы доступ
 test('без настроенного backend каталог и читалка показывают управляемую ошибку', async ({
   page,
 }) => {
-  for (const path of ['/fanfy/library/', '/fanfy/stories/1/']) {
+  for (const path of ['/library/', '/stories/1/']) {
     await page.goto(path);
     await expect(page.getByRole('main').getByRole('alert')).toContainText(
       'Не удалось загрузить данные',

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 
 import { choosePreviewOutcome } from '../helpers/select-controls';
 
-const creationUrl = '/fanfy/stories/new/?preview=1';
+const creationUrl = '/stories/new/?preview=1';
 const storageKey = 'fanfy:story-preview:v1';
 
 async function createStory(page: Page, outcome = 'success') {
@@ -253,7 +253,7 @@ test('потерянный ответ не повторяется: после re
 test('прямой вход без демо, возврат к начатой истории и явный перезапуск', async ({
   page,
 }) => {
-  await page.goto('/fanfy/stories/preview/');
+  await page.goto('/stories/preview/');
   await expect(
     page.getByRole('heading', { name: 'Начнём с вашей идеи' }),
   ).toBeVisible();
