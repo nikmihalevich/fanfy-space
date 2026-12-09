@@ -94,6 +94,26 @@ export function testCompatibility(from, to, commit) {
       ]);
       docker(['rm', '-f', project]);
       running = false;
+      // Отдельный QA runtime читает результат launcher без initialize/prepare_database.
+      // Его разрешающая синтетические аккаунты policy не попадает в stage-процесс.
+      console.log(
+        docker(
+          [
+            'run',
+            '--rm',
+            ...runArgs,
+            '--mount',
+            driver,
+            '--entrypoint',
+            'python',
+            api,
+            '-B',
+            '/qa/compatibility.py',
+            'post-bootstrap',
+          ],
+          { capture: true },
+        ),
+      );
     }
     return {
       schemaVersion: 1,

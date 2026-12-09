@@ -23,6 +23,7 @@ import {
 import {
   assertSameBaseline,
   parseReleaseEnv,
+  publicationPlan,
   selectApi,
   suite,
   transitionDecision,
@@ -161,7 +162,7 @@ test('точная направленная пара разрешает forward 
   validateReport(release, bytes);
   assert.equal(transitionDecision(release, bytes, report.from), 'allow');
   assert.equal(
-    transitionDecision(release, bytes, report.to, 'rollback'),
+    transitionDecision(release, bytes, report.to, 'rollback', release.previous),
     'allow',
   );
   assert.equal(
@@ -186,6 +187,84 @@ test('точная направленная пара разрешает forward 
     }),
     'manual:installed-source-mismatch',
   );
+});
+
+test('rollback требует точный проверенный пакет цели, а не только правильный источник', () => {
+  for (const mode of ['tested-transition', 'same-api']) {
+    const { release, bytes, report } = fixture();
+    if (mode === 'same-api') {
+      release.mode = mode;
+      release.api = release.previous.api;
+      release.compatibility = null;
+      report.to.api = release.api;
+    }
+    for (const target of [
+      undefined,
+      { ...release.previous, release: ref('release', '9') },
+      { ...release.previous, commit: '9'.repeat(40) },
+      { ...release.previous, api: ref('api', '9') },
+      { ...release.previous, composeSha256: '9'.repeat(64) },
+    ]) {
+      assert.equal(
+        transitionDecision(
+          release,
+          mode === 'same-api' ? null : bytes,
+          report.to,
+          'rollback',
+          target,
+        ),
+        'manual:rollback-target-mismatch',
+      );
+    }
+    assert.equal(
+      transitionDecision(
+        release,
+        mode === 'same-api' ? null : bytes,
+        report.to,
+        'rollback',
+        release.previous,
+      ),
+      'allow',
+    );
+  }
+});
+
+test('rerun после push и failed/cancelled сохраняет predecessor и повторяет проверки с новым provenance', () => {
+  for (const mode of ['bootstrap', 'same-api', 'tested-transition']) {
+    const { release } = fixture();
+    release.mode = mode;
+    if (mode === 'bootstrap') release.previous = null;
+    if (mode === 'same-api') release.api = release.previous.api;
+    const observed = {
+      ...release,
+      metadata: release,
+      release: ref('release', '8'),
+    };
+    const plan = publicationPlan(observed, release.commit);
+    assert.equal(plan.recovery, true);
+    assert.deepEqual(plan.previous, release.previous);
+    assert.notEqual(plan.previous?.release, observed.release);
+    // Повторная неуспешная попытка не должна удлинять цепочку.
+    const retry = {
+      ...observed,
+      metadata: { ...release, provenance: { ...provenance, runAttempt: '2' } },
+    };
+    assert.deepEqual(publicationPlan(retry, release.commit), plan);
+    assertSameBaseline(observed, observed);
+    assert.throws(() =>
+      assertSameBaseline(observed, {
+        ...observed,
+        release: ref('release', '9'),
+      }),
+    );
+    assert.equal(publicationPlan(observed, '9'.repeat(40)).recovery, false);
+  }
+  const publisher = readFileSync('scripts/publish-stage-v2.mjs', 'utf8');
+  assert.doesNotMatch(publisher, /process\.exit/);
+  assert.match(publisher, /publicationPlan\(observed, sha\)/);
+  assert.match(publisher, /recovery \? observed\.api/);
+  assert.match(publisher, /testCompatibility\([\s\S]*api: previous\.api/);
+  assert.match(publisher, /runAttempt: process\.env\.GITHUB_RUN_ATTEMPT/);
 });
 
 test('отказ совместимости, подмена отчёта, иной digest или направление закрывают допуск', () => {

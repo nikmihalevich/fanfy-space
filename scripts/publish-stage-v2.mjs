@@ -17,6 +17,7 @@ import { readStageBaseline } from './lib/stage-release-reader.mjs';
 import {
   assertSameBaseline,
   image,
+  publicationPlan,
   selectApi,
   validateRelease,
   validateReport,
@@ -49,14 +50,9 @@ function freshness(previous) {
     'Устаревший или неизвестный release: продвижение запрещено',
   );
 }
-const previous = readStageBaseline(`${repository}-release`);
-freshness(previous);
-if (previous?.commit === sha && previous.metadata) {
-  console.log(
-    'Этот commit уже опубликован в v2; повторная сборка не требуется.',
-  );
-  process.exit(0);
-}
+const observed = readStageBaseline(`${repository}-release`);
+freshness(observed);
+const { previous, recovery } = publicationPlan(observed, sha);
 const inputs = apiInputs(projectRoot);
 const fingerprint = apiFingerprint(inputs);
 const historicalInputs = previous?.metadata
@@ -68,15 +64,25 @@ if (historicalInputs)
     previous.metadata.apiInputs.paths,
     'В историческом manifest есть отсутствующие файлы',
   );
-const selection = selectApi(
-  previous,
-  fingerprint,
-  historicalInputs ? apiFingerprint(historicalInputs) : undefined,
-);
-if (selection === 'reuse') docker(['pull', previous.api]);
+const selection = recovery
+  ? 'reuse'
+  : selectApi(
+      previous,
+      fingerprint,
+      historicalInputs ? apiFingerprint(historicalInputs) : undefined,
+    );
+if (recovery) {
+  assert.equal(fingerprint, observed.metadata.apiInputsSha256);
+  assert.deepEqual(
+    inputs.map(({ path }) => path),
+    observed.metadata.apiInputs.paths,
+  );
+}
+const reusedApi = recovery ? observed.api : previous?.api;
+if (selection === 'reuse') docker(['pull', reusedApi]);
 const testEnv = { ...process.env };
 delete testEnv.FNF_STAGE_TEST_API_IMAGE;
-if (selection === 'reuse') testEnv.FNF_STAGE_TEST_API_IMAGE = previous.api;
+if (selection === 'reuse') testEnv.FNF_STAGE_TEST_API_IMAGE = reusedApi;
 execFileSync(process.execPath, ['scripts/test-stage.mjs'], {
   cwd: projectRoot,
   stdio: 'inherit',
@@ -99,7 +105,7 @@ function publish(local, kind) {
 }
 const web = publish('fanfy-stage-web:qa', 'web');
 const api =
-  selection === 'reuse' ? previous.api : publish('fanfy-stage-api:qa', 'api');
+  selection === 'reuse' ? reusedApi : publish('fanfy-stage-api:qa', 'api');
 const compose = readFileSync(join(projectRoot, 'compose.stage.yaml'));
 const composeSha256 = sha256(compose);
 let report = null;
@@ -176,7 +182,7 @@ try {
   ]);
   docker(['push', tag]);
   const current = readStageBaseline(`${repository}-release`);
-  assertSameBaseline(previous, current);
+  assertSameBaseline(observed, current);
   freshness(current);
   // Старый :dev намеренно не обновляется, даже при bootstrap.
   docker(['tag', tag, `${repository}-release:dev-v2`]);

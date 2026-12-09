@@ -14,6 +14,16 @@ export function assertSameBaseline(previous, current) {
   );
 }
 
+export function publicationPlan(observed, sha) {
+  const recovery = observed?.commit === sha && Boolean(observed.metadata);
+  // Не делаем новый переход от непринятого пакета к нему самому:
+  // сохраняем исходный predecessor, а проверки и provenance выполняем заново.
+  return {
+    recovery: Boolean(recovery),
+    previous: recovery ? observed.metadata.previous : observed,
+  };
+}
+
 export function validateProvenance(value) {
   assert.equal(value.repository, 'nikmihalevich/fanfy-space');
   assert.equal(value.workflow, '.github/workflows/stage.yml');
@@ -134,6 +144,7 @@ export function transitionDecision(
   reportBytes,
   installed,
   direction = 'forward',
+  rollbackTarget,
 ) {
   assert.ok(['forward', 'rollback'].includes(direction));
   assert.ok(
@@ -156,6 +167,15 @@ export function transitionDecision(
     installed.composeSha256 !== source.composeSha256
   )
     return 'manual:installed-source-mismatch';
+  if (
+    direction === 'rollback' &&
+    (!rollbackTarget ||
+      rollbackTarget.release !== release.previous.release ||
+      rollbackTarget.commit !== release.previous.commit ||
+      rollbackTarget.api !== from.api ||
+      rollbackTarget.composeSha256 !== from.composeSha256)
+  )
+    return 'manual:rollback-target-mismatch';
   return 'allow';
 }
 

@@ -28,13 +28,18 @@ spec.loader.exec_module(stage)
 assert server.__file__ == "/app/backend/server.py"
 assert DATA.joinpath("qa-isolated-volume").is_file(), "QA volume marker is required"
 phase = sys.argv[1]
-assert phase in ("previous", "candidate", "previous-on-updated-db")
-# prepare_database rejects an unknown nonempty volume; marker is outside /data.
-DATA.joinpath("qa-isolated-volume").unlink()
-public = stage.prepare_database(server)
-DATA.joinpath("qa-isolated-volume").touch()
+verify_only = phase == "post-bootstrap"
+assert phase in ("previous", "candidate", "previous-on-updated-db", "post-bootstrap")
 state_file = DATA / "qa-state.json"
 state = json.loads(state_file.read_text()) if state_file.exists() else None
+# prepare_database rejects an unknown nonempty volume; marker is outside /data.
+if verify_only:
+    assert state is not None
+    public = state["public"]
+else:
+    DATA.joinpath("qa-isolated-volume").unlink()
+    public = stage.prepare_database(server)
+    DATA.joinpath("qa-isolated-volume").touch()
 with server.connect() as db:
     if state is None:
         owner = credit_ledger.get_or_create(db, "synthetic-compat-owner")
@@ -42,8 +47,26 @@ with server.connect() as db:
         state = {
             "owner": owner, "foreign": foreign,
             "stories": [],
+            "public": public,
         }
-    assert credit_ledger.get_or_create(db, "synthetic-compat-owner") == state["owner"]
+    for snapshot in state.get("rows", []):
+        actual = db.execute(snapshot["query"], (snapshot["id"],)).fetchall()
+        assert len(actual) == len(snapshot["rows"]), "Bootstrap/migration lost rows"
+        for row, expected in zip(actual, snapshot["rows"]):
+            assert all(row[key] == value for key, value in expected.items()), "Bootstrap/migration changed persisted data"
+    for saved in state.get("rejectedSessions", []):
+        row = db.execute("SELECT expires FROM oidc_sessions WHERE token_hash=?",
+                         (oidc.digest(saved["token"]),)).fetchone()
+        if saved["kind"] == "revoked":
+            assert row is None, "Migration restored revoked session"
+        else:
+            assert row is None or row["expires"] <= saved["expires"], "Migration extended expired session"
+    for token, expires in state.get("sessionExpiries", []):
+        row = db.execute("SELECT expires FROM oidc_sessions WHERE token_hash=?",
+                         (oidc.digest(token),)).fetchone()
+        assert row is not None and row["expires"] == expires, "Migration changed session expiry"
+    assert db.execute("SELECT id FROM credit_accounts WHERE google_sub=?",
+                      ("synthetic-compat-owner",)).fetchone()[0] == state["owner"]
     before_balance = credit_ledger.balance(db, state["owner"])
     balances = [credit_ledger.balance(db, state[key]) for key in ("owner", "foreign")]
     if "balances" in state:
@@ -73,6 +96,7 @@ Path(os.environ["FANFY_SECURITY_POLICY"]).write_text(json.dumps({
     **security_limits.DEFAULT_POLICY, "enabled": False,
 }))
 if "session" not in state:
+    assert not verify_only
     with server.connect() as db:
         state["session"] = oidc.create_session(db, "synthetic-compat-owner")
         state["foreignSession"] = oidc.create_session(db, "synthetic-compat-foreign")
@@ -105,6 +129,11 @@ try:
     request("GET", "account", 401)
     request("GET", "account", 401, token="unknown")
     request("GET", "account", 200, token=state["session"])
+    for token in (None, state["session"], state["foreignSession"]):
+        summaries = request("GET", "stories/summaries", 200, token=token)
+        assert sorted(item["id"] for item in summaries) == sorted(public), "Private data leaked into catalog"
+    for saved in state.get("rejectedSessions", []):
+        request("GET", "account", 401, token=saved["token"])
     public_stories = [request("GET", f"stories/{sid}", 200) for sid in public]
     if "publicStories" in state:
         assert public_stories == state["publicStories"], "Migration changed public data"
@@ -117,11 +146,15 @@ try:
         current = request("GET", f"stories/{sid}", 200, token=state["session"])
         for key in ("title", "revision", "chapters"):
             assert current[key] == saved[key], (phase, sid, key)
-        replay = request("POST", "stories", 200, saved["qaPayload"], state["session"])
-        assert replay["id"] == sid
+        if not verify_only:
+            replay = request("POST", "stories", 200, saved["qaPayload"], state["session"])
+            assert replay["id"] == sid
         request("GET", f"stories/{sid}", 404)
         request("GET", f"stories/{sid}", 404, token=state["foreignSession"])
         request("GET", f"account/stories/{sid}", 404, token=state["foreignSession"])
+    if verify_only:
+        print(json.dumps({"phase": phase, "result": "passed", "stories": len(state["stories"])}))
+        sys.exit(0)
     metadata = {
         "title": phase, "language": "ru", "fandom": "", "world": "QA world",
         "characters": [], "tags": ["qa"], "favorite": False,
@@ -165,10 +198,30 @@ try:
         assert credit_ledger.balance(db, state["owner"]) == before_balance
         assert db.execute("SELECT count(*) FROM generation_jobs").fetchone()[0] == 0
         assert db.execute("SELECT count(*) FROM credit_reservations").fetchone()[0] == 0
-        expired = oidc.create_session(db, "synthetic-compat-owner")
-        db.execute("UPDATE oidc_sessions SET expires=0 WHERE token_hash=?", (oidc.digest(expired),))
         revoked = oidc.create_session(db, "synthetic-compat-owner")
         oidc.logout(db, revoked)
+        expired = oidc.create_session(db, "synthetic-compat-owner")
+        db.execute("UPDATE oidc_sessions SET expires=0 WHERE token_hash=?", (oidc.digest(expired),))
+        state.setdefault("rejectedSessions", []).extend([
+            {"token": revoked, "kind": "revoked"},
+            {"token": expired, "kind": "expired", "expires": 0},
+        ])
+        state["sessionExpiries"] = [
+            [state[key], db.execute("SELECT expires FROM oidc_sessions WHERE token_hash=?",
+                                   (oidc.digest(state[key]),)).fetchone()["expires"]]
+            for key in ("session", "foreignSession")
+        ]
+        state["rows"] = []
+        for saved in state["stories"]:
+            for query in (
+                "SELECT * FROM stories WHERE id=?",
+                "SELECT * FROM chapters WHERE story_id=? ORDER BY id",
+                "SELECT * FROM story_account_owners WHERE story_id=? ORDER BY account_id",
+            ):
+                state["rows"].append({
+                    "query": query, "id": saved["id"],
+                    "rows": [dict(row) for row in db.execute(query, (saved["id"],))],
+                })
     request("GET", "account", 401, token=expired)
     request("GET", "account", 401, token=revoked)
     # Denied/expired sessions remain denied with the real access policy and OIDC.

@@ -177,7 +177,7 @@ test('workflow держит общую блокировку и проверяе�
   assert.match(publisher, /canPromoteStage\(\s*sha,[\s\S]*previous\?\.commit/);
   assert.match(
     publisher.slice(current, guard),
-    /assertSameBaseline\(previous, current\)/,
+    /assertSameBaseline\(observed, current\)/,
   );
   assert.equal(
     publisher.match(/docker\(\['push', `\$\{repository\}-release:dev-v2`\]/g)
