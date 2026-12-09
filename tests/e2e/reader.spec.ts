@@ -12,7 +12,12 @@ test('одно оглавление меняет компоновку, сохр�
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/fanfy/stories/1/?chapter=21');
-  const contents = page.getByRole('group', { name: 'Оглавление истории' });
+  const contentsNavigation = page.getByRole('navigation', {
+    name: 'Оглавление истории',
+  });
+  const contents = contentsNavigation.getByRole('group', {
+    name: 'Оглавление истории',
+  });
   const article = page.getByRole('article');
   const navigation = page.getByRole('navigation', {
     name: 'Навигация по главам',
@@ -20,6 +25,7 @@ test('одно оглавление меняет компоновку, сохр�
   await expect(article).toContainText('Свет за горизонтом.');
   const initialRequests = requests;
   await expect(page.getByRole('banner')).toHaveCount(1);
+  await expect(contentsNavigation).toHaveCount(1);
   await expect(contents).toHaveCount(1);
   await expect(contents).toHaveAttribute('open');
   await expect(
@@ -39,6 +45,7 @@ test('одно оглавление меняет компоновку, сохр�
   ).toBeFocused();
   await expect(contents).toHaveAttribute('open');
   await page.setViewportSize({ width: 375, height: 812 });
+  await expect(contentsNavigation).toBeVisible();
   await expect(contents).not.toHaveAttribute('open');
   const mobileContentsBox = await contents.boundingBox();
   const mobileArticleBox = await article.boundingBox();
