@@ -1,5 +1,5 @@
 import { createRef } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 
@@ -19,11 +19,18 @@ test('одно нативное оглавление выделяет главу
       focusChapter={vi.fn()}
     />,
   );
+  const navigation = screen.getByRole('navigation', {
+    name: 'Оглавление истории',
+  });
+  expect(
+    within(navigation).getByRole('group', { name: 'Оглавление истории' }),
+  ).toBeInTheDocument();
   expect(
     screen.getAllByRole('group', { name: 'Оглавление истории' }),
   ).toHaveLength(1);
   await userEvent.click(screen.getByText('Содержание · 2'));
   expect(contents.current).toHaveAttribute('open');
+  expect(within(navigation).getAllByRole('link')).toHaveLength(2);
   expect(screen.getByRole('link', { name: '2. Без названия' })).toHaveAttribute(
     'aria-current',
     'page',

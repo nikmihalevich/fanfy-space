@@ -22,7 +22,10 @@ export function ChapterContents({
 }) {
   const c = useCopy(commonCopy);
   return (
-    <aside className="min-w-0 lg:sticky lg:top-6 lg:self-start">
+    <nav
+      aria-label={c('contentsLabel')}
+      className="min-w-0 lg:sticky lg:top-6 lg:self-start"
+    >
       <details
         ref={contentsRef}
         aria-label={c('contentsLabel')}
@@ -53,6 +56,6 @@ export function ChapterContents({
           ))}
         </ol>
       </details>
-    </aside>
+    </nav>
   );
 }
