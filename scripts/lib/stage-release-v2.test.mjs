@@ -267,6 +267,23 @@ test('rerun после push и failed/cancelled сохраняет predecessor �
   assert.match(publisher, /runAttempt: process\.env\.GITHUB_RUN_ATTEMPT/);
 });
 
+test('настоящий publisher восстанавливает публикацию после сбоя за push и не затирает новый указатель', () => {
+  for (const mode of ['bootstrap', 'same-api', 'tested-transition']) {
+    for (const stale of [false, true]) {
+      execFileSync(
+        process.execPath,
+        [
+          '--experimental-test-module-mocks',
+          'scripts/fixtures/stage-publish-recovery.mjs',
+          mode,
+          stale ? 'stale' : 'unchanged',
+        ],
+        { stdio: 'pipe' },
+      );
+    }
+  }
+});
+
 test('отказ совместимости, подмена отчёта, иной digest или направление закрывают допуск', () => {
   for (const change of [
     (r) => {
