@@ -25,6 +25,7 @@ export const apiInputPaths = [
   'scripts/lib/stage-api-inputs.mjs',
   'scripts/test-stage.mjs',
   'scripts/publish-stage-v2.mjs',
+  'scripts/lib/stage-actions.mjs',
   '.github/workflows/stage.yml',
 ];
 

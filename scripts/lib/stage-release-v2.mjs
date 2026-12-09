@@ -14,13 +14,27 @@ export function assertSameBaseline(previous, current) {
   );
 }
 
-export function publicationPlan(observed, sha) {
-  const recovery = observed?.commit === sha && Boolean(observed.metadata);
+export async function publicationPlan(observed, sha, readAttempt) {
+  const matching = observed?.commit === sha && Boolean(observed.metadata);
+  if (!matching) return { retain: false, recovery: false, previous: observed };
+  const attempt = await readAttempt(observed.metadata);
+  assert.equal(
+    attempt.status,
+    'completed',
+    'Исходная Actions-попытка ещё не завершена; указатель не меняется',
+  );
+  if (attempt.conclusion === 'success')
+    return { retain: true, recovery: false, previous: observed };
+  assert.ok(
+    ['failure', 'cancelled'].includes(attempt.conclusion),
+    'Неизвестный результат Actions-попытки; восстановление запрещено',
+  );
   // Не делаем новый переход от непринятого пакета к нему самому:
   // сохраняем исходный predecessor, а проверки и provenance выполняем заново.
   return {
-    recovery: Boolean(recovery),
-    previous: recovery ? observed.metadata.previous : observed,
+    retain: false,
+    recovery: true,
+    previous: observed.metadata.previous,
   };
 }
 

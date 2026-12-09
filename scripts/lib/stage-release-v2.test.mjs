@@ -229,7 +229,8 @@ test('rollback требует точный проверенный пакет ц�
   }
 });
 
-test('rerun после push и failed/cancelled сохраняет predecessor и повторяет проверки с новым provenance', () => {
+test('rerun после push и failed/cancelled сохраняет predecessor и повторяет проверки с новым provenance', async () => {
+  const failed = async () => ({ status: 'completed', conclusion: 'failure' });
   for (const mode of ['bootstrap', 'same-api', 'tested-transition']) {
     const { release } = fixture();
     release.mode = mode;
@@ -240,7 +241,7 @@ test('rerun после push и failed/cancelled сохраняет predecessor �
       metadata: release,
       release: ref('release', '8'),
     };
-    const plan = publicationPlan(observed, release.commit);
+    const plan = await publicationPlan(observed, release.commit, failed);
     assert.equal(plan.recovery, true);
     assert.deepEqual(plan.previous, release.previous);
     assert.notEqual(plan.previous?.release, observed.release);
@@ -249,7 +250,10 @@ test('rerun после push и failed/cancelled сохраняет predecessor �
       ...observed,
       metadata: { ...release, provenance: { ...provenance, runAttempt: '2' } },
     };
-    assert.deepEqual(publicationPlan(retry, release.commit), plan);
+    assert.deepEqual(
+      await publicationPlan(retry, release.commit, failed),
+      plan,
+    );
     assertSameBaseline(observed, observed);
     assert.throws(() =>
       assertSameBaseline(observed, {
@@ -257,29 +261,47 @@ test('rerun после push и failed/cancelled сохраняет predecessor �
         release: ref('release', '9'),
       }),
     );
-    assert.equal(publicationPlan(observed, '9'.repeat(40)).recovery, false);
+    assert.equal(
+      (await publicationPlan(observed, '9'.repeat(40))).recovery,
+      false,
+    );
   }
   const publisher = readFileSync('scripts/publish-stage-v2.mjs', 'utf8');
   assert.doesNotMatch(publisher, /process\.exit/);
-  assert.match(publisher, /publicationPlan\(observed, sha\)/);
+  assert.match(
+    publisher,
+    /publicationPlan\(\s*observed,\s*sha,\s*readPublicationAttempt/,
+  );
   assert.match(publisher, /recovery \? observed\.api/);
   assert.match(publisher, /testCompatibility\([\s\S]*api: previous\.api/);
   assert.match(publisher, /runAttempt: process\.env\.GITHUB_RUN_ATTEMPT/);
 });
 
-test('настоящий publisher восстанавливает публикацию после сбоя за push и не затирает новый указатель', () => {
+test('publisher сохраняет success, восстанавливает failure/cancelled, ошибки Actions закрывают запись, гонки запрещены', () => {
   for (const mode of ['bootstrap', 'same-api', 'tested-transition']) {
     for (const stale of [false, true]) {
-      execFileSync(
-        process.execPath,
-        [
-          '--experimental-test-module-mocks',
-          'scripts/fixtures/stage-publish-recovery.mjs',
-          mode,
-          stale ? 'stale' : 'unchanged',
-        ],
-        { stdio: 'pipe' },
-      );
+      for (const outcome of [
+        'success',
+        'failure',
+        'cancelled',
+        'in_progress',
+        'api-error',
+        'timeout',
+        'malformed',
+        'timed_out',
+      ]) {
+        execFileSync(
+          process.execPath,
+          [
+            '--experimental-test-module-mocks',
+            'scripts/fixtures/stage-publish-recovery.mjs',
+            mode,
+            stale ? 'stale' : 'unchanged',
+            outcome,
+          ],
+          { stdio: 'pipe' },
+        );
+      }
     }
   }
 });

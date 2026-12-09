@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       packages: write
     env:
       NEXT_TELEMETRY_DISABLED: '1'
@@ -51,6 +52,8 @@ jobs:
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Проверить образы, совместимость и опубликовать контракт v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/publish-stage-v2.mjs
 
       - name: Завершить сессию GHCR

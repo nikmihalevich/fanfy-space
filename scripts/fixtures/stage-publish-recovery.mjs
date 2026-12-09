@@ -9,6 +9,7 @@ import { suite } from '../lib/stage-release-v2.mjs';
 
 const mode = process.argv[2];
 const stale = process.argv[3] === 'stale';
+const outcome = process.argv[4] ?? 'failure';
 const root = mkdtempSync(join(tmpdir(), 'fanfy-publish-recovery-'));
 const sha = 'a'.repeat(40);
 const ref = (kind, digit) =>
@@ -40,6 +41,8 @@ let stageChecks = 0;
 let transitions = 0;
 let promotions = 0;
 const freshnessSources = [];
+const retryWrites = [];
+let actionsReads = 0;
 Object.assign(process.env, {
   GITHUB_EVENT_NAME: 'push',
   GITHUB_REF: 'refs/heads/dev',
@@ -47,7 +50,38 @@ Object.assign(process.env, {
   GITHUB_SHA: sha,
   GITHUB_RUN_ID: '123',
   GITHUB_RUN_ATTEMPT: '1',
+  GITHUB_TOKEN: 'synthetic-fixture-token',
 });
+
+globalThis.fetch = async (url, options) => {
+  actionsReads++;
+  assert.equal(
+    url,
+    'https://api.github.com/repos/nikmihalevich/fanfy-space/actions/runs/123/attempts/1',
+  );
+  assert.equal(options.headers.Authorization, 'Bearer synthetic-fixture-token');
+  if (outcome === 'api-error') return new Response('', { status: 503 });
+  if (outcome === 'timeout') throw new Error('Actions API timeout');
+  if (outcome === 'malformed') return new Response('{');
+  if (stale && outcome === 'success')
+    channel = {
+      ...channel,
+      release: ref('release', '9'),
+      commit: '9'.repeat(40),
+    };
+  return Response.json({
+    id: 123,
+    run_attempt: 1,
+    repository: { full_name: 'nikmihalevich/fanfy-space' },
+    head_repository: { full_name: 'nikmihalevich/fanfy-space' },
+    path: '.github/workflows/stage.yml',
+    head_sha: sha,
+    event: 'push',
+    head_branch: 'dev',
+    status: outcome === 'in_progress' ? 'in_progress' : 'completed',
+    conclusion: outcome === 'in_progress' ? null : outcome,
+  });
+};
 
 await mock.module('node:child_process', {
   exports: {
@@ -74,6 +108,11 @@ await mock.module('../lib/local-docker.mjs', {
     projectRoot: root,
     assertLocalDocker: () => {},
     docker: (args) => {
+      if (
+        process.env.GITHUB_RUN_ATTEMPT === '2' &&
+        ['build', 'tag', 'push'].includes(args[0])
+      )
+        retryWrites.push(args);
       if (args[0] === 'image')
         return JSON.stringify([
           ref(
@@ -182,7 +221,17 @@ try {
   assert.equal(unaccepted.metadata.provenance.runAttempt, '1');
   process.env.GITHUB_RUN_ATTEMPT = '2';
   const retry = import('../publish-stage-v2.mjs?attempt=2');
-  if (stale) await assert.rejects(retry, /Исходный release изменился/);
+  const recovering = ['failure', 'cancelled'].includes(outcome);
+  if (outcome === 'success') {
+    if (stale) await assert.rejects(retry, /Исходный release изменился/);
+    else {
+      await retry;
+      assert.equal(channel, unaccepted);
+    }
+  } else if (!recovering) {
+    await assert.rejects(retry);
+    assert.equal(channel, unaccepted);
+  } else if (stale) await assert.rejects(retry, /Исходный release изменился/);
   else {
     await retry;
     assert.equal(channel.metadata.provenance.runAttempt, '2');
@@ -195,10 +244,19 @@ try {
     if (mode === 'tested-transition')
       assert.equal(packaged.report.actions.runAttempt, '2');
   }
-  assert.equal(stageChecks, 2);
-  assert.equal(transitions, mode === 'tested-transition' ? 2 : 0);
-  assert.equal(promotions, stale ? 1 : 2);
+  assert.equal(actionsReads, 1);
+  assert.equal(stageChecks, recovering ? 2 : 1);
+  assert.equal(
+    transitions,
+    mode === 'tested-transition' ? (recovering ? 2 : 1) : 0,
+  );
+  assert.equal(promotions, recovering && !stale ? 2 : 1);
+  if (!recovering) assert.deepEqual(retryWrites, []);
   assert.ok(freshnessSources.includes(sha));
+  assert.equal(
+    freshnessSources.filter((current) => current === sha).length,
+    !stale && (recovering || outcome === 'success') ? 2 : 1,
+  );
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
