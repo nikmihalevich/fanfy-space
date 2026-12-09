@@ -157,23 +157,37 @@ test('workflow держит общую блокировку и проверяе�
     workflow,
     /paths-ignore:\n\s+- 'docs\/\*\*'\n\s+- '\*\*\/\*\.md'/,
   );
-  const immutable = workflow.indexOf('docker push "$release:$GITHUB_SHA"');
-  const guard = workflow.indexOf('run: node scripts/stage-publish-guard.mjs');
-  const current = workflow.indexOf(
-    'run: node scripts/stage-current-release.mjs',
+  assert.match(workflow, /run: node scripts\/publish-stage-v2\.mjs/);
+  const publisher = readFileSync('scripts/publish-stage-v2.mjs', 'utf8');
+  const immutable = publisher.indexOf(
+    "docker(['push', tag]);",
+    publisher.indexOf('ops/stage/release-v2.Dockerfile'),
   );
-  const pointer = workflow.indexOf('docker push "$release:dev"');
+  const current = publisher.indexOf(
+    'const current = readStageBaseline',
+    immutable,
+  );
+  const guard = publisher.indexOf('freshness(current)', current);
+  const pointer = publisher.indexOf(
+    "docker(['push', `${repository}-release:dev-v2`])",
+    guard,
+  );
   assert.ok(immutable > 0 && immutable < guard && guard < pointer);
   assert.ok(immutable < current && current < guard);
+  assert.match(publisher, /canPromoteStage\(\s*sha,[\s\S]*previous\?\.commit/);
   assert.match(
-    workflow,
-    /FNF_STAGE_CURRENT_COMMIT: \$\{\{ steps.current.outputs.commit \}\}/,
+    publisher.slice(current, guard),
+    /assertSameBaseline\(observed, current\)/,
   );
-  assert.match(
-    workflow.slice(guard, pointer),
-    /if: steps\.freshness\.outputs\.promote == 'true'/,
+  assert.equal(
+    publisher.match(/docker\(\['push', `\$\{repository\}-release:dev-v2`\]/g)
+      .length,
+    1,
   );
-  assert.equal(workflow.match(/docker push "\$release:dev"/g).length, 1);
+  assert.doesNotMatch(
+    publisher,
+    /docker\(\['push', `\$\{repository\}-release:dev`\]/,
+  );
 });
 
 test('CLI перечитывает origin/dev после сборки и закрывается при ошибке fetch', (t) => {
