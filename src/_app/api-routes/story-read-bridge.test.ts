@@ -8,10 +8,7 @@ const context = (parts = ['stories', 'summaries']) => ({
   params: Promise.resolve({ parts }),
 });
 const request = (init?: RequestInit, query = '') =>
-  new Request(
-    `http://127.0.0.1:3000/fanfy/api/stories/summaries/${query}`,
-    init,
-  );
+  new Request(`http://127.0.0.1:3000/api/stories/summaries/${query}`, init);
 
 function setup(api: string | undefined = origin) {
   const fetcher = vi.fn<typeof fetch>().mockResolvedValue(

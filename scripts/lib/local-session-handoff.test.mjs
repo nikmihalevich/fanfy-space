@@ -16,13 +16,13 @@ test('одноразовая локальная установка HttpOnly-cook
     assert.equal(cross.status, 404);
     const response = await fetch(handoff.url, { redirect: 'manual' });
     assert.equal(response.status, 303);
-    assert.equal(
-      response.headers.get('set-cookie'),
-      'fanfy_session=synthetic_session; Path=/fanfy/; Max-Age=604800; HttpOnly; SameSite=Lax',
-    );
+    assert.deepEqual(response.headers.getSetCookie(), [
+      'fanfy_session=; Path=/fanfy/; Max-Age=0; HttpOnly; SameSite=Lax',
+      'fanfy_session=synthetic_session; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax',
+    ]);
     assert.equal(
       response.headers.get('location'),
-      'http://127.0.0.1:3000/fanfy/stories/new/',
+      'http://127.0.0.1:3000/stories/new/',
     );
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
   } finally {

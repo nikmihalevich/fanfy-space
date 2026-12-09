@@ -24,7 +24,7 @@ const cookie = (session: string) => ({
   name: 'fanfy_session',
   value: session,
   domain: '127.0.0.1',
-  path: '/fanfy/',
+  path: '/',
   httpOnly: true,
   secure: false,
   sameSite: 'Lax' as const,
@@ -34,13 +34,30 @@ async function login(context: BrowserContext, session: Session) {
 }
 test.describe.configure({ mode: 'serial' });
 
+test('старая scoped-сессия не даёт доступ корневому API, новая требует штатной проверки', async ({
+  context,
+  page,
+}) => {
+  await context.addCookies([
+    { ...cookie(sessions.author.session), path: '/fanfy/' },
+  ]);
+  await page.goto('/');
+  const accountStatus = () =>
+    page.evaluate(async () => (await fetch('/api/account/')).status);
+  expect(await accountStatus()).toBe(401);
+  await login(context, sessions.author);
+  expect(await accountStatus()).toBe(200);
+  await login(context, sessions.expired);
+  expect(await accountStatus()).toBe(401);
+});
+
 test('форма → сохранённая история через реальный API, без генерации', async ({
   page,
   context,
 }) => {
   await login(context, sessions.author);
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/fanfy/stories/new/');
+  await page.goto('/stories/new/');
   await page.getByLabel('Название (обязательно)').fill('QA: мир на краю карты');
   await page.getByLabel('Фандом', { exact: true }).fill('Синтетический мир');
   await page
@@ -79,7 +96,7 @@ test('форма → сохранённая история через реаль
     .click();
   const creationResponse = await creation;
   expect(creationResponse.status(), await creationResponse.text()).toBe(201);
-  await expect(page).toHaveURL(/\/fanfy\/stories\/\d+\/$/);
+  await expect(page).toHaveURL(/\/stories\/\d+\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'QA: мир на краю карты',
   );
@@ -109,8 +126,8 @@ test('форма → сохранённая история через реаль
   ).toBeNull();
   const savedUrl = page.url();
   const savedId = (await result.json()).id;
-  const apiPath = `/fanfy/api/stories/${savedId}/`;
-  const publicCatalog = await page.request.get('/fanfy/api/stories/summaries/');
+  const apiPath = `/api/stories/${savedId}/`;
+  const publicCatalog = await page.request.get('/api/stories/summaries/');
   expect(
     (await publicCatalog.json()).map((entry: { id: number }) => entry.id),
   ).toEqual([3, 2, 1]);
@@ -129,7 +146,7 @@ test('форма → сохранённая история через реаль
       })
       .getByText('Не опубликована · только вам'),
   ).toBeVisible();
-  const mine = await page.request.get('/fanfy/api/account/stories/summaries/');
+  const mine = await page.request.get('/api/account/stories/summaries/');
   expect(
     (await mine.json()).find((entry: { id: number }) => entry.id === savedId),
   ).toMatchObject({
@@ -178,12 +195,12 @@ test('потерянный ответ восстанавливается пос�
   context,
 }) => {
   await login(context, sessions.author);
-  await page.goto('/fanfy/stories/new/');
+  await page.goto('/stories/new/');
   await page.getByLabel('Название (обязательно)').fill('QA: потерянный ответ');
   let first: unknown;
   let savedId = 0;
   await page.route(
-    '**/fanfy/api/stories/',
+    '**/api/stories/',
     async (route) => {
       first = route.request().postDataJSON();
       const response = await route.fetch();
@@ -208,7 +225,7 @@ test('потерянный ответ восстанавливается пос�
   );
   await page.getByRole('button', { name: 'Повторить исходный запрос' }).click();
   expect((await replay).postDataJSON()).toEqual(first);
-  await expect(page).toHaveURL(new RegExp(`/fanfy/stories/${savedId}/$`));
+  await expect(page).toHaveURL(new RegExp(`/stories/${savedId}/$`));
 });
 
 test('истёкшая сессия сохраняет черновик, другой аккаунт его не получает', async ({
@@ -216,7 +233,7 @@ test('истёкшая сессия сохраняет черновик, дру�
   context,
 }) => {
   await login(context, sessions.author);
-  await page.goto('/fanfy/stories/new/');
+  await page.goto('/stories/new/');
   await page.getByLabel('Название (обязательно)').fill('QA: черновик автора');
   await login(context, sessions.expired);
   await page
@@ -250,7 +267,7 @@ test('сервер не создаёт историю по закреплённ�
     expectedAccountId: sessions.author.accountId,
     requestId: crypto.randomUUID(),
   };
-  const response = await request.post('/fanfy/api/stories/', {
+  const response = await request.post('/api/stories/', {
     headers: {
       Origin: 'http://127.0.0.1:3100',
       Cookie: `fanfy_session=${sessions.other.session}`,
@@ -258,7 +275,7 @@ test('сервер не создаёт историю по закреплённ�
     data: payload,
   });
   expect(response.status()).toBe(409);
-  const forged = await request.post('/fanfy/api/stories/', {
+  const forged = await request.post('/api/stories/', {
     headers: {
       Origin: 'http://127.0.0.1:3100',
       'X-Fanfy-Session': sessions.author.session,

@@ -5,7 +5,7 @@ import { emptyLibraryFilters, readLibraryFilters } from './filter-stories';
 import { useLibraryFilters } from './use-library-filters';
 
 beforeEach(() => {
-  history.replaceState(null, '', '/fanfy/library/');
+  history.replaceState(null, '', '/library/');
   vi.useFakeTimers();
 });
 
@@ -104,7 +104,7 @@ test('внешний URL восстанавливает поля; уход со 
     { initialProps: { filters: emptyLibraryFilters } },
   );
   act(() => result.current.changeSearch('не отправлять'));
-  act(() => history.pushState(null, '', '/fanfy/library/?language=en'));
+  act(() => history.pushState(null, '', '/library/?language=en'));
   rerender({
     filters: { ...emptyLibraryFilters, language: 'en' },
   });
@@ -133,7 +133,7 @@ test('быстрый выбор и снятие до обновления URL н
   act(() => result.current.changeFilters(selected));
   act(() => result.current.changeFilters(emptyLibraryFilters));
   expect(result.current.draft).toEqual(emptyLibraryFilters);
-  act(() => history.pushState(null, '', '/fanfy/library/?fandom=Остров'));
+  act(() => history.pushState(null, '', '/library/?fandom=Остров'));
   rerender({ filters: selected });
   expect(result.current.draft.fandom).toBe('Остров');
 });

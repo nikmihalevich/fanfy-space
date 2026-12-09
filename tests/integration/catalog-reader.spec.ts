@@ -16,8 +16,8 @@ test('каталог → фильтры → история → главы раб
         `${request.method()} ${new URL(request.url()).pathname}`,
       );
   });
-  await page.goto('/fanfy/');
-  await page.getByRole('link', { name: 'Читать фанфики' }).click();
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Читать истории', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Читать фанфики',
   );
@@ -50,9 +50,7 @@ test('каталог → фильтры → история → главы раб
     navigation.getByRole('button', { name: 'Назад', exact: true }),
   ).toBeDisabled();
   await navigation.getByRole('link', { name: 'Далее', exact: true }).click();
-  await expect(page).toHaveURL(
-    /\/fanfy\/stories\/1\/\?chapter=2#chapter-heading$/,
-  );
+  await expect(page).toHaveURL(/\/stories\/1\/\?chapter=2#chapter-heading$/);
   await expect(
     page.getByRole('heading', { name: 'Свет за горизонтом', exact: true }),
   ).toBeFocused();
@@ -87,11 +85,11 @@ test('каталог → фильтры → история → главы раб
   ).toBe(true);
   expect(
     apiRequests.every((request) =>
-      /^GET \/fanfy\/api\/stories\/(?:summaries|1)\/$/.test(request),
+      /^GET \/api\/stories\/(?:summaries|1)\/$/.test(request),
     ),
   ).toBe(true);
-  expect(apiRequests).toContain('GET /fanfy/api/stories/summaries/');
-  expect(apiRequests).toContain('GET /fanfy/api/stories/1/');
+  expect(apiRequests).toContain('GET /api/stories/summaries/');
+  expect(apiRequests).toContain('GET /api/stories/1/');
   await page.getByRole('link', { name: 'К библиотеке' }).click();
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Найдено: 3',
@@ -101,14 +99,14 @@ test('каталог → фильтры → история → главы раб
 test('пустая история, одна глава и недоступные истории имеют корректные состояния', async ({
   page,
 }) => {
-  await page.goto('/fanfy/stories/3/');
+  await page.goto('/stories/3/');
   await expect(
     page.getByRole('heading', { name: 'Пока нет глав' }),
   ).toBeVisible();
   await expect(
     page.getByRole('navigation', { name: 'Навигация по главам' }),
   ).toHaveCount(0);
-  await page.goto('/fanfy/stories/2/');
+  await page.goto('/stories/2/');
   await expect(
     page.getByRole('heading', { name: 'Первый снег', exact: true }),
   ).toBeVisible();
@@ -122,7 +120,7 @@ test('пустая история, одна глава и недоступные
     navigation.getByRole('button', { name: 'Далее', exact: true }),
   ).toBeDisabled();
   for (const id of ['4', '999999', 'invalid']) {
-    await page.goto(`/fanfy/stories/${id}/`);
+    await page.goto(`/stories/${id}/`);
     await expect(
       page.getByRole('heading', { name: 'История недоступна' }),
     ).toBeVisible();

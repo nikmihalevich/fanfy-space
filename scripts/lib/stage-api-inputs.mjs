@@ -24,6 +24,7 @@ export const apiInputPaths = [
   'ops/local-backend/relay.py',
   'scripts/lib/stage-api-inputs.mjs',
   'scripts/test-stage.mjs',
+  'scripts/lib/local-build-network.mjs',
   'scripts/publish-stage-v2.mjs',
   'scripts/lib/stage-actions.mjs',
   '.github/workflows/stage.yml',

@@ -11,7 +11,7 @@ test('витрина и переключение темы доступны бе�
     });
   });
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto('/fanfy/ui-kit/');
+  await page.goto('/ui-kit/');
   await expect(
     page.getByRole('heading', { name: 'UI kit Fanfy', exact: true }),
   ).toBeVisible();
@@ -26,7 +26,7 @@ test('витрина не обращается к API, тема сначала �
   const apiRequests: string[] = [];
   const errors: string[] = [];
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/fanfy/api/'))
+    if (new URL(request.url()).pathname.startsWith('/api/'))
       apiRequests.push(request.url());
   });
   page.on('pageerror', (error) => errors.push(error.message));
@@ -34,7 +34,7 @@ test('витрина не обращается к API, тема сначала �
     if (message.type() === 'error') errors.push(message.text());
   });
   await page.emulateMedia({ colorScheme: 'dark' });
-  await page.goto('/fanfy/ui-kit/');
+  await page.goto('/ui-kit/');
   await expect(
     page.getByRole('heading', { name: 'UI kit Fanfy', exact: true }),
   ).toBeVisible();
@@ -72,7 +72,7 @@ test('витрина не обращается к API, тема сначала �
 test('поля, ошибки, поиск и выбор работают без настоящего сохранения', async ({
   page,
 }) => {
-  await page.goto('/fanfy/ui-kit/');
+  await page.goto('/ui-kit/');
   const title = page.getByRole('textbox', {
     name: 'Название истории',
     exact: true,
@@ -106,7 +106,7 @@ test('поля, ошибки, поиск и выбор работают без �
 test('диалог удерживает фокус, закрывается Escape, меню и уведомление интерактивны', async ({
   page,
 }) => {
-  await page.goto('/fanfy/ui-kit/');
+  await page.goto('/ui-kit/');
   const trigger = page.getByRole('button', { name: 'Открыть диалог' });
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: 'Пример диалога' });
@@ -148,7 +148,7 @@ test('узкий экран, длинные значения и уменьшен
 }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/fanfy/ui-kit/');
+  await page.goto('/ui-kit/');
   await page
     .getByRole('textbox', { name: 'Название истории', exact: true })
     .fill('ОченьДлинноеНазвание'.repeat(12));

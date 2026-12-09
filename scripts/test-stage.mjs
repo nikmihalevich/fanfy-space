@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { assertLocalDocker, docker, projectRoot } from './lib/local-docker.mjs';
+import { localBuildArgs } from './lib/local-build-network.mjs';
 import { apiInputs, sha256, writeApiContext } from './lib/stage-api-inputs.mjs';
 import { validateRelease } from './lib/stage-release-v2.mjs';
 import { testCompatibility } from './lib/stage-compatibility.mjs';
@@ -64,7 +65,7 @@ function originFor(id) {
 }
 
 async function get(origin, path, status = 200, options = {}) {
-  const response = await fetch(`${origin}/fanfy/${path}`, {
+  const response = await fetch(`${origin}/${path}`, {
     ...options,
     signal: AbortSignal.timeout(10_000),
   });
@@ -75,7 +76,7 @@ async function get(origin, path, status = 200, options = {}) {
 async function waitForWeb(origin) {
   for (let attempt = 0; attempt < 30; attempt += 1) {
     try {
-      const response = await fetch(`${origin}/fanfy/`, {
+      const response = await fetch(`${origin}/`, {
         signal: AbortSignal.timeout(2_000),
       });
       await response.body?.cancel();
@@ -179,6 +180,7 @@ try {
     for (const target of ['tests', 'production']) {
       docker([
         'build',
+        ...localBuildArgs(),
         '--platform',
         'linux/amd64',
         '--target',
@@ -239,7 +241,7 @@ try {
     'stories/new/?preview=1',
     'my-stories/?preview=1',
   ]) {
-    const response = await fetch(`${productionOrigin}/fanfy/${path}`, {
+    const response = await fetch(`${productionOrigin}/${path}`, {
       signal: AbortSignal.timeout(20_000),
     });
     const html = await response.text();

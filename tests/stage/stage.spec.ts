@@ -1,9 +1,12 @@
 import { expect, test } from '@playwright/test';
+import packageJson from '../../package.json' with { type: 'json' };
+
+const { version } = packageJson;
 
 test('production stage показывает версию, настоящий каталог и главу', async ({
   page,
 }) => {
-  await page.goto('/fanfy/');
+  await page.goto('/');
   await expect(
     page.getByText('Закрытый тестовый стенд.', { exact: false }),
   ).toBeVisible();
@@ -19,13 +22,20 @@ test('production stage показывает версию, настоящий к�
     }),
   ).toBeVisible();
   await expect(page.locator('code')).toHaveText(/^[a-f0-9]{40}$/);
-  await page.getByRole('link', { name: 'Читать фанфики' }).click();
+  const footer = page.getByRole('contentinfo');
+  await expect(footer).toHaveCount(1);
+  await expect(footer).toContainText(`Версия ${version}-dev`);
+  const commit = await page.locator('code').innerText();
+  await expect(footer).toContainText(`Сборка ${commit.slice(0, 7)}`);
+  await expect(footer).not.toContainText('Локальная разработка');
+  await page.getByRole('link', { name: 'Читать истории', exact: true }).click();
   await page
     .getByRole('link', { name: 'Маяк на краю тумана', exact: false })
     .first()
     .click();
   await expect(page).toHaveURL(/\/stories\/1\/$/);
   await expect(page.getByRole('article')).toBeVisible();
+  await expect(footer).toContainText(`Версия ${version}-dev`);
   await expect(page.getByRole('article')).toContainText('маяк', {
     ignoreCase: true,
   });
@@ -39,7 +49,7 @@ test('демо создания работает без запросов к API 
     if (new URL(request.url()).pathname.includes('/api/'))
       apiRequests.push(request.url());
   });
-  await page.goto('/fanfy/my-stories/?preview=1');
+  await page.goto('/my-stories/?preview=1');
   await page
     .getByRole('link', { name: 'Начать первую историю', exact: true })
     .click();
@@ -59,7 +69,7 @@ test('демо создания работает без запросов к API 
 });
 
 test('UI-kit доступен в production stage', async ({ page }) => {
-  await page.goto('/fanfy/ui-kit/');
+  await page.goto('/ui-kit/');
   await expect(
     page.getByRole('heading', { name: 'UI kit Fanfy', exact: true }),
   ).toBeVisible();

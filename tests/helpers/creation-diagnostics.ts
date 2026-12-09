@@ -5,14 +5,14 @@ export function trackCreationDiagnostics(page: Page) {
   const requests: string[] = [];
   page.on('response', (response) => {
     const path = new URL(response.url()).pathname;
-    if (path.startsWith('/fanfy/api/'))
+    if (path.startsWith('/api/'))
       requests.push(
         `${response.request().method()} ${path} ${response.status()}`,
       );
   });
   page.on('requestfailed', (request) => {
     const path = new URL(request.url()).pathname;
-    if (path.startsWith('/fanfy/api/'))
+    if (path.startsWith('/api/'))
       requests.push(`${request.method()} ${path} failed`);
   });
   return async () => ({

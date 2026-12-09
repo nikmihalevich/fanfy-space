@@ -1,13 +1,32 @@
 import { expect, test } from '@playwright/test';
 
-test('техническая страница доступна без backend', async ({ page }) => {
-  await page.goto('/fanfy/');
+test('прежний внешний префикс не обслуживает страницы и API', async ({
+  request,
+}) => {
+  for (const path of [
+    '/fanfy/',
+    '/fanfy/library/',
+    '/fanfy/api/stories/summaries/',
+  ]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(404);
+    expect(response.headers().location).toBeUndefined();
+  }
+});
+
+test('главная доступна без backend, отказ каталога не скрывает остальные секции', async ({
+  page,
+}) => {
+  await page.goto('/');
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Arcon Fanfy',
+    'Твоя магия фанфиков',
   );
   await expect(
-    page.getByText('Техническая основа нового фронтенда'),
+    page.getByRole('heading', { name: 'Первая глава начинается с идеи' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Истории пока не загрузились' }),
   ).toBeVisible();
   await expect(page.getByRole('main')).toBeVisible();
   expect(
@@ -20,20 +39,20 @@ test('техническая страница доступна без backend', 
 test('неизвестный адрес возвращает 404 и ссылку на главную', async ({
   page,
 }) => {
-  const response = await page.goto('/fanfy/unknown-page/');
+  const response = await page.goto('/unknown-page/');
 
   expect(response?.status()).toBe(404);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Страница не найдена',
   );
   await page.getByRole('link', { name: 'На главную' }).click();
-  await expect(page).toHaveURL(/\/fanfy\/$/);
+  await expect(page).toHaveURL('http://127.0.0.1:3100/');
 });
 
 test('без настроенного API мост возвращает контролируемый отказ', async ({
   request,
 }) => {
-  const response = await request.get('/fanfy/api/stories/summaries/');
+  const response = await request.get('/api/stories/summaries/');
   expect(response.status()).toBe(503);
   expect(await response.json()).toEqual({ error: 'API unavailable' });
   expect(response.headers()['cache-control']).toBe('private, no-store');

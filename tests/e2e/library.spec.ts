@@ -14,7 +14,7 @@ test('Select языка использует kit в обеих темах: сп�
   const unknownLanguage = 'custom_language_'.repeat(12);
   let requests = 0;
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await page.route('**/fanfy/api/stories/summaries/', (route) => {
+  await page.route('**/api/stories/summaries/', (route) => {
     requests++;
     return route.fulfill({
       json: [
@@ -23,7 +23,7 @@ test('Select языка использует kit в обеих темах: сп�
       ],
     });
   });
-  await page.goto('/fanfy/library/?language=' + unknownLanguage);
+  await page.goto('/library/?language=' + unknownLanguage);
   await openLibraryFilters(page);
   const language = page.getByRole('combobox', { name: 'Язык' });
   await expect(language).toHaveText(unknownLanguage);
@@ -75,10 +75,10 @@ test('на телефоне фильтры свёрнуты со счётчик�
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: summaries }),
   );
-  await page.goto('/fanfy/library/?fandom=Остров&language=ru&tag=тайна');
+  await page.goto('/library/?fandom=Остров&language=ru&tag=тайна');
   const form = page.getByRole('search');
   const toggle = page.getByRole('button', { name: /^Фильтры/ });
   const fandom = page.getByRole('button', { name: 'Выбрать фандом' });
@@ -117,11 +117,11 @@ test('на телефоне фильтры свёрнуты со счётчик�
 test('на ПК поиск, фандом, метки и язык стоят в одной строке; сброс и плашки не ломают компоновку', async ({
   page,
 }) => {
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: summaries }),
   );
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/fanfy/library/');
+  await page.goto('/library/');
   const form = page.getByRole('search');
   const search = form.getByRole('searchbox');
   const fandom = form.getByRole('button', { name: 'Выбрать фандом' });
@@ -174,10 +174,10 @@ test('на ПК поиск, фандом, метки и язык стоят в �
 test('Back отменяет ещё не отправленный поиск, не возвращая его после паузы', async ({
   page,
 }) => {
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: summaries }),
   );
-  await page.goto('/fanfy/library/');
+  await page.goto('/library/');
   await openLibraryFilters(page);
   await chooseLibraryLanguage(page, 'Русский');
   await expect(page).toHaveURL(/language=ru/);
@@ -196,11 +196,11 @@ test('поиск применяется после паузы или Enter бе�
   page,
 }) => {
   let requests = 0;
-  await page.route('**/fanfy/api/stories/summaries/', (route) => {
+  await page.route('**/api/stories/summaries/', (route) => {
     requests++;
     return route.fulfill({ json: summaries });
   });
-  await page.goto('/fanfy/library/');
+  await page.goto('/library/');
   const status = page.getByRole('main').getByRole('status');
   await expect(status).toHaveText('Найдено: 2');
   const initialRequests = requests;
@@ -244,7 +244,7 @@ test('ошибка и повтор сохраняют условия из URL, �
 }) => {
   let failing = true;
   let requests = 0;
-  await page.route('**/fanfy/api/stories/summaries/', (route) => {
+  await page.route('**/api/stories/summaries/', (route) => {
     requests++;
     return route.fulfill(
       failing
@@ -252,7 +252,7 @@ test('ошибка и повтор сохраняют условия из URL, �
         : { json: summaries },
     );
   });
-  await page.goto('/fanfy/library/?search=missing&tag=unknown');
+  await page.goto('/library/?search=missing&tag=unknown');
   await expect(
     page.getByRole('heading', { name: 'Не удалось загрузить библиотеку' }),
   ).toBeVisible();
@@ -282,11 +282,11 @@ test('снятие метки и сброс сразу меняют выдачу
   page,
 }) => {
   let requests = 0;
-  await page.route('**/fanfy/api/stories/summaries/', (route) => {
+  await page.route('**/api/stories/summaries/', (route) => {
     requests++;
     return route.fulfill({ json: summaries });
   });
-  await page.goto('/fanfy/library/?fandom=Остров&language=ru&tag=тайна');
+  await page.goto('/library/?fandom=Остров&language=ru&tag=тайна');
   const status = page.getByRole('main').getByRole('status');
   await expect(status).toHaveText('Найдено: 1');
   const initialRequests = requests;
@@ -330,13 +330,13 @@ test('снятие метки и сброс сразу меняют выдачу
 test('карточки ведут к чтению и тегам, возврат из истории сохраняет фильтры', async ({
   page,
 }) => {
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: summaries }),
   );
-  await page.route('**/fanfy/api/stories/1/', (route) =>
+  await page.route('**/api/stories/1/', (route) =>
     route.fulfill({ json: story }),
   );
-  await page.goto('/fanfy/library/?language=ru');
+  await page.goto('/library/?language=ru');
   await page.getByRole('link', { name: `Читать: ${story.title}` }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(story.title);
   await page.goBack();
@@ -376,11 +376,11 @@ test('несколько меток пересекаются; выбор, пои
     { ...summaries[0], id: 3, title: 'Письма', tags: ['письма'] },
   ];
   let requests = 0;
-  await page.route('**/fanfy/api/stories/summaries/', (route) => {
+  await page.route('**/api/stories/summaries/', (route) => {
     requests++;
     return route.fulfill({ json: records });
   });
-  await page.goto('/fanfy/library/?language=ru');
+  await page.goto('/library/?language=ru');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Найдено: 3',
   );
@@ -444,10 +444,10 @@ test('несколько меток пересекаются; выбор, пои
 test('популярные варианты применяются сразу; ссылки карточек сохраняют остальные условия', async ({
   page,
 }) => {
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: summaries }),
   );
-  await page.goto('/fanfy/library/?language=ru');
+  await page.goto('/library/?language=ru');
   await openLibraryFilters(page);
   await page.getByRole('searchbox', { name: 'Поиск историй' }).fill('Маяк');
   const form = page.getByRole('search', { name: 'Поиск и фильтры историй' });
@@ -492,10 +492,10 @@ test('популярные варианты применяются сразу; �
 test('полный список доступен с клавиатуры; применение не закрывает окно, язык не сбрасывает выбор', async ({
   page,
 }) => {
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: summaries }),
   );
-  await page.goto('/fanfy/library/');
+  await page.goto('/library/');
   await openLibraryFilters(page);
   await page
     .getByRole('button', { name: 'Выбрать фандом', exact: true })
@@ -552,7 +552,7 @@ test('обе темы, длинные значения и увеличенный
   });
   const longText = 'ОченьДлиннаяИстория'.repeat(30);
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({
       json: [
         {
@@ -567,7 +567,7 @@ test('обе темы, длинные значения и увеличенный
       ],
     }),
   );
-  await page.goto('/fanfy/library/?fandom=' + encodeURIComponent(longText));
+  await page.goto('/library/?fandom=' + encodeURIComponent(longText));
   await expect(page.getByRole('article')).toHaveCount(1);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   for (const theme of ['light', 'dark']) {
@@ -619,11 +619,11 @@ test('большой список меток ищется без потери в
     longTag,
     ...Array.from({ length: 110 }, (_, index) => `Метка ${index}`),
   ];
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: [{ ...summaries[0], tags }] }),
   );
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await page.goto('/fanfy/library/');
+  await page.goto('/library/');
   await page.setViewportSize({ width: 320, height: 740 });
   await openLibraryFilters(page);
   for (const theme of ['light', 'dark']) {
@@ -688,10 +688,10 @@ test('четыре языка сохраняют выбранные метки �
     { ...summaries[0], tags: ['USER_TAG', 'USER_TAG', 'OTHER_TAG'] },
     { ...summaries[1], tags: ['USER_TAG'] },
   ];
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: records }),
   );
-  await page.goto('/fanfy/library/?language=ru');
+  await page.goto('/library/?language=ru');
   await openLibraryFilters(page);
   const form = page.getByRole('search', { name: 'Поиск и фильтры историй' });
   await form.getByRole('button', { name: 'Выбрать метки' }).click();

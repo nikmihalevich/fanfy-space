@@ -1,5 +1,3 @@
-import { APP_BASE_PATH } from '../config';
-
 export type StoryMetadata = {
   id: number;
   revision: number;
@@ -96,7 +94,7 @@ export function isStory(value: unknown): value is Story {
 
 async function request(path: string, signal?: AbortSignal): Promise<unknown> {
   // Публичное чтение не создаёт capability владельца и не требует localStorage.
-  const response = await fetch(`${APP_BASE_PATH}/api/${path}/`, {
+  const response = await fetch(`/api/${path}/`, {
     cache: 'no-store',
     credentials: 'same-origin',
     redirect: 'error',

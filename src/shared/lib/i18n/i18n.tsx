@@ -3,7 +3,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { APP_BASE_PATH } from '../../config';
 import { createCopy, localeCookie } from './locale';
 import type { Catalog, Locale } from './locale';
 
@@ -29,7 +28,9 @@ export function LocaleProvider({
       setLocale(next: Locale) {
         setLocale(next);
         try {
-          document.cookie = `${localeCookie}=${next}; Path=${APP_BASE_PATH}/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+          // Удаляем прежнюю scoped-cookie, не оставляя два значения одной настройки.
+          document.cookie = `${localeCookie}=; Path=/fanfy/; Max-Age=0; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+          document.cookie = `${localeCookie}=${next}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
         } catch {
           // Запрет cookie не должен мешать переводу в текущем документе.
         }

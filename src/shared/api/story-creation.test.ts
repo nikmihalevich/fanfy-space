@@ -36,7 +36,7 @@ test('создание использует один same-origin POST и сох�
   );
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(fetcher).toHaveBeenCalledWith(
-    '/fanfy/api/stories/',
+    '/api/stories/',
     expect.objectContaining({
       method: 'POST',
       credentials: 'same-origin',

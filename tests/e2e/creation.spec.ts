@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/fanfy/api/account/', (route) =>
+  await page.route('**/api/account/', (route) =>
     route.fulfill({ json: { id: 1 } }),
   );
 });
 
 test('валидация, очистка и доступность полей создания', async ({ page }) => {
-  await page.goto('/fanfy/stories/new/');
+  await page.goto('/stories/new/');
   await page
     .getByRole('button', { name: 'Создать историю', exact: true })
     .click();
@@ -34,7 +34,7 @@ test('отказ localStorage не приводит к отправке запр
   page.on('request', (request) => {
     if (request.method() === 'POST') sent = true;
   });
-  await page.goto('/fanfy/stories/new/');
+  await page.goto('/stories/new/');
   await page.getByLabel('Название (обязательно)').fill('Не потерять');
   await page
     .getByRole('button', { name: 'Создать историю', exact: true })
@@ -52,13 +52,13 @@ test('вторая вкладка не перезаписывает чернов
   page,
   context,
 }) => {
-  await page.goto('/fanfy/stories/new/');
+  await page.goto('/stories/new/');
   await page.getByLabel('Название (обязательно)').fill('Одна вкладка');
   const second = await context.newPage();
-  await second.route('**/fanfy/api/account/', (route) =>
+  await second.route('**/api/account/', (route) =>
     route.fulfill({ json: { id: 1 } }),
   );
-  await second.goto('/fanfy/stories/new/');
+  await second.goto('/stories/new/');
   await expect(
     second.getByText('Черновик открыт в другой вкладке.', { exact: false }),
   ).toBeVisible();
@@ -72,7 +72,7 @@ test('повреждённый черновик не затирается пус
   await page.addInitScript(() =>
     localStorage.setItem('fanfy:creation:v1:account:1', 'broken'),
   );
-  await page.goto('/fanfy/stories/new/');
+  await page.goto('/stories/new/');
   await expect(
     page.getByText('Не удалось прочитать локальный черновик.', {
       exact: false,

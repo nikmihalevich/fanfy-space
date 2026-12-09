@@ -6,12 +6,12 @@ test('одно оглавление меняет компоновку, сохр�
   page,
 }) => {
   let requests = 0;
-  await page.route('**/fanfy/api/stories/1/', (route) => {
+  await page.route('**/api/stories/1/', (route) => {
     requests++;
     return route.fulfill({ json: story });
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('/fanfy/stories/1/?chapter=21');
+  await page.goto('/stories/1/?chapter=21');
   const contentsNavigation = page.getByRole('navigation', {
     name: 'Оглавление истории',
   });
@@ -91,7 +91,7 @@ test('обе темы и длинный исходный текст сохран
   const longText = 'ДлинноеНазвание'.repeat(30);
   const body = `  Начало.\n\n<script>window.XSS = true</script>\n\t${longText}\nКонец.  `;
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await page.route('**/fanfy/api/stories/1/', (route) =>
+  await page.route('**/api/stories/1/', (route) =>
     route.fulfill({
       json: {
         ...story,
@@ -104,7 +104,7 @@ test('обе темы и длинный исходный текст сохран
       },
     }),
   );
-  await page.goto('/fanfy/stories/1/');
+  await page.goto('/stories/1/');
   await expect(page.getByRole('article')).toBeVisible();
   await page.getByText('Персонажи · 1', { exact: true }).click();
   const text = page.getByRole('article').getByText(/Начало/);
@@ -151,12 +151,12 @@ test('перепроверка доступа сразу скрывает тек
 }) => {
   let allowed = true;
   const ready = Promise.withResolvers<void>();
-  await page.route('**/fanfy/api/stories/1/', async (route) => {
+  await page.route('**/api/stories/1/', async (route) => {
     if (allowed) return route.fulfill({ json: story });
     await ready.promise;
     return route.fulfill({ status: 404, json: { error: 'PRIVATE_DETAIL' } });
   });
-  await page.goto('/fanfy/stories/1/?chapter=21');
+  await page.goto('/stories/1/?chapter=21');
   await expect(page.getByRole('article')).toContainText('Свет за горизонтом.');
   allowed = false;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -198,14 +198,14 @@ test('ошибка с повтором сохраняет прямую ссыл�
   page,
 }) => {
   let failing = true;
-  await page.route('**/fanfy/api/stories/1/', (route) =>
+  await page.route('**/api/stories/1/', (route) =>
     route.fulfill(
       failing
         ? { status: 503, json: { error: 'INTERNAL_DETAIL' } }
         : { json: story },
     ),
   );
-  await page.goto('/fanfy/stories/1/?chapter=21');
+  await page.goto('/stories/1/?chapter=21');
   await expect(
     page.getByRole('heading', { name: 'Не удалось загрузить историю' }),
   ).toBeVisible();

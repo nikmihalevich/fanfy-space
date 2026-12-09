@@ -4,16 +4,16 @@ import type { Dialog } from '@playwright/test';
 import { story, summaries } from '../fixtures/stories';
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/fanfy/api/account/', (route) =>
+  await page.route('**/api/account/', (route) =>
     route.fulfill({ json: { id: 7 } }),
   );
-  await page.route('**/fanfy/api/account/stories/1/', (route) =>
+  await page.route('**/api/account/stories/1/', (route) =>
     route.fulfill({ json: { accountId: 7, story } }),
   );
-  await page.route('**/fanfy/api/account/stories/summaries/', (route) =>
+  await page.route('**/api/account/stories/summaries/', (route) =>
     route.fulfill({ json: [] }),
   );
-  await page.route('**/fanfy/api/stories/summaries/', (route) =>
+  await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: summaries }),
   );
 });
@@ -27,7 +27,7 @@ test('обе формы показывают разделы, тему и моб�
     if (message.type() === 'error') errors.push(message.text());
   });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  for (const path of ['/fanfy/stories/new/', '/fanfy/stories/1/edit/']) {
+  for (const path of ['/stories/new/', '/stories/1/edit/']) {
     await page.goto(path);
     await expect(page.getByLabel('Название (обязательно)')).toBeVisible();
     for (const name of [
@@ -66,10 +66,10 @@ test('обе формы показывают разделы, тему и моб�
   expect(errors).toEqual([]);
 });
 
-test('все ссылки шапки и ссылка чтения предупреждают о несохранённом вводе; отмена сохраняет форму', async ({
+test('ссылки шапки, футера и чтения предупреждают о несохранённом вводе; отмена сохраняет форму', async ({
   page,
 }) => {
-  await page.goto('/fanfy/stories/1/edit/');
+  await page.goto('/stories/1/edit/');
   await page.getByLabel('Название (обязательно)').fill('Не потерять мир');
   let confirmations = 0;
   const dismiss = (dialog: Dialog) => {
@@ -87,6 +87,8 @@ test('все ссылки шапки и ссылка чтения предупр
       .getByRole('navigation', { name: 'Основная навигация' })
       .getByRole('link', { name: 'Библиотека' }),
     page.getByRole('link', { name: 'К чтению истории' }),
+    page.getByRole('contentinfo').getByRole('link', { name: 'Библиотека' }),
+    page.getByRole('contentinfo').getByRole('link', { name: 'Витрина UI kit' }),
   ]) {
     await link.click();
     await expect(page).toHaveURL(/\/stories\/1\/edit\/$/);
@@ -94,7 +96,7 @@ test('все ссылки шапки и ссылка чтения предупр
       'Не потерять мир',
     );
   }
-  expect(confirmations).toBe(4);
+  expect(confirmations).toBe(6);
   page.removeListener('dialog', dismiss);
   page.once('dialog', (dialog) => dialog.accept());
   await page
@@ -102,7 +104,7 @@ test('все ссылки шапки и ссылка чтения предупр
     .getByRole('link', { name: 'Библиотека' })
     .click();
   await expect(page).toHaveURL(/\/library\/$/);
-  await page.goto('/fanfy/stories/1/edit/');
+  await page.goto('/stories/1/edit/');
   await expect(page.getByLabel('Название (обязательно)')).toHaveValue(
     'Не потерять мир',
   );
@@ -111,12 +113,12 @@ test('все ссылки шапки и ссылка чтения предупр
 test('после подтверждённого сохранения шапка больше не предупреждает о несохранённых изменениях', async ({
   page,
 }) => {
-  await page.route('**/fanfy/api/stories/1/', (route) =>
+  await page.route('**/api/stories/1/', (route) =>
     route.fulfill({
       json: { ...story, ...route.request().postDataJSON(), revision: 1 },
     }),
   );
-  await page.goto('/fanfy/stories/1/edit/');
+  await page.goto('/stories/1/edit/');
   await page.getByLabel('Название (обязательно)').fill('Сохранённый мир');
   await page
     .getByRole('button', { name: 'Сохранить изменения', exact: true })
@@ -144,11 +146,11 @@ test('неизвестный результат правки переживае�
   page,
 }) => {
   let writes = 0;
-  await page.route('**/fanfy/api/stories/1/', (route) => {
+  await page.route('**/api/stories/1/', (route) => {
     writes++;
     return route.abort('failed');
   });
-  await page.goto('/fanfy/stories/1/edit/');
+  await page.goto('/stories/1/edit/');
   await page.getByLabel('Название (обязательно)').fill('Исходные поля');
   await page
     .getByRole('button', { name: 'Сохранить изменения', exact: true })
@@ -185,11 +187,11 @@ test('создание с неизвестным результатом повт
   page,
 }) => {
   const payloads: unknown[] = [];
-  await page.route('**/fanfy/api/stories/', (route) => {
+  await page.route('**/api/stories/', (route) => {
     payloads.push(route.request().postDataJSON());
     return route.abort('failed');
   });
-  await page.goto('/fanfy/stories/new/');
+  await page.goto('/stories/new/');
   await page.getByLabel('Название (обязательно)').fill('Один мир');
   await page
     .getByRole('button', { name: 'Создать историю', exact: true })
@@ -215,6 +217,15 @@ test('создание с неизвестным результатом повт
     .getByRole('link', { name: 'Библиотека' })
     .click();
   await expect(page).toHaveURL(/\/stories\/new\/$/);
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain('Результат запроса ещё не подтверждён');
+    return dialog.dismiss();
+  });
+  await page
+    .getByRole('contentinfo')
+    .getByRole('link', { name: 'Библиотека' })
+    .click();
+  await expect(page).toHaveURL(/\/stories\/new\/$/);
   await page.getByRole('button', { name: 'Повторить исходный запрос' }).click();
   await expect.poll(() => payloads.length).toBe(2);
   expect(payloads[1]).toEqual(payloads[0]);
@@ -232,7 +243,7 @@ test('при отказе хранилища создание предупреж
   page.on('request', (request) => {
     if (request.method() === 'POST') writes++;
   });
-  await page.goto('/fanfy/stories/new/');
+  await page.goto('/stories/new/');
   await page.getByLabel('Название (обязательно)').fill('Только в памяти');
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
     'Не закрывайте страницу',
@@ -245,12 +256,16 @@ test('при отказе хранилища создание предупреж
   });
   await page.getByRole('link', { name: 'К моим историям' }).click();
   await page
+    .getByRole('contentinfo')
+    .getByRole('link', { name: 'Витрина UI kit' })
+    .click();
+  await page
     .getByRole('navigation', { name: 'Основная навигация' })
     .getByRole('link', { name: 'Библиотека' })
     .click();
   await expect(page.getByLabel('Название (обязательно)')).toHaveValue(
     'Только в памяти',
   );
-  expect(confirmations).toBe(2);
+  expect(confirmations).toBe(3);
   expect(writes).toBe(0);
 });

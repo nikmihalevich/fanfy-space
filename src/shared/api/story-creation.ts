@@ -1,4 +1,3 @@
-import { APP_BASE_PATH } from '../config';
 import { ApiError, isStory } from './stories';
 import type { StoryMetadata, Story } from './stories';
 
@@ -12,7 +11,7 @@ export type MetadataCreation = Omit<StoryMetadata, 'id' | 'revision'> & {
 export async function getAccount(
   signal?: AbortSignal,
 ): Promise<AccountSession> {
-  const response = await fetch(`${APP_BASE_PATH}/api/account/`, {
+  const response = await fetch('/api/account/', {
     cache: 'no-store',
     credentials: 'same-origin',
     redirect: 'error',
@@ -37,7 +36,7 @@ export async function getAccount(
 export async function createMetadataStory(
   payload: MetadataCreation,
 ): Promise<Story> {
-  const response = await fetch(`${APP_BASE_PATH}/api/stories/`, {
+  const response = await fetch('/api/stories/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

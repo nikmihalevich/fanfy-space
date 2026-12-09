@@ -23,7 +23,7 @@ export default defineConfig({
   ],
   webServer: {
     command: `npm run dev -- --port ${port}`,
-    url: `${origin}/fanfy/`,
+    url: `${origin}/`,
     reuseExistingServer: false,
     timeout: 120_000,
     env: {
