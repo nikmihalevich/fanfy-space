@@ -3,21 +3,26 @@ import { expect, test } from 'vitest';
 
 import { LibraryLayout, MyStoriesLayout } from './workspace-layout';
 
-test('оболочка показывает текущий раздел, тему и не создаёт второй main', () => {
+test('общая шапка содержит бренд, тему, язык и профиль, но не разделы', () => {
   const { rerender } = render(
     <MyStoriesLayout>
       <main>Личный список</main>
     </MyStoriesLayout>,
   );
-  const navigation = screen.getByRole('navigation', {
-    name: 'Основная навигация',
-  });
+  const header = screen.getByRole('banner');
+  expect(within(header).queryByRole('navigation')).not.toBeInTheDocument();
+  expect(within(header).getAllByRole('link')).toHaveLength(1);
+  expect(within(header).getByRole('link')).toHaveTextContent('Fanfy Space');
+  expect(within(header).getByRole('link')).toHaveAccessibleName(
+    'Fanfy Space — главная',
+  );
+  expect(within(header).getByRole('link')).toHaveAttribute('href', '/');
   expect(
-    within(navigation).getByRole('link', { name: 'Мои истории' }),
-  ).toHaveAttribute('aria-current', 'page');
+    within(header).getByRole('button', { name: 'Открыть профиль' }),
+  ).toBeInTheDocument();
   expect(
-    within(navigation).getByRole('link', { name: 'Библиотека' }),
-  ).not.toHaveAttribute('aria-current');
+    within(header).getByRole('button', { name: 'Выбрать язык интерфейса' }),
+  ).toBeInTheDocument();
   expect(screen.getAllByRole('main')).toHaveLength(1);
   expect(screen.getAllByRole('contentinfo')).toHaveLength(1);
   expect(
@@ -33,14 +38,20 @@ test('оболочка показывает текущий раздел, тем�
       <main>Публичные истории</main>
     </LibraryLayout>,
   );
-  const updatedNavigation = screen.getByRole('navigation', {
-    name: 'Основная навигация',
-  });
-  expect(
-    within(updatedNavigation).getByRole('link', { name: 'Библиотека' }),
-  ).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByRole('link', { name: 'Мои истории' })).not.toHaveAttribute(
-    'aria-current',
+  expect(within(screen.getByRole('banner')).getAllByRole('link')).toHaveLength(
+    1,
   );
   expect(screen.getAllByRole('contentinfo')).toHaveLength(1);
+});
+
+test('бренд сохраняет демоконтекст при возврате на главную', () => {
+  render(
+    <MyStoriesLayout preview>
+      <main>Демо</main>
+    </MyStoriesLayout>,
+  );
+  expect(within(screen.getByRole('banner')).getByRole('link')).toHaveAttribute(
+    'href',
+    '/?preview=1',
+  );
 });

@@ -122,11 +122,11 @@ test('четыре языка переключаются на месте, выб
     );
     await expect(search).toHaveValue('UNSUBMITTED_INPUT');
     await expect(page).toHaveURL(url);
-    await expect(page).toHaveTitle(`${language.heading} — Arcon Fanfy`);
+    await expect(page).toHaveTitle(`${language.heading} — Fanfy Space`);
     await expect(page.locator('meta[name="description"]')).toHaveCount(1);
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
       'content',
-      `${language.heading} — Arcon Fanfy`,
+      `${language.heading} — Fanfy Space`,
     );
   }
   expect(requests).toBe(initialRequests);
@@ -142,14 +142,12 @@ test('четыре языка переключаются на месте, выб
   expect(requests).toBe(initialRequests);
   await page.clock.resume();
   await chooseLanguage(page, 'English');
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: 'My stories' })
-    .click();
+  await page.getByRole('banner').getByRole('link').click();
+  await page.getByRole('link', { name: 'My stories', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'My stories',
   );
-  await expect(page).toHaveTitle('My stories — Arcon Fanfy');
+  await expect(page).toHaveTitle('My stories — Fanfy Space');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(

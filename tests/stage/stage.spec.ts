@@ -71,6 +71,6 @@ test('демо создания работает без запросов к API 
 test('UI-kit доступен в production stage', async ({ page }) => {
   await page.goto('/ui-kit/');
   await expect(
-    page.getByRole('heading', { name: 'UI kit Fanfy', exact: true }),
+    page.getByRole('heading', { name: 'UI kit Fanfy Space', exact: true }),
   ).toBeVisible();
 });

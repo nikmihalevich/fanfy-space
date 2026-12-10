@@ -2,8 +2,8 @@ import { BookOpen } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { buildCommit } from '@/shared/config';
-import { Text } from '@/shared/lib/i18n';
+import { buildCommit, isStageBuild } from '@/shared/config';
+import { commonCopy, Text } from '@/shared/lib/i18n';
 import { buttonVariants } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
 import { homeCopy } from '../config/messages';
@@ -42,6 +42,12 @@ export function HomeHero({
             >
               <Text catalog={homeCopy} id="read" />
             </Link>
+            <Link
+              href={preview ? '/my-stories/?preview=1' : '/my-stories/'}
+              className={buttonVariants({ variant: 'ghost' })}
+            >
+              <Text catalog={commonCopy} id="myStories" />
+            </Link>
           </div>
         </div>
         {/* Слот сохраняет место при замене заглушки иллюстрацией. */}
@@ -57,7 +63,7 @@ export function HomeHero({
         </div>
       </div>
       <Notice>
-        {preview ? (
+        {isStageBuild() ? (
           <p>
             <Text catalog={homeCopy} id="stage" /> <code>{buildCommit()}</code>
           </p>

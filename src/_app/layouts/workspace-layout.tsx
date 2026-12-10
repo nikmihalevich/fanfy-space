@@ -6,16 +6,14 @@ import { WorkspaceHeader } from './workspace-header';
 
 function WorkspaceLayout({
   children,
-  section,
   preview = false,
 }: {
   children: ReactNode;
-  section: '/my-stories/' | '/library/' | null;
   preview?: boolean;
 }) {
   return (
     <div className="flex min-h-dvh flex-col bg-surface">
-      <WorkspaceHeader section={section} preview={preview} />
+      <WorkspaceHeader preview={preview} />
       {children}
       <SiteFooter />
     </div>
@@ -29,11 +27,7 @@ export function HomeLayout({
   children: ReactNode;
   preview?: boolean;
 }) {
-  return (
-    <WorkspaceLayout section={null} preview={preview}>
-      {children}
-    </WorkspaceLayout>
-  );
+  return <WorkspaceLayout preview={preview}>{children}</WorkspaceLayout>;
 }
 
 export function MyStoriesLayout({
@@ -43,15 +37,11 @@ export function MyStoriesLayout({
   children: ReactNode;
   preview?: boolean;
 }) {
-  return (
-    <WorkspaceLayout section="/my-stories/" preview={preview}>
-      {children}
-    </WorkspaceLayout>
-  );
+  return <WorkspaceLayout preview={preview}>{children}</WorkspaceLayout>;
 }
 
 export function LibraryLayout({ children }: { children: ReactNode }) {
-  return <WorkspaceLayout section="/library/">{children}</WorkspaceLayout>;
+  return <WorkspaceLayout>{children}</WorkspaceLayout>;
 }
 
 export function ReaderLayout({
@@ -61,11 +51,7 @@ export function ReaderLayout({
   children: ReactNode;
   preview?: boolean;
 }) {
-  return (
-    <WorkspaceLayout section={null} preview={preview}>
-      {children}
-    </WorkspaceLayout>
-  );
+  return <WorkspaceLayout preview={preview}>{children}</WorkspaceLayout>;
 }
 
 export function StoryFormLayout({
@@ -77,9 +63,7 @@ export function StoryFormLayout({
 }) {
   return (
     <NavigationGuardProvider>
-      <WorkspaceLayout section={null} preview={preview}>
-        {children}
-      </WorkspaceLayout>
+      <WorkspaceLayout preview={preview}>{children}</WorkspaceLayout>
     </NavigationGuardProvider>
   );
 }

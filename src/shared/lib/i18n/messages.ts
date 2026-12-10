@@ -1,4 +1,5 @@
 import type { Catalog } from './locale';
+import { appName } from '../../config';
 
 export const commonCopy = {
   language: ['Язык', 'Language', 'Idioma', 'Idioma'],
@@ -21,10 +22,10 @@ export const commonCopy = {
     'Navegação principal',
   ],
   homeLabel: [
-    'Arcon Fanfy — техническая главная',
-    'Arcon Fanfy — development home',
-    'Arcon Fanfy — inicio de desarrollo',
-    'Arcon Fanfy — início de desenvolvimento',
+    `${appName} — главная`,
+    `${appName} — home`,
+    `${appName} — inicio`,
+    `${appName} — início`,
   ],
   skip: [
     'К содержимому',

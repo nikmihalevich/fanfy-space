@@ -13,7 +13,7 @@ test('витрина и переключение темы доступны бе�
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/ui-kit/');
   await expect(
-    page.getByRole('heading', { name: 'UI kit Fanfy', exact: true }),
+    page.getByRole('heading', { name: 'UI kit Fanfy Space', exact: true }),
   ).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('button', { name: 'Переключить тему' }).click();
@@ -36,7 +36,7 @@ test('витрина не обращается к API, тема сначала �
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/ui-kit/');
   await expect(
-    page.getByRole('heading', { name: 'UI kit Fanfy', exact: true }),
+    page.getByRole('heading', { name: 'UI kit Fanfy Space', exact: true }),
   ).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('button', { name: 'Как в системе' })).toHaveCount(
@@ -127,6 +127,13 @@ test('диалог удерживает фокус, закрывается Escap
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
   await expect(trigger).toBeFocused();
+  const popoverTrigger = page.getByRole('button', { name: 'Открыть Popover' });
+  await popoverTrigger.click();
+  const panel = page.getByRole('dialog', { name: 'Пример панели' });
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'Понятно' }).click();
+  await expect(panel).not.toBeVisible();
+  await expect(popoverTrigger).toBeFocused();
   await page.getByRole('button', { name: 'Открыть меню' }).click();
   await page.getByRole('menuitem', { name: 'Копировать', exact: true }).click();
   await expect(

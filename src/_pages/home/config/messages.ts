@@ -1,4 +1,5 @@
 import type { Catalog } from '@/shared/lib/i18n';
+import { appName } from '@/shared/config';
 
 export const homeCopy = {
   stage: [
@@ -100,10 +101,10 @@ export const homeCopy = {
     'O primeiro capítulo começa com uma ideia',
   ],
   stepsHint: [
-    'От завязки до продолжения — познакомься с авторским сценарием Fanfy. Интеграция ИИ ещё впереди.',
-    'From the opening idea to the next chapter — explore the Fanfy writing flow. AI integration is still to come.',
-    'De la idea al siguiente capítulo: descubre cómo escribir en Fanfy. La integración con IA llegará más adelante.',
-    'Da ideia ao próximo capítulo: conheça o fluxo de criação do Fanfy. A integração com IA virá depois.',
+    `От завязки до продолжения — познакомься с авторским сценарием ${appName}. Интеграция ИИ ещё впереди.`,
+    `From the opening idea to the next chapter — explore the ${appName} writing flow. AI integration is still to come.`,
+    `De la idea al siguiente capítulo: descubre cómo escribir en ${appName}. La integración con IA llegará más adelante.`,
+    `Da ideia ao próximo capítulo: conheça o fluxo de criação do ${appName}. A integração com IA virá depois.`,
   ],
   ideaTitle: [
     'Придумай завязку',

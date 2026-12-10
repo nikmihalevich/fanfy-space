@@ -10,7 +10,7 @@ vi.mock('@/_pages/reader/index.server', async (importOriginal) => {
 });
 vi.mock('../layouts/localized-metadata', () => ({
   localizedMetadata: () => async () => ({
-    title: 'Читать историю — Arcon Fanfy',
+    title: 'Читать историю — Fanfy Space',
     robots: { index: false, follow: false },
     alternates: { canonical: null },
   }),
@@ -37,7 +37,7 @@ test('книга получает свой адрес и метаданные, q
   configure();
   vi.mocked(readerRequest).mockResolvedValue(story);
   expect(await readerMetadata(props())).toMatchObject({
-    title: 'Маяк в тумане — Arcon Fanfy',
+    title: 'Маяк в тумане — Fanfy Space',
     description: 'Первая строка. Второй абзац.',
     robots: { index: true, follow: true },
     alternates: { canonical: 'https://fanfy.example/stories/1/' },
@@ -53,7 +53,7 @@ test('приватная оболочка и отказ API не получаю�
   configure();
   vi.mocked(readerRequest).mockResolvedValue(undefined);
   expect(await readerMetadata(props())).toEqual({
-    title: 'Читать историю — Arcon Fanfy',
+    title: 'Читать историю — Fanfy Space',
     robots: { index: false, follow: false },
     alternates: { canonical: null },
   });

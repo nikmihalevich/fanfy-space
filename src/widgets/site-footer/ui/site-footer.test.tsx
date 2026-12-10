@@ -15,6 +15,9 @@ afterEach(() => vi.unstubAllEnvs());
 test('обычный production показывает версию и commit без закрытой витрины', () => {
   render(<SiteFooter />);
   const footer = screen.getByRole('contentinfo');
+  expect(
+    within(footer).getByText('Fanfy Space', { exact: true }),
+  ).toBeVisible();
   expect(footer).toHaveTextContent('Версия 2.3.4');
   expect(footer).toHaveTextContent('Сборка aaaaaaa');
   expect(within(footer).getByTitle('a'.repeat(40))).toHaveTextContent(

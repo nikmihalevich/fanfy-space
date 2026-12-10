@@ -5,6 +5,7 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 
 import { createCopy, LocaleProvider } from '@/shared/lib/i18n';
+import { appName } from '@/shared/config';
 
 import { DocumentLocale } from './document-locale';
 import { requestLocale } from './locale-request';
@@ -15,7 +16,7 @@ import { ThemeProvider } from './theme-provider';
 export async function generateMetadata(): Promise<Metadata> {
   const t = createCopy(metadataCopy, await requestLocale());
   return {
-    title: 'Arcon Fanfy',
+    title: appName,
     description: t('description'),
     robots: { index: false, follow: false },
   };
