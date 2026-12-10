@@ -4,9 +4,12 @@ import { Suspense } from 'react';
 
 import { commonCopy, Text } from '@/shared/lib/i18n';
 import { buttonVariants } from '@/shared/ui/button';
+import { seoSettings } from '@/shared/config';
 
 import { ReaderLoading } from './reader-feedback';
 import { ReaderView } from './reader-view';
+import { readerRequest } from '../api/reader-request';
+import { bookStructuredData } from '../lib/story-seo';
 
 export async function ReaderPage({
   params,
@@ -14,6 +17,8 @@ export async function ReaderPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const story = await readerRequest(id);
+  const { origin } = seoSettings();
   return (
     <main
       id="main-content"
@@ -27,9 +32,21 @@ export async function ReaderPage({
         <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
         <Text catalog={commonCopy} id="backLibrary" />
       </Link>
-      <Suspense fallback={<ReaderLoading />}>
-        <ReaderView key={id} id={id} />
-      </Suspense>
+      {story && origin && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: bookStructuredData(story, origin),
+          }}
+        />
+      )}
+      {story ? (
+        <ReaderView key={id} id={id} initialStory={story} />
+      ) : (
+        <Suspense fallback={<ReaderLoading />}>
+          <ReaderView key={id} id={id} />
+        </Suspense>
+      )}
     </main>
   );
 }

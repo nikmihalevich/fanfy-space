@@ -120,7 +120,8 @@ test('пустая история, одна глава и недоступные
     navigation.getByRole('button', { name: 'Далее', exact: true }),
   ).toBeDisabled();
   for (const id of ['4', '999999', 'invalid']) {
-    await page.goto(`/stories/${id}/`);
+    const response = await page.goto(`/stories/${id}/`);
+    expect(response?.status()).toBe(404);
     await expect(
       page.getByRole('heading', { name: 'История недоступна' }),
     ).toBeVisible();
@@ -128,5 +129,43 @@ test('пустая история, одна глава и недоступные
     await expect(
       page.getByRole('link', { name: 'К библиотеке' }),
     ).toBeVisible();
+  }
+});
+
+test('публичная книга и ссылки доступны без JavaScript, приватный текст отсутствует в HTML', async ({
+  browser,
+  request,
+}) => {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    locale: 'ru-RU',
+  });
+  const page = await context.newPage();
+  try {
+    const response = await page.goto('http://127.0.0.1:3100/stories/1/');
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Маяк на краю тумана',
+    );
+    await expect(page.getByRole('article')).toContainText(
+      'Утром море оставило',
+    );
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      'content',
+      /Утром море/,
+    );
+    await page.goto('http://127.0.0.1:3100/stories/1/?chapter=2');
+    await expect(page.getByRole('article')).toContainText('К вечеру туман');
+    await page.goto('http://127.0.0.1:3100/library/');
+    await expect(
+      page.getByRole('link', { name: 'Маяк на краю тумана', exact: true }),
+    ).toBeVisible();
+    const privatePage = await request.get('/stories/4/');
+    expect(privatePage.status()).toBe(404);
+    const html = await privatePage.text();
+    expect(html).not.toContain('LOCAL_PRIVATE_STORY_BODY');
+    expect(html).not.toContain('Закрытая тестовая история');
+  } finally {
+    await context.close();
   }
 });

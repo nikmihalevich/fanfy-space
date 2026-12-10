@@ -9,8 +9,15 @@ type Resource<T> =
 
 // Владелец передаёт стабильный loader и меняет key компонента при смене ресурса.
 // Здесь нет кэша, фоновых повторов или сохранения данных между страницами.
-export function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
-  const [resource, setResource] = useState<Resource<T>>({ status: 'loading' });
+export function useResource<T>(
+  load: (signal: AbortSignal) => Promise<T>,
+  initialData?: T,
+) {
+  const [resource, setResource] = useState<Resource<T>>(() =>
+    initialData === undefined
+      ? { status: 'loading' }
+      : { status: 'success', data: initialData },
+  );
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {

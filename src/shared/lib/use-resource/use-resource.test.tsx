@@ -37,6 +37,21 @@ test('отменяет запрос при размонтировании', () =
   expect(signal.aborted).toBe(true);
 });
 
+test('серверные данные видны сразу, но отказ перепроверки их удаляет', async () => {
+  const pending = Promise.withResolvers<string>();
+  const load = vi.fn<(signal: AbortSignal) => Promise<string>>(
+    () => pending.promise,
+  );
+  const { result } = renderHook(() => useResource(load, 'public SSR'));
+  expect(result.current.resource).toEqual({
+    status: 'success',
+    data: 'public SSR',
+  });
+  await act(async () => pending.reject(new Error('access lost')));
+  expect(result.current.resource.status).toBe('error');
+  expect(result.current.resource).not.toHaveProperty('data');
+});
+
 test('запоздавший ответ отменённого запроса не заменяет новый', async () => {
   const first = Promise.withResolvers<string>();
   const load = vi
