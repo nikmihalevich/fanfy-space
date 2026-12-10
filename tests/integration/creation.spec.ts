@@ -138,7 +138,9 @@ test('форма → сохранённая история через реаль
   expect(
     (await publicCatalog.json()).map((entry: { id: number }) => entry.id),
   ).toEqual([3, 2, 1]);
-  await page.getByRole('link', { name: 'Мои истории' }).click();
+  await page.getByRole('banner').getByRole('link').click();
+  await page.getByRole('link', { name: 'Мои истории', exact: true }).click();
+  await expect(page).toHaveURL(/\/my-stories\/$/);
   await expect(
     page.getByRole('link', { name: 'QA: мир на краю карты', exact: true }),
   ).toBeVisible();
