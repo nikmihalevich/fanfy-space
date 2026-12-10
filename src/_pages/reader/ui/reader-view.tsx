@@ -3,14 +3,21 @@
 import { useCallback, useEffect } from 'react';
 
 import { ApiError, getStory } from '@/shared/api';
+import type { Story } from '@/shared/api';
 import { useResource } from '@/shared/lib/use-resource';
 
 import { ReaderError, ReaderLoading } from './reader-feedback';
 import { StoryReading } from './story-reading';
 
-export function ReaderView({ id }: { id: string }) {
+export function ReaderView({
+  id,
+  initialStory,
+}: {
+  id: string;
+  initialStory?: Story;
+}) {
   const load = useCallback((signal: AbortSignal) => getStory(id, signal), [id]);
-  const { resource, retry } = useResource(load);
+  const { resource, retry } = useResource(load, initialStory);
   useEffect(() => {
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) retry();

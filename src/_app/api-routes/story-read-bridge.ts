@@ -1,3 +1,7 @@
+import { apiOrigin, sessionCookie } from '@/shared/api';
+
+export { apiOrigin, sessionCookie };
+
 export type BridgeContext = { params: Promise<{ parts: string[] }> };
 export type BridgeOptions = {
   getApiOrigin: () => string | undefined;
@@ -8,29 +12,11 @@ export type BridgeOptions = {
 export const responseHeaders = {
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
+  'X-Robots-Tag': 'noindex, nofollow',
 };
 
 export function failure(status: number, error: string) {
   return Response.json({ error }, { status, headers: responseHeaders });
-}
-
-export function apiOrigin(value: string | undefined) {
-  const match = value?.match(/^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/);
-  return match && Number(match[1]) <= 65535 ? value : null;
-}
-
-export function sessionCookie(headers: Headers) {
-  // Не используем CookieMap: он скрывает неоднозначные дубликаты имени.
-  const values = (headers.get('cookie') ?? '')
-    .split(';')
-    .map((part) => part.trim())
-    .filter((part) => part.startsWith('fanfy_session='))
-    .map((part) => part.slice('fanfy_session='.length));
-  if (!values.length) return undefined;
-  if (values.length !== 1 || !/^[A-Za-z0-9_-]{1,128}$/.test(values[0])) {
-    return null;
-  }
-  return values[0];
 }
 
 export function createStoryReadBridge({

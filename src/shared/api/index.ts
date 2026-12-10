@@ -1,4 +1,5 @@
 export { ApiError, getStory, listStories, listMyStories } from './stories';
+export { apiOrigin, sessionCookie } from './api-boundary';
 export type {
   Chapter,
   Story,

@@ -4,6 +4,7 @@ import { BookOpen, CloudOff } from 'lucide-react';
 import Link from 'next/link';
 
 import { listStories } from '@/shared/api';
+import type { StorySummary } from '@/shared/api';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { useResource } from '@/shared/lib/use-resource';
 import { Button, buttonVariants } from '@/shared/ui/button';
@@ -14,8 +15,12 @@ import { homeDiscovery } from '../model/home-discovery';
 import { HomeStoryCard } from './home-story-card';
 import { HomeTopics } from './home-topics';
 
-export function HomeCatalog() {
-  const { resource, retry } = useResource(listStories);
+export function HomeCatalog({
+  initialStories,
+}: {
+  initialStories?: StorySummary[];
+}) {
+  const { resource, retry } = useResource(listStories, initialStories);
   const t = useCopy(homeCopy);
   const c = useCopy(commonCopy);
 

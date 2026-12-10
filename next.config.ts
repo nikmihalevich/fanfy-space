@@ -4,6 +4,8 @@ import { version } from './package.json';
 const config: NextConfig = {
   trailingSlash: true,
   poweredByHeader: false,
+  // Решение о 404 и SEO должно завершиться до отправки HTML, не после streaming.
+  htmlLimitedBots: /.*/,
   // Только несекретные build-time значения; обычный production не становится stage.
   env: {
     FNF_APP_VERSION: version,

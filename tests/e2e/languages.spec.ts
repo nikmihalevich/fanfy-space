@@ -123,6 +123,11 @@ test('четыре языка переключаются на месте, выб
     await expect(search).toHaveValue('UNSUBMITTED_INPUT');
     await expect(page).toHaveURL(url);
     await expect(page).toHaveTitle(`${language.heading} — Arcon Fanfy`);
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+      'content',
+      `${language.heading} — Arcon Fanfy`,
+    );
   }
   expect(requests).toBe(initialRequests);
   const elapsed = (await page.evaluate(() => Date.now())) - searchStartedAt;

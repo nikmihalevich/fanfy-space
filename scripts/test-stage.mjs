@@ -46,6 +46,7 @@ const compose = (args, capture = false) =>
     { env, capture },
   );
 let productionContainer;
+let seoContainer;
 let releaseContainer;
 let releaseDirectory;
 let created = false;
@@ -305,6 +306,83 @@ try {
     true,
   );
 
+  // Отдельный обычный production с явным SEO-допуском, только на QA-данных.
+  // Namespace relay даёт тот же loopback API без публикации нового порта.
+  seoContainer = docker(
+    [
+      'run',
+      '-d',
+      '--name',
+      `${project}-seo`,
+      '--network',
+      `container:${compose(['ps', '-q', 'relay'], true)}`,
+      '-e',
+      'PORT=3001',
+      '-e',
+      'FNF_API_ORIGIN=http://127.0.0.1:8765',
+      '-e',
+      'FNF_SITE_ORIGIN=https://fanfy.example',
+      '-e',
+      'FNF_SEO_INDEXING=1',
+      productionImage,
+    ],
+    { capture: true },
+  );
+  docker([
+    'exec',
+    seoContainer,
+    'node',
+    '--input-type=module',
+    '-e',
+    `
+      import assert from 'node:assert/strict';
+      import { setTimeout } from 'node:timers/promises';
+      const base = 'http://127.0.0.1:3001';
+      for (let attempt = 0; ; attempt++) {
+        try { await fetch(base + '/'); break; }
+        catch (error) { if (attempt === 29) throw error; await setTimeout(1000); }
+      }
+      async function html(path, status = 200) {
+        const response = await fetch(base + path);
+        assert.equal(response.status, status, path);
+        return response.text();
+      }
+      for (const path of ['/', '/library/', '/stories/1/']) {
+        const text = await html(path);
+        assert.match(text, /name="robots" content="index, follow"/, path);
+        assert.match(text, /rel="canonical" href="https:\\/\\/fanfy.example\\//, path);
+        assert.ok(!text.includes('LOCAL_PRIVATE_STORY_BODY'), path);
+        if (path === '/stories/1/') {
+          assert.match(text, /<article/);
+          assert.ok(text.includes('Утром море оставило'));
+          assert.ok(text.includes('application/ld+json'));
+        } else {
+          assert.ok(text.includes('href="/stories/1/"'), path);
+        }
+      }
+      for (const path of ['/library/?search=secret', '/stories/1/?chapter=2', '/stories/3/', '/my-stories/', '/stories/new/', '/stories/1/edit/']) {
+        const text = await html(path);
+        assert.match(text, /name="robots" content="noindex, nofollow"/, path);
+      }
+      for (const path of ['/stories/4/', '/stories/999999/', '/stories/invalid/']) {
+        const text = await html(path, 404);
+        assert.ok(!text.includes('LOCAL_PRIVATE_STORY_BODY'), path);
+        assert.ok(!text.includes('Закрытая тестовая история'), path);
+      }
+      const map = await html('/sitemap.xml');
+      assert.deepEqual([...map.matchAll(/<loc>(.*?)<\\/loc>/g)].map(match => match[1]).sort(), [
+        'https://fanfy.example/', 'https://fanfy.example/library/',
+        'https://fanfy.example/stories/1/', 'https://fanfy.example/stories/2/'
+      ].sort());
+      assert.ok(!map.includes('<lastmod>'));
+      const rules = await html('/robots.txt');
+      assert.ok(rules.includes('Sitemap: https://fanfy.example/sitemap.xml'));
+      console.log('SEO production: HTML, metadata, canonical, sitemap, HTTP 404 и приватность проверены.');
+    `,
+  ]);
+  docker(['rm', '-f', seoContainer]);
+  seoContainer = undefined;
+
   const result = spawnSync(
     process.execPath,
     [
@@ -360,6 +438,7 @@ try {
   if (created) compose(['logs', '--no-color', '--tail', '80']);
   throw error;
 } finally {
+  if (seoContainer) docker(['rm', '-f', seoContainer]);
   if (created) compose(['down', '--volumes']);
   if (productionContainer) docker(['rm', '-f', productionContainer]);
   if (releaseContainer) docker(['rm', releaseContainer]);

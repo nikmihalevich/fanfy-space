@@ -125,6 +125,13 @@ test('форма → сохранённая история через реаль
     ),
   ).toBeNull();
   const savedUrl = page.url();
+  const privateDocument = await page.request.get(savedUrl);
+  expect(privateDocument.status()).toBe(200);
+  const privateHtml = await privateDocument.text();
+  expect(privateHtml).not.toContain('QA: мир на краю карты');
+  expect(privateHtml).not.toContain('Море и старый маяк.');
+  expect(privateHtml).toContain('noindex');
+  expect(privateHtml).not.toContain('application/ld+json');
   const savedId = (await result.json()).id;
   const apiPath = `/api/stories/${savedId}/`;
   const publicCatalog = await page.request.get('/api/stories/summaries/');

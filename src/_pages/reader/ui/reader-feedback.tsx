@@ -56,7 +56,7 @@ export function ReaderError({
   retry,
 }: {
   unavailable: boolean;
-  retry: () => void;
+  retry?: () => void;
 }) {
   const t = useCopy(readerCopy);
   const c = useCopy(commonCopy);

@@ -3,6 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 
 import { listStories } from '@/shared/api';
+import type { StorySummary } from '@/shared/api';
 import { useCopy } from '@/shared/lib/i18n';
 import { useResource } from '@/shared/lib/use-resource';
 
@@ -16,10 +17,14 @@ import { LibraryFiltersForm } from './library-filters';
 import { StoryCard } from './story-card';
 import { libraryCopy } from '../config/messages';
 
-export function LibraryCollection() {
+export function LibraryCollection({
+  initialStories,
+}: {
+  initialStories?: StorySummary[];
+}) {
   const t = useCopy(libraryCopy);
   const params = useSearchParams();
-  const { resource, retry } = useResource(listStories);
+  const { resource, retry } = useResource(listStories, initialStories);
   if (resource.status === 'loading') return <LibraryLoading />;
   if (resource.status === 'error') return <LibraryError retry={retry} />;
 

@@ -66,7 +66,7 @@ export function isMetadata(value: unknown): value is StoryMetadata {
   );
 }
 
-function isSummary(value: unknown): value is StorySummary {
+export function isSummary(value: unknown): value is StorySummary {
   return (
     isMetadata(value) &&
     'chapterCount' in value &&
