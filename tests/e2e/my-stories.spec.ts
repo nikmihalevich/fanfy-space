@@ -44,21 +44,16 @@ test('личные карточки → чтение; общая навигац�
       ),
     ).toBe(true);
   }
-  const navigation = page.getByRole('navigation', {
-    name: 'Основная навигация',
-  });
-  await expect(
-    navigation.getByRole('link', { name: 'Мои истории' }),
-  ).toHaveAttribute('aria-current', 'page');
+  const home = page.getByRole('banner').getByRole('link');
+  await expect(home).toHaveText('Fanfy Space');
   await page.getByRole('button', { name: 'Переключить тему' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await navigation.getByRole('link', { name: 'Библиотека' }).click();
+  await home.click();
+  await page.getByRole('link', { name: 'Читать истории', exact: true }).click();
   await expect(page).toHaveURL(/\/library\/$/);
-  await expect(
-    navigation.getByRole('link', { name: 'Библиотека' }),
-  ).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await navigation.getByRole('link', { name: 'Мои истории' }).click();
+  await home.click();
+  await page.getByRole('link', { name: 'Мои истории', exact: true }).click();
   await page.getByRole('button', { name: 'Переключить тему' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('link', { name: `Читать: ${story.title}` }).click();
@@ -172,9 +167,7 @@ test('длинные метаданные, увеличенный шрифт и 
       ),
     ).toBe(true);
     await expect(
-      page
-        .getByRole('navigation', { name: 'Основная навигация' })
-        .getByRole('link', { name: 'Библиотека' }),
+      page.getByRole('button', { name: 'Открыть профиль' }),
     ).toBeVisible();
   }
   await page.addStyleTag({ content: 'html { font-size: 200%; }' });

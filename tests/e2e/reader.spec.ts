@@ -209,16 +209,12 @@ test('ошибка с повтором сохраняет прямую ссыл�
   await expect(
     page.getByRole('heading', { name: 'Не удалось загрузить историю' }),
   ).toBeVisible();
-  const mainNavigation = page.getByRole('navigation', {
-    name: 'Основная навигация',
-  });
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('link')).toHaveAttribute('href', '/');
   await expect(
-    mainNavigation.getByRole('link', { name: 'Мои истории' }),
+    header.getByRole('button', { name: 'Открыть профиль' }),
   ).toBeVisible();
-  await expect(
-    mainNavigation.getByRole('link', { name: 'Библиотека' }),
-  ).toBeVisible();
-  await expect(mainNavigation.locator('[aria-current]')).toHaveCount(0);
+  await expect(header.getByRole('navigation')).toHaveCount(0);
   failing = false;
   await page.getByRole('button', { name: 'Попробовать снова' }).click();
   await expect(

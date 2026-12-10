@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { demosEnabled } from '@/shared/config';
+import { appName, demosEnabled } from '@/shared/config';
 
 import { SiteFooter } from '@/widgets/site-footer';
 import { LanguageSwitcher } from '@/features/language-switcher';
@@ -31,7 +31,7 @@ export function UiKitPage() {
         <header className="border-b border-border bg-background">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-8">
             <Link href="/" className="text-lg font-medium tracking-tight">
-              Arcon Fanfy
+              {appName}
             </Link>
             <div className="flex items-center gap-2">
               <LanguageSwitcher />
@@ -45,7 +45,7 @@ export function UiKitPage() {
               <ShowcaseBadge />
             </div>
             <h1 className="text-4xl font-medium tracking-tight sm:text-5xl">
-              UI kit Fanfy
+              UI kit {appName}
             </h1>
             <p className="max-w-2xl text-muted-foreground">
               <Text catalog={kitCopy} id="hint" />

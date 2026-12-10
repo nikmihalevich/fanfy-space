@@ -1,4 +1,4 @@
-import { demosEnabled } from '@/shared/config';
+import { appName, demosEnabled } from '@/shared/config';
 import { commonCopy, Text } from '@/shared/lib/i18n';
 import { NavigationLink } from '@/shared/ui/navigation-link';
 import { footerCopy } from '../config/messages';
@@ -9,7 +9,7 @@ export function SiteFooter() {
     <footer className="border-t border-border bg-background">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-6 px-4 py-8 [overflow-wrap:anywhere] sm:px-8">
         <div className="space-y-2">
-          <p className="font-semibold">Fanfy</p>
+          <p className="font-semibold">{appName}</p>
           <p className="text-sm text-muted-foreground">
             <Text catalog={footerCopy} id="hint" />
           </p>

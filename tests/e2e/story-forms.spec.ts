@@ -79,13 +79,7 @@ test('ссылки шапки, футера и чтения предупрежд
   };
   page.on('dialog', dismiss);
   for (const link of [
-    page.getByRole('link', { name: 'Arcon Fanfy — техническая главная' }),
-    page
-      .getByRole('navigation', { name: 'Основная навигация' })
-      .getByRole('link', { name: 'Мои истории' }),
-    page
-      .getByRole('navigation', { name: 'Основная навигация' })
-      .getByRole('link', { name: 'Библиотека' }),
+    page.getByRole('link', { name: 'Fanfy Space — главная' }),
     page.getByRole('link', { name: 'К чтению истории' }),
     page.getByRole('contentinfo').getByRole('link', { name: 'Библиотека' }),
     page.getByRole('contentinfo').getByRole('link', { name: 'Витрина UI kit' }),
@@ -96,11 +90,11 @@ test('ссылки шапки, футера и чтения предупрежд
       'Не потерять мир',
     );
   }
-  expect(confirmations).toBe(6);
+  expect(confirmations).toBe(4);
   page.removeListener('dialog', dismiss);
   page.once('dialog', (dialog) => dialog.accept());
   await page
-    .getByRole('navigation', { name: 'Основная навигация' })
+    .getByRole('contentinfo')
     .getByRole('link', { name: 'Библиотека' })
     .click();
   await expect(page).toHaveURL(/\/library\/$/);
@@ -134,11 +128,8 @@ test('после подтверждённого сохранения шапка 
     confirmations++;
     return dialog.dismiss();
   });
-  await page
-    .getByRole('navigation', { name: 'Основная навигация' })
-    .getByRole('link', { name: 'Библиотека' })
-    .click();
-  await expect(page).toHaveURL(/\/library\/$/);
+  await page.getByRole('banner').getByRole('link').click();
+  await expect(page).toHaveURL(/\/$/);
   expect(confirmations).toBe(0);
 });
 
@@ -172,10 +163,7 @@ test('неизвестный результат правки переживае�
       ),
   ).toBe(true);
   page.once('dialog', (dialog) => dialog.dismiss());
-  await page
-    .getByRole('navigation', { name: 'Основная навигация' })
-    .getByRole('link', { name: 'Мои истории' })
-    .click();
+  await page.getByRole('banner').getByRole('link').click();
   await expect(page).toHaveURL(/\/stories\/1\/edit\/$/);
   await expect(page.getByLabel('Название (обязательно)')).toHaveValue(
     'Исходные поля',
@@ -212,10 +200,7 @@ test('создание с неизвестным результатом повт
     expect(dialog.message()).toContain('Результат запроса ещё не подтверждён');
     return dialog.dismiss();
   });
-  await page
-    .getByRole('navigation', { name: 'Основная навигация' })
-    .getByRole('link', { name: 'Библиотека' })
-    .click();
+  await page.getByRole('banner').getByRole('link').click();
   await expect(page).toHaveURL(/\/stories\/new\/$/);
   page.once('dialog', (dialog) => {
     expect(dialog.message()).toContain('Результат запроса ещё не подтверждён');
@@ -259,10 +244,7 @@ test('при отказе хранилища создание предупреж
     .getByRole('contentinfo')
     .getByRole('link', { name: 'Витрина UI kit' })
     .click();
-  await page
-    .getByRole('navigation', { name: 'Основная навигация' })
-    .getByRole('link', { name: 'Библиотека' })
-    .click();
+  await page.getByRole('banner').getByRole('link').click();
   await expect(page.getByLabel('Название (обязательно)')).toHaveValue(
     'Только в памяти',
   );

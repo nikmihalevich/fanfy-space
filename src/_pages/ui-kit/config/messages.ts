@@ -1,4 +1,5 @@
 import type { Catalog } from '@/shared/lib/i18n';
+import { appName } from '@/shared/config';
 
 export const kitCopy = {
   foundation: ['Основа', 'Foundation', 'Base', 'Base'],
@@ -67,10 +68,10 @@ export const kitCopy = {
     'Uma cidade desconhecida acordava ao som da chuva. Aqui começa uma história que ninguém contou.',
   ],
   fontHint: [
-    'Кириллица, латиница, длинные названия и числа: Arcon Fanfy · Глава 12 · 1 024. Шрифты загружаются локально, без обращения к Google Fonts.',
-    'Cyrillic, Latin, long titles and numbers: Arcon Fanfy · Chapter 12 · 1,024. Fonts load locally, without Google Fonts.',
-    'Cirílico, latín, títulos largos y números: Arcon Fanfy · Capítulo 12 · 1024. Fuentes locales, sin Google Fonts.',
-    'Cirílico, latim, títulos longos e números: Arcon Fanfy · Capítulo 12 · 1.024. Fontes locais, sem Google Fonts.',
+    `Кириллица, латиница, длинные названия и числа: ${appName} · Глава 12 · 1 024. Шрифты загружаются локально, без обращения к Google Fonts.`,
+    `Cyrillic, Latin, long titles and numbers: ${appName} · Chapter 12 · 1,024. Fonts load locally, without Google Fonts.`,
+    `Cirílico, latín, títulos largos y números: ${appName} · Capítulo 12 · 1024. Fuentes locales, sin Google Fonts.`,
+    `Cirílico, latim, títulos longos e números: ${appName} · Capítulo 12 · 1.024. Fontes locais, sem Google Fonts.`,
   ],
   labelsKeys: [
     'Метки и клавиши',
@@ -89,8 +90,8 @@ export const kitCopy = {
     'Botões e ações',
   ],
   actionsHint: [
-    'Варианты, размеры, иконки и состояния. Основные кнопки Fanfy сохраняют область нажатия не менее 44 px.',
-    'Variants, sizes, icons and states. Main Fanfy buttons have touch targets of at least 44 px.',
+    `Варианты, размеры, иконки и состояния. Основные кнопки ${appName} сохраняют область нажатия не менее 44 px.`,
+    `Variants, sizes, icons and states. Main ${appName} buttons have touch targets of at least 44 px.`,
     'Variantes, tamaños, iconos y estados. Los botones principales tienen áreas de al menos 44 px.',
     'Variantes, tamanhos, ícones e estados. Os botões principais têm áreas de pelo menos 44 px.',
   ],
@@ -237,6 +238,24 @@ export const kitCopy = {
     'Open dialog',
     'Abrir diálogo',
     'Abrir diálogo',
+  ],
+  openPopover: [
+    'Открыть Popover',
+    'Open popover',
+    'Abrir popover',
+    'Abrir popover',
+  ],
+  popoverTitle: [
+    'Пример панели',
+    'Example panel',
+    'Panel de ejemplo',
+    'Painel de exemplo',
+  ],
+  popoverHint: [
+    'Немодальная панель привязана к кнопке. Escape или нажатие снаружи закрывает её.',
+    'This non-modal panel is anchored to its button. Escape or an outside click closes it.',
+    'Este panel no modal está anclado al botón. Escape o un clic fuera lo cierra.',
+    'Este painel não modal está ancorado ao botão. Escape ou um clique fora o fecha.',
   ],
   dialogTitle: [
     'Пример диалога',

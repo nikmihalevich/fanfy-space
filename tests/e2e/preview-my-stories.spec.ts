@@ -84,11 +84,10 @@ test('полный путь: личный список → создание → 
   await returnToList(page);
   await expect(card).toContainText('Глав: 2');
   await expect(card.getByRole('status')).toContainText('Вернёмся к главе 2.');
-  await page
-    .getByRole('navigation', { name: 'Основная навигация' })
-    .getByRole('link', { name: 'Мои истории' })
-    .click();
-  await expect(page).toHaveURL(/\/my-stories\/\?preview=1$/);
+  await expect(page.getByRole('banner').getByRole('link')).toHaveAttribute(
+    'href',
+    '/?preview=1',
+  );
   expect(apiRequests).toEqual([]);
   expect(
     await page.evaluate(() =>
@@ -151,11 +150,10 @@ test('карточка возвращает к последней открыто
     'Вернёмся к главе 2.',
   );
   await expect(page.getByRole('banner')).toHaveCount(1);
-  await expect(
-    page
-      .getByRole('navigation', { name: 'Основная навигация' })
-      .getByRole('link', { name: 'Мои истории' }),
-  ).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('banner').getByRole('link')).toHaveAttribute(
+    'href',
+    '/?preview=1',
+  );
 });
 
 test('ожидание первой главы завершается прямо в списке тем же действием', async ({
@@ -315,10 +313,12 @@ test('незавершённая форма не становится пусто
   await page.goto(listUrl);
   await page.getByRole('link', { name: 'Начать первую историю' }).click();
   await page.getByLabel('Название (обязательно)').fill('Только идея');
-  await page
-    .getByRole('navigation', { name: 'Основная навигация' })
-    .getByRole('link', { name: 'Мои истории' })
-    .click();
+  await page.getByRole('banner').getByRole('link').click();
+  await expect(page).toHaveURL(/\/\?preview=1$/);
+  await expect(
+    page.getByRole('link', { name: 'Мои истории', exact: true }),
+  ).toHaveAttribute('href', '/my-stories/?preview=1');
+  await page.getByRole('link', { name: 'Мои истории', exact: true }).click();
   await expect(page).toHaveURL(/\/my-stories\/\?preview=1$/);
   await expect(page.getByRole('article')).toHaveCount(0);
   await expect(

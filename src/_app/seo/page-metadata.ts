@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { seoSettings } from '@/shared/config';
+import { appName, seoSettings } from '@/shared/config';
 
 export function pageMetadata({
   title,
@@ -23,7 +23,7 @@ export function pageMetadata({
     alternates: { canonical: url ?? null },
     openGraph: {
       type,
-      siteName: 'Arcon Fanfy',
+      siteName: appName,
       title,
       description,
       ...(url ? { url } : {}),

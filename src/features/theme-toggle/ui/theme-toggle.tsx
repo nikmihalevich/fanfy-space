@@ -12,6 +12,7 @@ export function ThemeToggle() {
   return (
     <IconButton
       aria-label={t('switchTheme')}
+      className="size-11"
       onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
     >
       <Moon className="dark:hidden" />

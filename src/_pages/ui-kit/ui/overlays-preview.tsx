@@ -23,6 +23,14 @@ import {
   MenuTrigger,
 } from '@/shared/ui/menu';
 import { useToast } from '@/shared/ui/toast';
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@/shared/ui/popover';
 
 import { PreviewSection } from './preview-section';
 import { kitCopy } from '../config/messages';
@@ -38,6 +46,22 @@ export function OverlaysPreview() {
       description={t('overlaysHint')}
     >
       <div className="flex flex-wrap items-center gap-3">
+        <Popover>
+          <PopoverTrigger render={<Button variant="outline" />}>
+            {t('openPopover')}
+          </PopoverTrigger>
+          <PopoverContent className="space-y-[var(--space-12)]">
+            <PopoverTitle className="[font:var(--type-heading-3)]">
+              {t('popoverTitle')}
+            </PopoverTitle>
+            <PopoverDescription className="text-muted-foreground">
+              {t('popoverHint')}
+            </PopoverDescription>
+            <PopoverClose render={<Button variant="outline" />}>
+              {t('understood')}
+            </PopoverClose>
+          </PopoverContent>
+        </Popover>
         <Dialog>
           <DialogTrigger render={<Button variant="outline" />}>
             {t('openDialog')}

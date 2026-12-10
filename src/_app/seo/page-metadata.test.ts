@@ -23,6 +23,7 @@ test('публичная страница получает canonical и согл
     robots: { index: true, follow: true },
     alternates: { canonical: 'https://fanfy.example/library/' },
     openGraph: {
+      siteName: 'Fanfy Space',
       title: 'Истории',
       description: 'Публичные истории',
       url: 'https://fanfy.example/library/',
@@ -34,7 +35,7 @@ test('публичная страница получает canonical и согл
 test('личные страницы закрыты по умолчанию и не наследуют canonical', () => {
   enable();
   expect(
-    pageMetadata({ title: 'Редактор', description: 'Fanfy' }),
+    pageMetadata({ title: 'Редактор', description: 'Fanfy Space' }),
   ).toMatchObject({
     robots: { index: false, follow: false },
     alternates: { canonical: null },
@@ -46,7 +47,7 @@ test('без настроенного origin нет выдуманного local
   vi.stubEnv('FNF_SITE_ORIGIN', '');
   const result = pageMetadata({
     title: 'Истории',
-    description: 'Fanfy',
+    description: 'Fanfy Space',
     path: '/',
     indexable: true,
   });
