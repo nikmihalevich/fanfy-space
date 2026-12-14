@@ -1,0 +1,132 @@
+import 'server-only';
+import { readFirstChapterConfiguration } from '../config/dev-configuration';
+
+const paths: Record<
+  string,
+  { method: string; path: string; query?: 'id' | 'requestKey' }
+> = {
+  session: { method: 'GET', path: '/api/session' },
+  workspace: { method: 'GET', path: '/api/me/creation-workspace' },
+  save: { method: 'PUT', path: '/api/me/creation-draft' },
+  new: { method: 'POST', path: '/api/me/creation-draft/new' },
+  start: { method: 'POST', path: '/api/generation-operations' },
+  operation: {
+    method: 'GET',
+    path: '/api/generation-operations/',
+    query: 'id',
+  },
+  find: {
+    method: 'GET',
+    path: '/api/me/generation-operations',
+    query: 'requestKey',
+  },
+  story: { method: 'GET', path: '/api/me/stories/', query: 'id' },
+};
+const headers = {
+  'Cache-Control': 'private, no-store',
+  'X-Robots-Tag': 'noindex, nofollow',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+};
+const failure = (status: number, code: string) =>
+  Response.json({ error: { code } }, { status, headers });
+
+export async function firstChapterBridge(
+  request: Request,
+  context: { params: Promise<{ action: string }> },
+) {
+  const configuration = readFirstChapterConfiguration();
+  if (!configuration) return failure(404, 'RESOURCE_NOT_FOUND');
+  const { action } = await context.params;
+  const route = Object.hasOwn(paths, action) ? paths[action] : undefined;
+  if (!route || route.method !== request.method)
+    return failure(404, 'RESOURCE_NOT_FOUND');
+  if (request.headers.get('host') !== new URL(configuration.webOrigin).host)
+    return failure(403, 'CSRF_REJECTED');
+  const mutation = request.method !== 'GET';
+  if (
+    mutation &&
+    (request.headers.get('origin') !== configuration.webOrigin ||
+      request.headers.get('sec-fetch-site') === 'cross-site')
+  )
+    return failure(403, 'CSRF_REJECTED');
+  const query = new URL(request.url).searchParams;
+  let path = route.path;
+  if (route.query) {
+    const value = query.get(route.query);
+    if (
+      [...query.keys()].length !== 1 ||
+      !value ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        value,
+      )
+    )
+      return failure(400, 'INVALID_REQUEST');
+    path += route.query === 'id' ? value : `?requestKey=${value}`;
+  } else if (query.size) return failure(400, 'INVALID_REQUEST');
+  let body: string | undefined;
+  if (mutation) {
+    if (
+      request.headers.get('content-type')?.split(';')[0] !== 'application/json'
+    )
+      return failure(400, 'INVALID_REQUEST');
+    const reader = request.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    if (reader) {
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > 262144) {
+            await reader.cancel();
+            return failure(413, 'INVALID_REQUEST');
+          }
+          chunks.push(value);
+        }
+      } catch {
+        return failure(400, 'INVALID_REQUEST');
+      } finally {
+        reader.releaseLock();
+      }
+    }
+    body = Buffer.concat(chunks).toString('utf8');
+  }
+  try {
+    const upstreamHeaders = new Headers();
+    for (const name of [
+      'origin',
+      'content-type',
+      'x-csrf-token',
+      'idempotency-key',
+      'sec-fetch-site',
+    ]) {
+      const value = request.headers.get(name);
+      if (value) upstreamHeaders.set(name, value);
+    }
+    const cookies = (request.headers.get('cookie') ?? '')
+      .split(';')
+      .map((cookie) => cookie.trim())
+      .filter((cookie) => cookie.startsWith('fnf_session='));
+    if (cookies.length) upstreamHeaders.set('cookie', cookies.join('; '));
+    const upstream = await fetch(`${configuration.apiOrigin}${path}`, {
+      method: route.method,
+      body,
+      headers: upstreamHeaders,
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    });
+    const responseHeaders = new Headers(headers);
+    responseHeaders.set('Content-Type', 'application/json');
+    for (const cookie of upstream.headers.getSetCookie())
+      responseHeaders.append('Set-Cookie', cookie);
+    return new Response(await upstream.text(), {
+      status: upstream.status,
+      headers: responseHeaders,
+    });
+  } catch {
+    return failure(503, 'SERVICE_UNAVAILABLE');
+  }
+}

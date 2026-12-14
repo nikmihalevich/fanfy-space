@@ -49,17 +49,14 @@ jobs:
         if: steps.scope.outputs.e2e == 'true'
         run: npm exec -- playwright install --with-deps chromium
 
+      - name: Новый backend — PostgreSQL и транзакционная очередь
+        if: steps.scope.outputs.e2e == 'true'
+        run: npm run server:test
+
       - name: Браузерные сценарии desktop и mobile
         if: steps.scope.outputs.e2e == 'true'
         run: npm run test:e2e
 
-      - name: Настоящая интеграция Next.js и Python API
-        if: steps.scope.outputs.backend == 'true'
-        run: npm run test:backend
-        env:
-          # Два браузерных набора выполняются последовательно на порту 3100.
-          CI: 'true'
-
-      - name: Production stage и закрытые демо обычного production
+      - name: Production-сборка и закрытые dev-маршруты
         if: steps.scope.outputs.e2e == 'true'
-        run: npm run test:stage
+        run: npm run test:production

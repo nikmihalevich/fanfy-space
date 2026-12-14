@@ -11,5 +11,12 @@ test-results
 *.db-*
 *.sqlite*
 *.tsbuildinfo
-vendor
-ops
+**/.next
+**/node_modules
+**/coverage
+**/playwright-report
+**/test-results
+**/.runtime
+**/.env*
+**/dist
+packages/backend/src/generated

@@ -3,52 +3,25 @@ import test from 'node:test';
 
 import { getCiScope } from './ci-scope.mjs';
 
-test('документация не запускает браузерные и backend-проверки', () => {
+test('только документация не требует сборки и браузера', () => {
   assert.deepEqual(getCiScope(['README.md', 'docs/deployment.md']), {
     e2e: false,
-    backend: false,
   });
 });
 
-test('интерфейс запускает оба браузерных проекта без backend', () => {
-  assert.deepEqual(getCiScope(['src/_pages/reader/ui/reader-page.tsx']), {
-    e2e: true,
-    backend: false,
-  });
-});
-
-test('неизвестные файлы не считаются документацией', () => {
-  assert.equal(getCiScope(['new-config.json']).e2e, true);
-});
-
-test('API, окружение, зависимости и CI требуют настоящую интеграцию', () => {
+test('изменения кода и окружения требуют сборки, E2E и серверной интеграции', () => {
   for (const path of [
-    'backend/server.py',
-    'vendor/fanfy/backend/server.py',
-    'ops/local-backend/bootstrap.py',
-    'scripts/lib/local-docker.mjs',
-    'tests/integration/creation.spec.ts',
-    'tests/fixtures/stories.ts',
-    'src/shared/api/stories.ts',
-    'src/_app/api-routes/story-read-bridge.ts',
-    'app/api/[...parts]/route.ts',
-    '.github/workflows/ci.yml',
-    'compose.backend.yaml',
-    'Dockerfile',
-    '.dockerignore',
-    '.env.example',
-    '.nvmrc',
-    '.npmrc',
-    'package.json',
+    'apps/web/src/_pages/reader/ui/reader-page.tsx',
+    'apps/api/src/main.ts',
+    'apps/worker/src/main.ts',
+    'packages/backend/prisma/schema.prisma',
+    'packages/api-contracts/src/health.ts',
+    'scripts/lib/server-docker.mjs',
     'package-lock.json',
-    'next.config.ts',
-    'playwright.config.ts',
-    'playwright.backend.config.ts',
+    '.github/workflows/ci.yml',
+    'compose.server.yaml',
+    'new-config.json',
   ]) {
-    assert.deepEqual(
-      getCiScope(['docs/deployment.md', path]),
-      { e2e: true, backend: true },
-      path,
-    );
+    assert.deepEqual(getCiScope(['docs/deployment.md', path]), { e2e: true });
   }
 });

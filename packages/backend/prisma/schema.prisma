@@ -1,0 +1,133 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Account {
+  id                      String                @id @default(uuid()) @db.Uuid
+  createdAt               DateTime              @default(now()) @db.Timestamptz(3)
+  blockedAt               DateTime?             @db.Timestamptz(3)
+  sessions                Session[]
+  devIdentity             DevLoginIdentity?
+  devTickets              DevLoginTicket[]
+  availableChapters       Int                   @default(0)
+  reservedChapters        Int                   @default(0)
+  canCreatePrivateStories Boolean               @default(false)
+  creationDraft           CreationDraft?
+  operations              GenerationOperation[]
+  ledger                  ChapterLedger[]
+  stories                 Story[]
+}
+
+model CreationDraft {
+  accountId   String               @id @db.Uuid
+  id          String               @unique @default(uuid()) @db.Uuid
+  revision    Int                  @default(1)
+  saveKey     String               @db.Uuid
+  input       Json
+  operationId String?              @unique @db.Uuid
+  account     Account              @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  operation   GenerationOperation? @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
+
+  @@unique([operationId, accountId])
+}
+
+model GenerationOperation {
+  id            String          @id @default(uuid()) @db.Uuid
+  accountId     String          @db.Uuid
+  requestKey    String          @db.Uuid
+  draftId       String          @db.Uuid
+  draftRevision Int
+  input         Json
+  status        String          @default("queued")
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  leaseUntil    DateTime?       @db.Timestamptz(3)
+  completedAt   DateTime?       @db.Timestamptz(3)
+  failure       String?
+  account       Account         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  currentDraft  CreationDraft?
+  story         Story?
+  ledger        ChapterLedger[]
+
+  @@unique([accountId, requestKey])
+  @@unique([id, accountId])
+  @@index([status, leaseUntil])
+}
+
+model ChapterLedger {
+  id             String               @id @default(uuid()) @db.Uuid
+  accountId      String               @db.Uuid
+  grantKey       String?
+  operationId    String?              @db.Uuid
+  kind           String
+  availableDelta Int
+  reservedDelta  Int
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  account        Account              @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  operation      GenerationOperation? @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
+
+  @@unique([accountId, grantKey])
+  @@unique([operationId, kind])
+}
+
+model Story {
+  id          String              @id @default(uuid()) @db.Uuid
+  accountId   String              @db.Uuid
+  operationId String              @unique @db.Uuid
+  input       Json
+  published   Boolean
+  revision    Int                 @default(1)
+  createdAt   DateTime            @default(now()) @db.Timestamptz(3)
+  account     Account             @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  operation   GenerationOperation @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
+  chapters    Chapter[]
+
+  @@unique([operationId, accountId])
+}
+
+model Chapter {
+  id      String @id @default(uuid()) @db.Uuid
+  storyId String @db.Uuid
+  number  Int
+  text    String
+  story   Story  @relation(fields: [storyId], references: [id], onDelete: Restrict)
+
+  @@unique([storyId, number])
+}
+
+model Session {
+  id        String    @id @default(uuid()) @db.Uuid
+  accountId String    @db.Uuid
+  tokenHash String    @unique @db.Char(64)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+// Эти две таблицы принадлежат удаляемому dev-адаптеру, не механизму сессий.
+model DevLoginIdentity {
+  id        String  @id
+  accountId String  @unique @db.Uuid
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+}
+
+model DevLoginTicket {
+  tokenHash  String    @id @db.Char(64)
+  accountId  String    @db.Uuid
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  consumedAt DateTime? @db.Timestamptz(3)
+  account    Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([expiresAt])
+}

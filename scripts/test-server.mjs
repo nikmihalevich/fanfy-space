@@ -1,0 +1,59 @@
+import { randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { serverCompose, parseQaPort } from './lib/server-docker.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const project = `fanfy-next-qa-${randomBytes(6).toString('hex')}`;
+
+function run(args, environment = process.env) {
+  const result = spawnSync(process.execPath, args, {
+    cwd: root,
+    env: environment,
+    stdio: 'inherit',
+    timeout: 180000,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0)
+    throw new Error('Проверка серверной основы не прошла.');
+}
+
+if (!process.env.npm_execpath) {
+  throw new Error('Запускайте через npm run server:test.');
+}
+
+run([process.env.npm_execpath, 'run', 'server:build']);
+try {
+  serverCompose(project, [
+    'up',
+    '-d',
+    '--wait',
+    '--wait-timeout',
+    '90',
+    'postgres-qa',
+  ]);
+  const port = parseQaPort(
+    serverCompose(project, ['port', 'postgres-qa', '5432'], { capture: true }),
+  );
+  const environment = {
+    ...process.env,
+    NODE_ENV: 'test',
+    FNF_SERVER_MODE: 'local',
+    FNF_DATABASE_URL: `postgresql://fanfy_local:local-only-not-a-secret@127.0.0.1:${port}/fanfy_next_qa`,
+    FNF_SERVER_QA: '1',
+    FNF_DEV_LOGIN: '',
+  };
+  run(
+    ['packages/backend/dist/infrastructure/migrate-accounts.js'],
+    environment,
+  );
+  for (const files of [
+    'packages/backend/tests/integration/*.test.mjs',
+    'apps/api/tests/integration/*.test.mjs',
+  ]) {
+    run(['--test', '--test-concurrency=1', files], environment);
+  }
+} finally {
+  // Только уникальный одноразовый проект с tmpfs; dev-том здесь не используется.
+  serverCompose(project, ['down', '--volumes']);
+}

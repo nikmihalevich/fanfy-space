@@ -4,6 +4,6 @@ services:
       target: development
     restart: 'no'
     volumes:
-      - ./app:/app/app:ro
-      - ./src:/app/src:ro
-      - ./public:/app/public:ro
+      - ./apps/web/app:/app/apps/web/app:ro
+      - ./apps/web/src:/app/apps/web/src:ro
+      - ./apps/web/public:/app/apps/web/public:ro

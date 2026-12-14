@@ -10,7 +10,7 @@ const eslint = new ESLint({
 async function boundaryMessages(filePath, element) {
   const results = await eslint.lintText(
     `export default function Control() { return <${element} />; }`,
-    { filePath },
+    { filePath: `apps/web/${filePath}` },
   );
   assert.equal(results[0].fatalErrorCount, 0, filePath);
   return results.flatMap((result) =>
@@ -29,7 +29,7 @@ for (const element of ['input', 'select', 'textarea', 'button']) {
     ]) {
       const messages = await boundaryMessages(filePath, element);
       assert.equal(messages.length, 1, filePath);
-      assert.match(messages[0].message, /UI kit Tabula/);
+      assert.match(messages[0].message, /UI kit Fanfy/);
     }
   });
 }

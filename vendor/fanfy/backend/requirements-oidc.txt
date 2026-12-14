@@ -1,2 +1,0 @@
-# API process must install both; PyJWT uses cryptography for RS256.
-PyJWT[crypto]>=2.10,<3
