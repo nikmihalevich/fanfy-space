@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('старое создание закрыто и не трогает сохранённые данные браузера', async ({
+test('новая форма требует входа и не трогает старые данные браузера', async ({
   page,
 }) => {
   const keys = [
@@ -23,9 +23,7 @@ test('старое создание закрыто и не трогает сох
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Создать историю',
   );
-  await expect(page.getByRole('main')).toContainText(
-    'Создание историй пока недоступно: новый API ещё не подключён.',
-  );
+  await expect(page.getByRole('main')).toContainText('Личные данные скрыты.');
   await expect(page.getByRole('textbox')).toHaveCount(0);
   expect(
     await page.evaluate(
@@ -37,9 +35,7 @@ test('старое создание закрыто и не трогает сох
       keys,
     ),
   ).toEqual(keys.map(() => ['saved-input', 'saved-input']));
-  await page
-    .getByRole('link', { name: 'Попробовать авторский сценарий' })
-    .click();
+  await page.goto('/stories/new/?preview=1');
   await expect(page.getByLabel('Название (обязательно)')).toBeVisible();
   expect(writes).toEqual([]);
 });

@@ -11,7 +11,18 @@ import { buttonVariants } from '@/shared/ui/button';
 import { IconTile } from '@/shared/ui/icon-tile';
 import { myStoriesCopy } from '../config/messages';
 
-export function OwnedStoryCard({ story }: { story: OwnedStorySummary }) {
+type StoryCard = Pick<
+  OwnedStorySummary,
+  | 'title'
+  | 'fandom'
+  | 'world'
+  | 'tags'
+  | 'language'
+  | 'chapterCount'
+  | 'excerpt'
+  | 'publicationStatus'
+> & { id: string | number };
+export function OwnedStoryCard({ story }: { story: StoryCard }) {
   const t = useCopy(myStoriesCopy);
   const c = useCopy(commonCopy);
   const { locale } = useLocaleSettings();

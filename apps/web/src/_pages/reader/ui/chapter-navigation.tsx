@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight, List } from 'lucide-react';
 import Link from 'next/link';
 
-import type { Chapter } from '@/shared/api';
+import type { ReadingChapter } from '../model/reading-story';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button, buttonVariants } from '@/shared/ui/button';
 
@@ -13,9 +13,9 @@ export function ChapterNavigation({
   next,
   openContents,
 }: {
-  storyId: number;
-  previous?: Chapter;
-  next?: Chapter;
+  storyId: string | number;
+  previous?: ReadingChapter;
+  next?: ReadingChapter;
   openContents: () => void;
 }) {
   const c = useCopy(commonCopy);

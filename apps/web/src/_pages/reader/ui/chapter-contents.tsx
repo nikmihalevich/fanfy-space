@@ -4,7 +4,7 @@ import { ChevronDown, List } from 'lucide-react';
 import Link from 'next/link';
 import type { Ref } from 'react';
 
-import type { Chapter } from '@/shared/api';
+import type { ReadingChapter } from '../model/reading-story';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 
 export function ChapterContents({
@@ -14,9 +14,9 @@ export function ChapterContents({
   contentsRef,
   focusChapter,
 }: {
-  storyId: number;
-  chapters: Chapter[];
-  currentId: number;
+  storyId: string | number;
+  chapters: ReadingChapter[];
+  currentId: string | number;
   contentsRef: Ref<HTMLDetailsElement>;
   focusChapter: () => void;
 }) {

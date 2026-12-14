@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, expect } from '@playwright/test';
 import {
@@ -69,6 +70,7 @@ before(
           ...process.env,
           NODE_ENV: 'development',
           FNF_DEV_API_ORIGIN: apiOrigin,
+          FNF_AUTHORING_API_ORIGIN: apiOrigin,
           FNF_AUTH_TEST_SERVER: '1',
           FNF_TEST_SERVER: '',
           NEXT_TELEMETRY_DISABLED: '1',
@@ -125,7 +127,9 @@ test(
       );
       const page = signed.page;
       await page.goto(`${webOrigin}/dev/first-chapter/`);
-      const language = page.getByRole('combobox', { name: 'Язык истории' });
+      const language = page.getByRole('combobox', {
+        name: /Язык истории|Idioma de la historia|Story language/,
+      });
       await expect(language).toHaveText('Español');
       await page
         .getByRole('button', { name: 'Elegir idioma de la interfaz' })
@@ -140,11 +144,9 @@ test(
         .getByRole('option', { name: 'Português (Brasil)', exact: true })
         .click();
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+      await page.getByLabel('Title (required)').fill('Маяк настоящего backend');
       await page
-        .getByLabel('Название (обязательно)')
-        .fill('Маяк настоящего backend');
-      await page
-        .getByLabel('О чём написать (обязательно)')
+        .getByLabel('Story premise (required)')
         .fill('На остров приходит письмо.');
       await expect(
         page.getByRole('status', { name: 'Сохранение формы' }),
@@ -173,18 +175,18 @@ test(
       );
       assert.equal(changed.status(), 200);
       await page
-        .getByLabel('Название (обязательно)')
+        .getByLabel('Title (required)')
         .fill('Несохранённая местная версия');
       await expect(
         page.getByRole('status', { name: 'Сохранение формы' }),
       ).toHaveText('Конфликт сохранения');
-      await expect(page.getByLabel('Название (обязательно)')).toHaveValue(
+      await expect(page.getByLabel('Title (required)')).toHaveValue(
         'Несохранённая местная версия',
       );
       await page
         .getByRole('button', { name: 'Заменить ввод серверной версией' })
         .click();
-      await expect(page.getByLabel('Название (обязательно)')).toHaveValue(
+      await expect(page.getByLabel('Title (required)')).toHaveValue(
         'Версия другого браузера',
       );
       await page.reload();
@@ -263,11 +265,9 @@ test(
       await returning
         .getByRole('button', { name: 'Начать другую историю' })
         .click();
-      await expect(returning.getByLabel('Название (обязательно)')).toHaveValue(
-        '',
-      );
+      await expect(returning.getByLabel('Title (required)')).toHaveValue('');
       await expect(
-        returning.getByRole('combobox', { name: 'Язык истории' }),
+        returning.getByRole('combobox', { name: 'Story language' }),
       ).toHaveText('English');
     } finally {
       if (worker && worker.exitCode === null) {
@@ -458,3 +458,212 @@ test(
     }
   },
 );
+
+for (const viewport of [
+  { width: 375, height: 812, name: 'mobile', colorScheme: 'dark' },
+  { width: 1440, height: 1000, name: 'desktop', colorScheme: 'light' },
+]) {
+  test(
+    `авторский путь ${viewport.name}: форма → читалка без второго перехода → свои книги → выход`,
+    { timeout: 120000 },
+    async () => {
+      const context = await browser.newContext({
+        locale: 'ru-RU',
+        viewport: { width: viewport.width, height: viewport.height },
+        colorScheme: viewport.colorScheme,
+        reducedMotion: 'reduce',
+      });
+      let worker;
+      try {
+        const signed = await signIn(context);
+        const page = signed.page;
+        const before = await (
+          await context.request.get(`${webOrigin}/api/authoring/workspace/`)
+        ).json();
+        await page.goto(`${webOrigin}/stories/new/`);
+        if (before.operation?.status === 'succeeded') {
+          await page
+            .getByRole('button', { name: 'Начать другую историю' })
+            .click();
+        }
+        const title = `Авторская книга ${viewport.name}`;
+        await page.getByLabel('Название (обязательно)').fill(title);
+        await page
+          .getByLabel('О чём написать (обязательно)')
+          .fill('Море, маяк и письмо. <script>window.XSS = true</script>');
+        await expect(
+          page.getByRole('status', { name: 'Сохранение формы' }),
+        ).toHaveText('Сохранено');
+        await page.reload();
+        await expect(page.getByLabel('Название (обязательно)')).toHaveValue(
+          title,
+        );
+        const launchPanel = page.getByRole('complementary', {
+          name: 'Первая глава',
+        });
+        await expect(
+          launchPanel.getByRole('checkbox', { name: 'Опубликовать историю' }),
+        ).toBeChecked();
+        await expect(
+          launchPanel.getByRole('checkbox', { name: 'Опубликовать историю' }),
+        ).toBeDisabled();
+        await expect(launchPanel).toContainText(
+          'Книга будет публичной после успешной первой главы',
+        );
+        if (process.env.FNF_UX_SCREENSHOTS_DIR)
+          await page.screenshot({
+            path: join(
+              process.env.FNF_UX_SCREENSHOTS_DIR,
+              `authoring-form-${viewport.name}.png`,
+            ),
+            fullPage: true,
+          });
+        const starts = [];
+        const workspaceReads = [];
+        const authoringFlashes = [];
+        await page.exposeFunction('recordAuthoringFlash', (label) =>
+          authoringFlashes.push(label),
+        );
+        await page.evaluate(() => {
+          new MutationObserver(() => {
+            const text = document.querySelector('main')?.textContent ?? '';
+            for (const label of ['Проверяем доступ…', 'Открыть в читалке']) {
+              if (text.includes(label)) window.recordAuthoringFlash(label);
+            }
+          }).observe(document.body, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+          });
+        });
+        page.on('request', (request) => {
+          if (request.url().includes('/api/authoring/workspace/'))
+            workspaceReads.push(request);
+          if (
+            request.method() === 'POST' &&
+            request.url().includes('/api/authoring/start/')
+          )
+            starts.push(request);
+        });
+        await page
+          .getByRole('button', { name: 'Создать первую главу' })
+          .click();
+        await expect(page).toHaveURL(/\/stories\/creating\/\?operation=/);
+        await expect(
+          page.getByRole('heading', { name: 'Создаём первую главу' }),
+        ).toBeVisible();
+        const operationUrl = page.url();
+        assert.equal(starts.length, 1);
+        assert.deepEqual(authoringFlashes, []);
+        assert.equal(workspaceReads.length, 0);
+        await page.getByRole('link', { name: 'К моим историям' }).click();
+        const pending = page.getByRole('article').filter({ hasText: title });
+        await expect(pending.getByText('Готовится первая глава')).toBeVisible();
+        await pending.getByRole('link', { name: 'Открыть в читалке' }).click();
+        await expect(page).toHaveURL(operationUrl);
+        await page.reload();
+        await expect(
+          page.getByRole('heading', { name: 'Создаём первую главу' }),
+        ).toBeVisible();
+        worker = spawn(
+          process.execPath,
+          [
+            fileURLToPath(
+              new URL('../../../worker/dist/main.js', import.meta.url),
+            ),
+          ],
+          {
+            env: process.env,
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        );
+        worker.stdout.resume();
+        worker.stderr.resume();
+        await expect(
+          page.getByRole('heading', { level: 1, name: title }),
+        ).toBeVisible({ timeout: 20000 });
+        await expect(page).toHaveURL(operationUrl);
+        await expect(
+          page.getByRole('heading', { name: 'Первая глава' }),
+        ).toBeVisible();
+        assert.equal(
+          await page.evaluate(() => Object.hasOwn(window, 'XSS')),
+          false,
+        );
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          true,
+        );
+        if (process.env.FNF_UX_SCREENSHOTS_DIR)
+          await page.screenshot({
+            path: join(
+              process.env.FNF_UX_SCREENSHOTS_DIR,
+              `authoring-reader-${viewport.name}.png`,
+            ),
+            fullPage: true,
+          });
+        const completed = await (
+          await context.request.get(`${webOrigin}/api/authoring/workspace/`)
+        ).json();
+        assert.equal(
+          completed.balance.availableChapters,
+          before.balance.availableChapters - 1,
+        );
+        assert.equal(completed.balance.reservedChapters, 0);
+        const storyId = completed.operation.result.storyId;
+        const html = await (
+          await context.request.get(`${webOrigin}/stories/${storyId}/`)
+        ).text();
+        assert.equal(
+          html.includes(title),
+          false,
+          'Личные данные не попадают в HTML/metadata',
+        );
+        await page.goto(`${webOrigin}/my-stories/`);
+        await page
+          .getByRole('link', { name: `Читать: ${title}`, exact: true })
+          .click();
+        await expect(page).toHaveURL(new RegExp(`/stories/${storyId}/$`));
+        await expect(page.getByRole('heading', { name: title })).toBeVisible();
+        const another = await context.newPage();
+        await another.goto(page.url());
+        await expect(
+          another.getByRole('heading', { name: title }),
+        ).toBeVisible();
+        await page.bringToFront();
+        await page.getByRole('button', { name: 'Открыть профиль' }).click();
+        const profile = page.getByRole('dialog', { name: 'Профиль' });
+        await expect(
+          profile.getByText(String(completed.balance.availableChapters), {
+            exact: true,
+          }),
+        ).toBeVisible();
+        await profile.getByRole('button', { name: 'Выйти' }).click();
+        await expect(page.getByRole('heading', { name: title })).toHaveCount(0);
+        await expect(another.getByRole('heading', { name: title })).toHaveCount(
+          0,
+        );
+        await expect(
+          page.getByRole('heading', { name: 'Сначала войдите' }),
+        ).toBeVisible();
+        await page.goto(`${webOrigin}/stories/new/`);
+        await expect(page.getByRole('textbox')).toHaveCount(0);
+        assert.equal(
+          (
+            await context.request.get(`${webOrigin}/api/authoring/stories/`)
+          ).status(),
+          401,
+        );
+      } finally {
+        if (worker && worker.exitCode === null) {
+          const exit = once(worker, 'exit');
+          worker.kill();
+          await exit;
+        }
+        await context.close();
+      }
+    },
+  );
+}

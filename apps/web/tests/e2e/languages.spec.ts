@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthoring } from '../fixtures/authoring';
 import type { Page } from '@playwright/test';
 
 import { summaries } from '../fixtures/stories';
@@ -83,9 +84,7 @@ test('четыре языка переключаются на месте, выб
     requests++;
     return route.fulfill({ json: summaries });
   });
-  await page.route('**/api/account/stories/summaries/', (route) =>
-    route.fulfill({ json: [] }),
-  );
+  await mockAuthoring(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.clock.install();
   await page.goto('/library/?search=USER_QUERY&tag=USER_TAG');

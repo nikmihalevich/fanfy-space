@@ -2,7 +2,7 @@
 
 import type { ReactNode, Ref } from 'react';
 
-import type { Chapter } from '@/shared/api';
+import type { ReadingChapter } from '../model/reading-story';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { readerCopy } from '../config/messages';
 
@@ -13,7 +13,7 @@ export function ReaderChapter({
   headingRef,
   navigation,
 }: {
-  chapter: Chapter;
+  chapter: ReadingChapter;
   index: number;
   count: number;
   headingRef: Ref<HTMLHeadingElement>;

@@ -91,6 +91,27 @@ export type GenerationOperation = z.infer<typeof operationSchema>;
 export type CreationWorkspace = z.infer<typeof workspaceSchema>;
 export type SavedStory = z.infer<typeof savedStorySchema>;
 
+export const ownedStorySummarySchema = z.strictObject({
+  id: z.uuid(),
+  title: z.string().max(200),
+  language: storyLanguageSchema,
+  fandom: z.string().max(200),
+  world: z.string().max(10_000),
+  tags: z.array(z.string().max(50)).max(20),
+  published: z.boolean(),
+  createdAt: z.iso.datetime(),
+});
+export const ownedStoriesSchema = z.strictObject({
+  accountId: z.uuid(),
+  items: z.array(ownedStorySummarySchema).max(12),
+  nextCursor: z.uuid().nullable(),
+  pendingCreation: z
+    .strictObject({ title: z.string().max(200), operation: operationSchema })
+    .nullable(),
+});
+export type OwnedStorySummary = z.infer<typeof ownedStorySummarySchema>;
+export type OwnedStories = z.infer<typeof ownedStoriesSchema>;
+
 export const authoringErrorSchema = z.strictObject({
   error: z.strictObject({
     code: z.enum([
@@ -180,6 +201,21 @@ export function authoringOpenApiPaths() {
     },
   });
   return {
+    '/api/me/stories': {
+      get: {
+        ...operation('listOwnSavedStories', ownedStoriesSchema),
+        parameters: [
+          {
+            in: 'query',
+            name: 'cursor',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description:
+              '12 книг, новые сначала; курсор из предыдущей страницы.',
+          },
+        ],
+      },
+    },
     '/api/me/creation-workspace': {
       get: operation('getCreationWorkspace', workspaceSchema),
     },

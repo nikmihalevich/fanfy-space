@@ -92,6 +92,75 @@ const failure = (code) => (error) => {
   return true;
 };
 
+test('личный список: операция не становится пустой книгой; после успеха видна только владельцу', async () => {
+  const f = await fixture();
+  const another = await fixture();
+  const accepted = await authoring.start(f.secret, randomUUID(), f.body);
+  const queued = await authoring.stories(f.secret);
+  assert.equal(queued.items.length, 0);
+  assert.equal(queued.pendingCreation.operation.id, accepted.operation.id);
+  assert.equal(queued.pendingCreation.title, f.input.title);
+  await processor().process(accepted.operation.id);
+  const saved = await authoring.stories(f.secret);
+  assert.equal(saved.items.length, 1);
+  assert.equal(saved.pendingCreation, null);
+  assert.equal(saved.items[0].published, true);
+  assert.equal(saved.items[0].title, f.input.title);
+  assert.equal((await authoring.stories(another.secret)).items.length, 0);
+  for (const cursor of [saved.items[0].id, randomUUID()]) {
+    await assert.rejects(
+      authoring.stories(another.secret, cursor),
+      failure('RESOURCE_NOT_FOUND'),
+    );
+  }
+  const response = await fetch(`${origin}/api/me/stories`);
+  assert.equal(response.status, 401);
+});
+
+test('личный список: 12 книг на страницу, устойчивый порядок без пропусков и дублей', async () => {
+  const f = await fixture(15);
+  let draft = f.draft;
+  for (let index = 0; index < 14; index++) {
+    const accepted = await authoring.start(f.secret, randomUUID(), {
+      kind: 'first_chapter',
+      draftId: draft.id,
+      expectedRevision: draft.revision,
+    });
+    await processor().process(accepted.operation.id);
+    if (index < 13) {
+      draft = await authoring.newDraft(f.secret, {
+        expectedRevision: draft.revision,
+        saveKey: randomUUID(),
+        language: 'ru',
+      });
+      draft = await authoring.saveDraft(f.secret, {
+        expectedRevision: draft.revision,
+        saveKey: randomUUID(),
+        input: { ...f.input, title: `Книга ${index + 1}` },
+      });
+    }
+  }
+  const first = await authoring.stories(f.secret);
+  assert.equal(first.items.length, 12);
+  assert.ok(first.nextCursor);
+  const last = await authoring.stories(f.secret, first.nextCursor);
+  assert.equal(last.items.length, 2);
+  assert.equal(last.nextCursor, null);
+  assert.equal(
+    new Set([...first.items, ...last.items].map((item) => item.id)).size,
+    14,
+  );
+  const expected = await infrastructure.database.story.findMany({
+    where: { accountId: f.account.id },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { id: true },
+  });
+  assert.deepEqual(
+    [...first.items, ...last.items].map((item) => item.id),
+    expected.map((item) => item.id),
+  );
+});
+
 test('один черновик: сохранение неполного ввода, replay и конкуренция ревизий', async () => {
   const f = await fixture();
   const save = {

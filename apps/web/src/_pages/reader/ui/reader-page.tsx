@@ -10,6 +10,7 @@ import { ReaderLoading } from './reader-feedback';
 import { ReaderView } from './reader-view';
 import { readerRequest } from '../api/reader-request';
 import { bookStructuredData } from '../lib/story-seo';
+import { OwnedReader } from './owned-reader';
 
 export async function ReaderPage({
   params,
@@ -17,6 +18,13 @@ export async function ReaderPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(id)) {
+    return (
+      <Suspense fallback={<ReaderLoading />}>
+        <OwnedReader key={id} id={id.toLowerCase()} />
+      </Suspense>
+    );
+  }
   const story = await readerRequest(id);
   const { origin } = seoSettings();
   return (

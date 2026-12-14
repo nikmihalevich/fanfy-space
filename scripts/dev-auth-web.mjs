@@ -3,12 +3,7 @@ import { readSessionConfiguration } from '@fanfy/backend/accounts';
 
 try {
   const configuration = readSessionConfiguration();
-  if (
-    (process.env.FNF_DEV_LOGIN !== '1' &&
-      process.env.FNF_DEV_FIRST_CHAPTER !== '1') ||
-    !process.env.npm_execpath
-  )
-    throw new Error();
+  if (!process.env.npm_execpath) throw new Error();
   const child = spawn(
     process.execPath,
     [
@@ -23,7 +18,11 @@ try {
     ],
     {
       stdio: 'inherit',
-      env: { ...process.env, FNF_DEV_API_ORIGIN: configuration.apiOrigin },
+      env: {
+        ...process.env,
+        FNF_DEV_API_ORIGIN: configuration.apiOrigin,
+        FNF_AUTHORING_API_ORIGIN: configuration.apiOrigin,
+      },
     },
   );
   child.on('error', () => {
@@ -34,7 +33,7 @@ try {
   });
 } catch {
   console.error(
-    'Для локального frontend нужны серверная конфигурация и явно включённый dev-вход или первая глава.',
+    'Для локального frontend нужна корректная изолированная серверная конфигурация. Запускайте через npm run dev:auth.',
   );
   process.exitCode = 1;
 }

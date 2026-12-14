@@ -7,6 +7,8 @@ import { ApiError, sessionCookie } from '@/shared/api';
 import { canReadStory, readPublicStory } from '@/shared/api/index.server';
 
 export const readerRequest = cache(async (id: string) => {
+  // Авторское UUID-чтение отдаёт только оболочку, без cookie-зависимого SSR.
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(id)) return undefined;
   if (!/^[1-9]\d{0,17}$/.test(id)) notFound();
   try {
     return await readPublicStory(id);

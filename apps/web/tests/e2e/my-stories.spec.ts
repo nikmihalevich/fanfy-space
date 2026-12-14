@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { story, summaries } from '../fixtures/stories';
-
-const ownedStories = summaries.map((summary, index) => ({
-  ...summary,
-  publicationStatus: index === 0 ? 'published' : 'draft',
-}));
+import {
+  ownedBook,
+  ownedList,
+  savedBook,
+  mockAuthoring,
+} from '../fixtures/authoring';
 
 test('личные карточки → чтение; общая навигация и тема сохраняются между разделами', async ({
   page,
@@ -16,9 +17,7 @@ test('личные карточки → чтение; общая навигац�
     if (message.type() === 'error') errors.push(message.text());
   });
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.route('**/api/account/stories/summaries/', (route) =>
-    route.fulfill({ json: ownedStories }),
-  );
+  await mockAuthoring(page);
   await page.route('**/api/stories/summaries/', (route) =>
     route.fulfill({ json: summaries }),
   );
@@ -47,9 +46,11 @@ test('личные карточки → чтение; общая навигац�
   await page.getByRole('link', { name: 'Мои истории', exact: true }).click();
   await page.getByRole('button', { name: 'Переключить тему' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.getByRole('link', { name: `Читать: ${story.title}` }).click();
-  await expect(page).toHaveURL(/\/stories\/1\/$/);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(story.title);
+  await page.getByRole('link', { name: `Читать: ${ownedBook.title}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/stories/${savedBook.id}/$`));
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    savedBook.input.title,
+  );
   expect(errors).toEqual([]);
 });
 
@@ -57,9 +58,10 @@ test('загрузка → пустой список и переход к соз
   page,
 }) => {
   const ready = Promise.withResolvers<void>();
-  await page.route('**/api/account/stories/summaries/', async (route) => {
+  await mockAuthoring(page);
+  await page.route('**/api/authoring/stories/', async (route) => {
     await ready.promise;
-    await route.fulfill({ json: [] });
+    await route.fulfill({ json: { ...ownedList, items: [] } });
   });
   await page.goto('/my-stories/');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
@@ -91,11 +93,12 @@ test('ошибка требует повтора; истёкшая сессия 
 }) => {
   let state: 'error' | 'ready' | 'session' = 'error';
   let requests = 0;
-  await page.route('**/api/account/stories/summaries/', (route) => {
+  await mockAuthoring(page);
+  await page.route('**/api/authoring/stories/', (route) => {
     requests++;
     return route.fulfill(
       state === 'ready'
-        ? { json: ownedStories }
+        ? { json: ownedList }
         : {
             status: state === 'session' ? 401 : 503,
             json: { error: 'PRIVATE_INTERNAL_DETAIL' },
@@ -119,29 +122,33 @@ test('ошибка требует повтора; истёкшая сессия 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByRole('article')).toHaveCount(0);
   await expect(
-    page.getByRole('heading', { name: 'Нужна действующая сессия' }),
+    page.getByRole('heading', { name: 'Сначала войдите' }),
   ).toBeVisible();
   state = 'ready';
-  await page.getByRole('button', { name: 'Проверить сессию' }).click();
+  await page.getByRole('button', { name: 'Проверить доступ' }).click();
   await expect(page.getByRole('article')).toHaveCount(2);
 });
 
 test('длинные метаданные, увеличенный шрифт и узкий экран не ломают компоновку', async ({
   page,
 }) => {
-  const longText = 'ОченьДлинноеНазвание'.repeat(30);
+  const longText = 'ОченьДлинноеНазвание'.repeat(10);
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
-  await page.route('**/api/account/stories/summaries/', (route) =>
+  await mockAuthoring(page);
+  await page.route('**/api/authoring/stories/', (route) =>
     route.fulfill({
-      json: [
-        {
-          ...ownedStories[0],
-          title: longText,
-          fandom: longText,
-          tags: [longText, 'море', 'письма', 'тайна'],
-          excerpt: `<script>window.XSS = true</script> ${longText}`,
-        },
-      ],
+      json: {
+        ...ownedList,
+        items: [
+          {
+            ...ownedBook,
+            title: longText,
+            fandom: longText,
+            tags: [longText.slice(0, 50), 'море', 'письма', 'тайна'],
+            world: `<script>window.XSS = true</script> ${longText}`,
+          },
+        ],
+      },
     }),
   );
   await page.goto('/my-stories/');

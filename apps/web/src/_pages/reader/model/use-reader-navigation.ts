@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react';
 
 const desktopQuery = '(min-width: 64rem)';
 
-export function useReaderNavigation(chapterId: number | undefined) {
+export function useReaderNavigation(chapterId: string | number | undefined) {
   const contents = useRef<HTMLDetailsElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousChapterId = useRef(chapterId);

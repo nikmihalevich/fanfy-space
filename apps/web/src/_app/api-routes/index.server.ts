@@ -1,6 +1,7 @@
 import 'server-only';
 
 export { health as healthGET } from './health';
+export { authoringBridge } from './authoring.server';
 export {
   unavailableApi as GET,
   unavailableApi as HEAD,

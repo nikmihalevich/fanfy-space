@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthoring } from '../fixtures/authoring';
 
 test('шапка общая, разделы на главной, профиль доступен с клавиатуры', async ({
   page,
@@ -42,11 +43,12 @@ test('шапка общая, разделы на главной, профиль 
   expect(target?.width).toBeGreaterThanOrEqual(44);
 });
 
-test('dev-профиль не вызывает API и не меняет сессию, хранилища и баланс', async ({
+test('профиль читает настоящие данные, без тестового переключателя и изменения хранилищ', async ({
   page,
   context,
 }) => {
   const api: string[] = [];
+  await mockAuthoring(page);
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.includes('/api/'))
       api.push(request.url());
@@ -72,19 +74,20 @@ test('dev-профиль не вызывает API и не меняет сесс
   const trigger = page.getByRole('button', { name: 'Открыть профиль' });
   await trigger.click();
   const panel = page.getByRole('dialog', { name: 'Профиль', exact: true });
-  await panel.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(panel.getByRole('status')).toHaveText('Пока недоступно');
-  await expect(panel.getByText('Тестовые данные')).toBeVisible();
-  await panel.getByRole('combobox', { name: 'Состояние профиля' }).click();
-  await page.getByRole('option', { name: 'Пользователь', exact: true }).click();
-  for (const name of ['Пополнить', 'История кредитов', 'Выйти']) {
-    await panel.getByRole('button', { name, exact: true }).click();
-    await expect(panel.getByRole('status')).toHaveText('Пока недоступно');
-    await expect(panel.getByText('Тестовый автор')).toBeVisible();
-    await expect(panel.getByText('12', { exact: true })).toBeVisible();
-  }
+  await expect(panel.getByText('Осталось глав')).toBeVisible();
+  await expect(panel.getByText('7', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Аккаунт Fanfy')).toHaveCount(0);
+  await expect(panel.getByText('В резерве')).toHaveCount(0);
+  await expect(panel.getByRole('combobox')).toHaveCount(0);
+  await expect(panel.getByText('Тестовые данные')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Пополнить' })).toHaveCount(0);
+  await expect(
+    panel.getByRole('button', { name: 'Выйти', exact: true }),
+  ).toBeVisible();
   await page.keyboard.press('Escape');
-  expect(api).toEqual([]);
+  expect(
+    api.every((url) => new URL(url).pathname.startsWith('/api/authoring/')),
+  ).toBe(true);
   expect(await context.cookies()).toEqual(cookies);
   expect(
     await page.evaluate(() => ({
@@ -94,27 +97,20 @@ test('dev-профиль не вызывает API и не меняет сесс
   ).toEqual(before);
   await page.reload();
   await trigger.click();
-  await expect(panel.getByText('Вы ещё не вошли')).toBeVisible();
+  await expect(panel.getByText('7', { exact: true })).toBeVisible();
 });
 
-test('Popover и вложенный Select помещаются на узком экране, поддерживают темы и языки', async ({
+test('профиль помещается на узком экране, поддерживает темы и языки', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
+  await mockAuthoring(page);
   await page.goto('/my-stories/?preview=1');
   await page.setViewportSize({ width: 320, height: 740 });
   const panel = page.getByRole('dialog', { name: 'Профиль', exact: true });
   const trigger = page.getByRole('button', { name: 'Открыть профиль' });
   await trigger.click();
-  const select = panel.getByRole('combobox', { name: 'Состояние профиля' });
-  await select.click();
-  await expect(page.getByRole('listbox')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('listbox')).not.toBeVisible();
-  await expect(panel).toBeVisible();
-  await select.click();
-  await page.getByRole('option', { name: 'Пользователь', exact: true }).click();
-  await expect(panel.getByText('Тестовый автор')).toBeVisible();
+  await expect(panel.getByText('7', { exact: true })).toBeVisible();
   for (const width of [320, 812, 1440]) {
     await page.setViewportSize({ width, height: 740 });
     for (const size of ['100%', '200%']) {

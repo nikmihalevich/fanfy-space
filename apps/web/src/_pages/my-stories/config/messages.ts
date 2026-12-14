@@ -9,10 +9,10 @@ export const myStoriesCopy = {
     'Retome suas histórias ou comece um novo mundo.',
   ],
   privacy: [
-    'Неопубликованные истории видны только вам. В библиотеке — только опубликованные истории.',
-    'Only you can see unpublished stories. The library contains only published stories.',
-    'Solo tú puedes ver las historias sin publicar. La biblioteca solo contiene historias publicadas.',
-    'Só você pode ver histórias não publicadas. A biblioteca contém apenas histórias publicadas.',
+    'Здесь только ваши книги. Публичный каталог и чтение без входа пока не подключены.',
+    'Only your books appear here. The public catalog and anonymous reading are not connected yet.',
+    'Aquí solo aparecen tus libros. El catálogo público y la lectura sin sesión aún no están conectados.',
+    'Aqui aparecem apenas seus livros. O catálogo público e a leitura sem login ainda não estão conectados.',
   ],
   previewHint: [
     'Проверяем авторский путь без API: личный список → создание → главы → возвращение к истории.',
@@ -57,10 +57,10 @@ export const myStoriesCopy = {
     'Você ainda não tem histórias salvas',
   ],
   emptyHint: [
-    'Начните с мира и персонажей — после сохранения история появится здесь. Неотправленный черновик остаётся в этом браузере на странице создания.',
-    'Start with a world and characters. Saved stories appear here; unsent drafts stay in this browser on the creation page.',
-    'Empieza con un mundo y personajes. Las historias guardadas aparecen aquí; los borradores quedan en este navegador en la página de creación.',
-    'Comece com um mundo e personagens. As histórias salvas aparecem aqui; os rascunhos ficam neste navegador na página de criação.',
+    'Книга появится здесь после успешной первой главы. Незавершённая форма сохраняется в аккаунте — к ней можно вернуться.',
+    'Your book appears after its first chapter succeeds. Unfinished forms are saved in your account.',
+    'Tu libro aparecerá tras crear el primer capítulo. Los formularios incompletos se guardan en tu cuenta.',
+    'Seu livro aparece após o primeiro capítulo. Formulários incompletos são salvos na sua conta.',
   ],
   session: [
     'Нужна действующая сессия',

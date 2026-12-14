@@ -93,4 +93,11 @@ export class AuthoringController {
   story(@Req() request: Request, @Param('id') id: string) {
     return this.authoring.story(this.secret(request), uuid(id));
   }
+  @Get('/me/stories')
+  stories(@Req() request: Request, @Query('cursor') cursor: unknown) {
+    return this.authoring.stories(
+      this.secret(request),
+      cursor === undefined ? undefined : uuid(cursor),
+    );
+  }
 }

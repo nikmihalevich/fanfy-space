@@ -7,3 +7,4 @@ export type {
   StorySummary,
   OwnedStorySummary,
 } from './stories';
+export { authoringRequest, AuthoringRequestError } from './authoring-client';

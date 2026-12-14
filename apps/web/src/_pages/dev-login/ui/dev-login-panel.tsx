@@ -9,6 +9,7 @@ import {
 import type { AuthenticatedSession } from '@fanfy/api-contracts/session';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
+import { notifySessionChange } from '@/shared/lib/session-events';
 
 const bridge = '/api/dev/auth/';
 
@@ -42,9 +43,7 @@ export function DevLoginPanel() {
         if (!active) return;
         if (current.account) {
           setSession(current);
-          setMessage(
-            'Сессия активна. Профиль в шапке пока остаётся отдельной демонстрацией.',
-          );
+          setMessage('Сессия активна. Можно перейти к своим историям.');
         } else {
           setMessage(
             'Вход выполняется только после нажатия кнопки. Если ссылки нет, создайте новую командой npm run server:dev:login.',
@@ -90,8 +89,9 @@ export function DevLoginPanel() {
       if (!persisted.account || persisted.account.id !== issued.account.id)
         throw new Error();
       setSession(persisted);
+      notifySessionChange();
       setMessage(
-        'Вход выполнен. Сессия сохранена в HttpOnly-cookie. Профиль в шапке пока не подключён.',
+        'Вход выполнен. Можно перейти к своим историям; профиль показывает настоящий баланс.',
       );
     } catch {
       setFailed(true);
@@ -119,6 +119,7 @@ export function DevLoginPanel() {
       });
       if (response.status !== 204) throw new Error();
       setSession(null);
+      notifySessionChange();
       setMessage(
         'Текущая сессия завершена. Другие браузеры остаются в аккаунте.',
       );
@@ -167,6 +168,11 @@ export function DevLoginPanel() {
         <Link href="/" className={buttonVariants({ variant: 'ghost' })}>
           На главную
         </Link>
+        {session && (
+          <Link href="/my-stories/" className={buttonVariants()}>
+            Мои истории
+          </Link>
+        )}
       </div>
     </section>
   );

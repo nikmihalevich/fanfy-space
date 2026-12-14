@@ -1,6 +1,9 @@
-import type { Chapter } from '@/shared/api';
+import type { ReadingChapter } from './reading-story';
 
-export function selectChapter(chapters: Chapter[], requested: string | null) {
+export function selectChapter(
+  chapters: ReadingChapter[],
+  requested: string | null,
+) {
   const found = chapters.findIndex(
     (chapter) => String(chapter.id) === requested,
   );

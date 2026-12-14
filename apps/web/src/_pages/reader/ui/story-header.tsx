@@ -3,11 +3,11 @@
 import { BookOpen, ChevronDown, Globe2, Users } from 'lucide-react';
 import Link from 'next/link';
 
-import type { Story } from '@/shared/api';
+import type { ReadingStory } from '../model/reading-story';
 import { commonCopy, useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { languageLabel } from '@/shared/lib/language-label';
 
-export function StoryHeader({ story }: { story: Story }) {
+export function StoryHeader({ story }: { story: ReadingStory }) {
   const c = useCopy(commonCopy);
   const { locale } = useLocaleSettings();
   return (

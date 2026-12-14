@@ -23,6 +23,9 @@ test('production не открывает dev-просмотры даже со с
     ['/api/dev/first-chapter/workspace/', 'GET'],
     ['/api/dev/first-chapter/start/', 'POST'],
     ['/api/dev/first-chapter/save/', 'PUT'],
+    ['/api/authoring/session/', 'GET'],
+    ['/api/authoring/stories/', 'GET'],
+    ['/api/authoring/start/', 'POST'],
   ]) {
     const response = await request.fetch(path, { method });
     expect(response.status(), path).toBe(404);
@@ -38,7 +41,7 @@ test('без нового API доступны оболочка и безопа�
   expect(await home.text()).toContain('Твоя магия фанфиков');
   const create = await request.get('/stories/new/');
   expect(create.status()).toBe(200);
-  expect(await create.text()).toContain('новый API ещё не подключён');
+  expect(await create.text()).toContain('Проверяем доступ');
   const read = await request.get('/api/stories/summaries/');
   expect(read.status()).toBe(503);
   expect(await read.json()).toEqual({ error: 'API unavailable' });

@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 
-import type { Story } from '@/shared/api';
+import type { ReadingStory } from '../model/reading-story';
 import { commonCopy, Text } from '@/shared/lib/i18n';
 import { Notice } from '@/shared/ui/notice';
 
@@ -13,8 +13,9 @@ import { ChapterNavigation } from './chapter-navigation';
 import { ReaderChapter } from './reader-chapter';
 import { ReaderEmpty } from './reader-feedback';
 import { StoryHeader } from './story-header';
+import { ReadingLayout } from './reading-layout';
 
-export function StoryReading({ story }: { story: Story }) {
+export function StoryReading({ story }: { story: ReadingStory }) {
   const params = useSearchParams();
   const { chapter, index, missing } = selectChapter(
     story.chapters,
@@ -32,36 +33,40 @@ export function StoryReading({ story }: { story: Story }) {
     />
   );
 
-  return (
-    <div className="space-y-8">
-      <StoryHeader story={story} />
-      {chapter ? (
+  return chapter ? (
+    <ReadingLayout
+      header={
         <>
+          <StoryHeader story={story} />
           {missing && (
             <Notice role="status">
               <Text catalog={commonCopy} id="missingChapter" />
             </Notice>
           )}
-          <div className="grid items-start gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
-            <ChapterContents
-              storyId={story.id}
-              chapters={story.chapters}
-              currentId={chapter.id}
-              contentsRef={contents}
-              focusChapter={focusChapter}
-            />
-            <ReaderChapter
-              chapter={chapter}
-              index={index}
-              count={story.chapters.length}
-              headingRef={heading}
-              navigation={navigation}
-            />
-          </div>
         </>
-      ) : (
-        <ReaderEmpty />
-      )}
+      }
+      contents={
+        <ChapterContents
+          storyId={story.id}
+          chapters={story.chapters}
+          currentId={chapter.id}
+          contentsRef={contents}
+          focusChapter={focusChapter}
+        />
+      }
+    >
+      <ReaderChapter
+        chapter={chapter}
+        index={index}
+        count={story.chapters.length}
+        headingRef={heading}
+        navigation={navigation}
+      />
+    </ReadingLayout>
+  ) : (
+    <div className="space-y-8">
+      <StoryHeader story={story} />
+      <ReaderEmpty />
     </div>
   );
 }

@@ -1,11 +1,4 @@
-export class CreationRequestError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-  ) {
-    super(code);
-  }
-}
+import { AuthoringRequestError } from '@/shared/api';
 
 export async function creationRequest<T>(
   action: string,
@@ -39,7 +32,7 @@ export async function creationRequest<T>(
       typeof body.error.code === 'string'
         ? body.error.code
         : 'SERVICE_UNAVAILABLE';
-    throw new CreationRequestError(response.status, code);
+    throw new AuthoringRequestError(response.status, code);
   }
   return schema.parse(body);
 }

@@ -1,0 +1,16 @@
+export type ReadingChapter = {
+  id: string | number;
+  title: string;
+  body: string;
+  revision?: number;
+};
+export type ReadingStory = {
+  id: string | number;
+  title: string;
+  language: string;
+  fandom: string;
+  world: string;
+  characters: { name: string; description: string }[];
+  tags: string[];
+  chapters: ReadingChapter[];
+};

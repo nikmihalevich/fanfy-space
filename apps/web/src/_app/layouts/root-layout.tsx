@@ -6,6 +6,7 @@ import '@fontsource-variable/geist-mono';
 
 import { createCopy, LocaleProvider } from '@/shared/lib/i18n';
 import { appName } from '@/shared/config';
+import { LoginAvailabilityProvider } from '@/shared/lib/session-events';
 
 import { DocumentLocale } from './document-locale';
 import { requestLocale } from './locale-request';
@@ -30,7 +31,15 @@ export async function RootLayout({ children }: { children: ReactNode }) {
         <LocaleProvider initialLocale={locale}>
           <DocumentLocale />
           <SkipLink />
-          <ThemeProvider>{children}</ThemeProvider>
+          <LoginAvailabilityProvider
+            enabled={
+              process.env.NODE_ENV === 'development' &&
+              process.env.FNF_SERVER_MODE === 'local' &&
+              process.env.FNF_DEV_LOGIN === '1'
+            }
+          >
+            <ThemeProvider>{children}</ThemeProvider>
+          </LoginAvailabilityProvider>
         </LocaleProvider>
       </body>
     </html>

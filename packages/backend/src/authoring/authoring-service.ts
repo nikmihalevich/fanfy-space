@@ -7,6 +7,7 @@ import {
   emptyCreationInput,
   newDraftSchema,
   operationSchema,
+  ownedStoriesSchema,
   readyCreationInputSchema,
   savedStorySchema,
   saveDraftSchema,
@@ -312,6 +313,54 @@ export class AuthoringService {
         input: story.input,
         published: story.published,
         chapter: { id: story.chapters[0].id, text: story.chapters[0].text },
+      });
+    });
+  }
+
+  stories(secret: string, cursor?: string) {
+    return this.authenticated(secret, async (transaction, account) => {
+      if (
+        cursor &&
+        !(await transaction.story.findFirst({
+          where: { id: cursor, accountId: account.id },
+          select: { id: true },
+        }))
+      )
+        throw new AuthoringError('RESOURCE_NOT_FOUND', 404);
+      const stories = await transaction.story.findMany({
+        where: { accountId: account.id },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 13,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      const draft = await transaction.creationDraft.findUnique({
+        where: { accountId: account.id },
+        include: { operation: { include: { story: true } } },
+      });
+      const pending = draft?.operation;
+      return ownedStoriesSchema.parse({
+        accountId: account.id,
+        items: stories.slice(0, 12).map((story) => {
+          const input = creationInputSchema.parse(story.input);
+          return {
+            id: story.id,
+            title: input.title,
+            language: input.language,
+            fandom: input.fandom,
+            world: input.world,
+            tags: input.tags,
+            published: story.published,
+            createdAt: story.createdAt.toISOString(),
+          };
+        }),
+        nextCursor: stories.length > 12 ? (stories[11]?.id ?? null) : null,
+        pendingCreation:
+          pending && pending.status !== 'succeeded'
+            ? {
+                title: creationInputSchema.parse(pending.input).title,
+                operation: operationView(pending),
+              }
+            : null,
       });
     });
   }
