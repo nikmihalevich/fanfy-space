@@ -14,7 +14,14 @@ import {
   readLocalConfiguration,
 } from '@fanfy/backend/infrastructure';
 import { issueDevLogin } from '@fanfy/backend/dev-login';
-import { grantChapters, generationQueue } from '@fanfy/backend/authoring';
+import {
+  AuthoringService,
+  FirstChapterProcessor,
+  grantChapters,
+  generationQueue,
+} from '@fanfy/backend/authoring';
+import { preparedFirstChapter } from '@fanfy/backend/dev-authoring';
+import { emptyCreationInput } from '@fanfy/api-contracts/authoring';
 import { createApi } from '../../dist/bootstrap.js';
 
 const configuration = readLocalConfiguration();
@@ -315,6 +322,243 @@ async function signIn(context) {
   const response = await context.request.get(`${webOrigin}/api/dev/auth/me/`);
   assert.equal(response.status(), 200);
   return { page, account: await response.json(), cookie };
+}
+
+for (const viewport of [
+  { name: 'mobile', width: 375, height: 812 },
+  { name: 'desktop', width: 1440, height: 1000 },
+]) {
+  test(
+    `продолжение ${viewport.name}: настоящий черновик/конфликт → ожидание → старая глава → готовность без переключения`,
+    { timeout: 90000 },
+    async () => {
+      const context = await browser.newContext({
+        locale: 'ru-RU',
+        viewport,
+        colorScheme: 'dark',
+        reducedMotion: 'reduce',
+      });
+      const secondContext = await browser.newContext({
+        locale: 'ru-RU',
+        viewport,
+      });
+      let worker;
+      try {
+        const signed = await signIn(context);
+        const authoring = app.get(AuthoringService);
+        await database.$transaction((transaction) =>
+          grantChapters(
+            transaction,
+            signed.account.id,
+            `continuation-${viewport.name}`,
+            5,
+          ),
+        );
+        const workspace = await authoring.workspace(signed.cookie.value);
+        let draft = workspace.draft;
+        if (workspace.operation?.status === 'succeeded')
+          draft = await authoring.newDraft(signed.cookie.value, {
+            expectedRevision: draft.revision,
+            saveKey: crypto.randomUUID(),
+            language: 'ru',
+          });
+        draft = await authoring.saveDraft(signed.cookie.value, {
+          expectedRevision: draft?.revision ?? 0,
+          saveKey: crypto.randomUUID(),
+          input: {
+            ...emptyCreationInput('ru'),
+            title: `Продолжение ${viewport.name}`,
+            world: 'Остров и маяк.',
+          },
+        });
+        const first = await authoring.start(
+          signed.cookie.value,
+          crypto.randomUUID(),
+          {
+            kind: 'first_chapter',
+            draftId: draft.id,
+            expectedRevision: draft.revision,
+          },
+        );
+        await new FirstChapterProcessor(
+          app.get(InfrastructureService),
+          preparedFirstChapter,
+        ).process(first.operation.id);
+        const storyId = (
+          await authoring.findOperation(signed.cookie.value, {
+            id: first.operation.id,
+          })
+        ).result.storyId;
+        const page = signed.page;
+        await page.goto(`${webOrigin}/stories/${storyId}/`);
+        const instructions = page.getByLabel('Что произойдёт дальше?');
+        await instructions.fill('Пожелания с первого устройства');
+        await expect(page.locator('#continuation-save')).toHaveText(
+          'Сохранено',
+        );
+        const second = await signIn(secondContext);
+        await second.page.goto(`${webOrigin}/stories/${storyId}/`);
+        await expect(
+          second.page.getByLabel('Что произойдёт дальше?'),
+        ).toHaveValue('Пожелания с первого устройства');
+        await second.page
+          .getByLabel('Что произойдёт дальше?')
+          .fill('Сохранено на другом устройстве');
+        await expect(second.page.locator('#continuation-save')).toHaveText(
+          'Сохранено',
+        );
+        await instructions.fill('Несохранённый местный ввод');
+        await expect(
+          page.getByRole('button', { name: 'Загрузить актуальную версию' }),
+        ).toBeVisible();
+        await page
+          .getByRole('button', { name: 'Загрузить актуальную версию' })
+          .click();
+        await expect(instructions).toHaveValue(
+          'Сохранено на другом устройстве',
+        );
+        await page
+          .getByRole('button', { name: 'Восстановить локальную копию' })
+          .click();
+        await expect(instructions).toHaveValue('Несохранённый местный ввод');
+        await expect(page.locator('#continuation-save')).toHaveText(
+          'Сохранено',
+        );
+        await page.reload();
+        await expect(instructions).toHaveValue('Несохранённый местный ввод');
+        let starts = 0;
+        page.on('request', (request) => {
+          if (request.url().includes('/api/authoring/start/')) starts++;
+        });
+        await page
+          .getByRole('button', { name: 'Продолжить историю', exact: true })
+          .click();
+        await expect(
+          page.getByText('Создаётся глава 2', { exact: true }),
+        ).toBeVisible();
+        await expect(page).toHaveURL(/chapter=/);
+        const chapterTwoUrl = page.url();
+        if (process.env.FNF_UX_SCREENSHOTS_DIR)
+          await page.screenshot({
+            path: join(
+              process.env.FNF_UX_SCREENSHOTS_DIR,
+              `continuation-waiting-${viewport.name}.png`,
+            ),
+            fullPage: true,
+          });
+        await page.goto(`${webOrigin}/my-stories/`);
+        const card = page
+          .getByRole('article')
+          .filter({ hasText: `Продолжение ${viewport.name}` });
+        await expect(card.getByText('Создаётся глава 2')).toBeVisible();
+        await card
+          .getByRole('link', {
+            name: `Продолжение ${viewport.name}`,
+            exact: true,
+          })
+          .click();
+        await expect(
+          page.getByText('Создаётся глава 2', { exact: true }),
+        ).toBeVisible();
+        await page.reload();
+        await expect(
+          page.getByText('Создаётся глава 2', { exact: true }),
+        ).toBeVisible();
+        const saved = await authoring.story(signed.cookie.value, storyId);
+        await page.goto(
+          `${webOrigin}/stories/${storyId}/?chapter=${saved.chapter.id}`,
+        );
+        await expect(page.getByText(saved.chapter.text)).toBeVisible();
+        worker = spawn(
+          process.execPath,
+          [
+            fileURLToPath(
+              new URL('../../../worker/dist/main.js', import.meta.url),
+            ),
+          ],
+          {
+            env: { ...process.env, FNF_DEV_FIRST_CHAPTER: '1' },
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        );
+        worker.stdout.resume();
+        worker.stderr.resume();
+        const next = page
+          .getByRole('link', { name: 'Далее', exact: true })
+          .first();
+        const waitingId = new URL(chapterTwoUrl).searchParams.get('chapter');
+        assert.ok(waitingId);
+        await expect(next).not.toHaveAttribute('href', new RegExp(waitingId), {
+          timeout: 20000,
+        });
+        await expect(page.getByRole('main').getByRole('status')).toHaveCount(0);
+        if (process.env.FNF_UX_SCREENSHOTS_DIR)
+          await page.screenshot({
+            path: join(
+              process.env.FNF_UX_SCREENSHOTS_DIR,
+              `continuation-earlier-chapter-${viewport.name}.png`,
+            ),
+            fullPage: true,
+          });
+        assert.ok(
+          page.url().includes(saved.chapter.id),
+          'Чтение прежней главы не должно переключаться',
+        );
+        await expect(page.getByText(saved.chapter.text)).toBeVisible();
+        await page.reload();
+        await expect(page.getByText(saved.chapter.text)).toBeVisible();
+        await expect(page.getByRole('main').getByRole('status')).toHaveCount(0);
+        await next.click();
+        await expect(
+          page.getByRole('heading', { name: 'Глава 2', exact: true }),
+        ).toBeVisible();
+        await expect(instructions).toHaveValue('');
+        if (process.env.FNF_UX_SCREENSHOTS_DIR)
+          await page.screenshot({
+            path: join(
+              process.env.FNF_UX_SCREENSHOTS_DIR,
+              `continuation-ready-${viewport.name}.png`,
+            ),
+            fullPage: true,
+          });
+        await page
+          .getByRole('button', { name: 'Продолжить историю', exact: true })
+          .click();
+        await expect(
+          page.getByRole('heading', { name: 'Глава 3', exact: true }),
+        ).toBeVisible({ timeout: 20000 });
+        await expect(instructions).toHaveValue('');
+        await page.reload();
+        await expect(
+          page.getByRole('heading', { name: 'Глава 3', exact: true }),
+        ).toBeVisible();
+        assert.equal(starts, 2);
+        assert.equal(
+          (await authoring.story(signed.cookie.value, storyId)).chapters.length,
+          3,
+        );
+        await page.goto(chapterTwoUrl);
+        await expect(
+          page.getByRole('heading', { name: 'Глава 2', exact: true }),
+        ).toBeVisible();
+        await expect(instructions).toHaveCount(0);
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          true,
+        );
+      } finally {
+        if (worker && worker.exitCode === null) {
+          const exit = once(worker, 'exit');
+          worker.kill();
+          await exit;
+        }
+        await secondContext.close();
+        await context.close();
+      }
+    },
+  );
 }
 
 test(

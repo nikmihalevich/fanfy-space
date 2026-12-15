@@ -809,3 +809,548 @@ test('повтор прикладных миграций сохраняет кн
   assert.deepEqual(await authoring.workspace(f.secret), before);
   assert.deepEqual(await authoring.story(f.secret, story.id), story);
 });
+
+async function continuationFixture(
+  chapters = 5,
+  instructions = 'Открыть дверь маяка.',
+) {
+  const f = await fixture(chapters);
+  const first = await authoring.start(f.secret, randomUUID(), f.body);
+  await processor().process(first.operation.id);
+  const firstDone = await authoring.findOperation(f.secret, {
+    id: first.operation.id,
+  });
+  const story = await authoring.story(f.secret, firstDone.result.storyId);
+  const draft = await authoring.saveContinuation(f.secret, story.id, {
+    expectedRevision: 0,
+    saveKey: randomUUID(),
+    input: { instructions },
+  });
+  const body = {
+    kind: 'continuation',
+    storyId: story.id,
+    draftId: draft.id,
+    expectedRevision: draft.revision,
+    expectedStoryRevision: story.revision,
+    baseChapterId: story.chapter.id,
+  };
+  return { ...f, story, continuationDraft: draft, continuationBody: body };
+}
+
+test('продолжение: несколько последовательных глав, очистка черновика и replay после успеха', async () => {
+  const f = await continuationFixture(4, '');
+  let body = f.continuationBody;
+  for (let number = 2; number <= 4; number++) {
+    const key = randomUUID();
+    const { operation } = await authoring.start(f.secret, key, body);
+    assert.equal(operation.kind, 'continuation');
+    assert.equal(operation.chapterNumber, number);
+    assert.equal(operation.targetStoryId, f.story.id);
+    const list = await authoring.stories(f.secret);
+    assert.equal(list.items.length, 1);
+    assert.equal(list.items[0].continuation.id, operation.id);
+    assert.equal(list.pendingCreation, null);
+    await Promise.all([
+      processor().process(operation.id),
+      processor().process(operation.id),
+    ]);
+    const done = await authoring.findOperation(f.secret, { id: operation.id });
+    assert.equal(done.status, 'succeeded');
+    const saved = await authoring.story(f.secret, f.story.id);
+    assert.equal(saved.chapters.length, number);
+    assert.equal(saved.revision, number);
+    assert.deepEqual(saved.chapter, f.story.chapter);
+    assert.equal(saved.chapters.at(-1).id, done.result.chapterId);
+    assert.equal(saved.published, f.story.published);
+    assert.deepEqual(saved.input, f.story.input);
+    const replay = await authoring.start(f.secret, key, body);
+    assert.equal(replay.accepted, false);
+    assert.deepEqual(replay.operation, done);
+    const workspace = await authoring.continuation(f.secret, f.story.id);
+    assert.equal(workspace.draft.input.instructions, '');
+    assert.equal(workspace.balance.availableChapters, 4 - number);
+    assert.equal(workspace.balance.reservedChapters, 0);
+    body = {
+      ...body,
+      expectedRevision: workspace.draft.revision,
+      expectedStoryRevision: workspace.storyRevision,
+      baseChapterId: workspace.latestChapterId,
+    };
+  }
+});
+
+test('продолжение: конкурентные сохранения не затираются; лимит, replay записи и неизменяемый снимок', async () => {
+  const f = await continuationFixture();
+  const save = {
+    expectedRevision: 1,
+    saveKey: randomUUID(),
+    input: { instructions: 'x'.repeat(10_000) },
+  };
+  const saved = await authoring.saveContinuation(f.secret, f.story.id, save);
+  assert.deepEqual(
+    await authoring.saveContinuation(f.secret, f.story.id, save),
+    saved,
+  );
+  await assert.rejects(
+    authoring.saveContinuation(f.secret, f.story.id, {
+      ...save,
+      input: { instructions: 'другое' },
+    }),
+    failure('IDEMPOTENCY_KEY_CONFLICT'),
+  );
+  await assert.rejects(
+    async () =>
+      authoring.saveContinuation(f.secret, f.story.id, {
+        ...save,
+        input: { instructions: 'x'.repeat(10_001) },
+      }),
+    failure('VALIDATION_FAILED'),
+  );
+  const concurrent = await Promise.allSettled(
+    ['А', 'Б'].map((instructions) =>
+      authoring.saveContinuation(f.secret, f.story.id, {
+        expectedRevision: saved.revision,
+        saveKey: randomUUID(),
+        input: { instructions },
+      }),
+    ),
+  );
+  assert.equal(
+    concurrent.filter((result) => result.status === 'fulfilled').length,
+    1,
+  );
+  assert.equal(
+    concurrent.find((result) => result.status === 'rejected').reason.code,
+    'DRAFT_CONFLICT',
+  );
+  const workspace = await authoring.continuation(f.secret, f.story.id);
+  const { operation } = await authoring.start(f.secret, randomUUID(), {
+    ...f.continuationBody,
+    expectedRevision: workspace.draft.revision,
+  });
+  await assert.rejects(
+    authoring.saveContinuation(f.secret, f.story.id, {
+      expectedRevision: workspace.draft.revision,
+      saveKey: randomUUID(),
+      input: { instructions: 'Позже' },
+    }),
+    failure('DRAFT_LOCKED'),
+  );
+  const record =
+    await infrastructure.database.generationOperation.findUniqueOrThrow({
+      where: { id: operation.id },
+    });
+  assert.equal(record.input.instructions, workspace.draft.input.instructions);
+  await assert.rejects(
+    infrastructure.database.generationOperation.update({
+      where: { id: operation.id },
+      data: { input: { ...record.input, instructions: 'Подмена' } },
+    }),
+  );
+  await processor().process(operation.id);
+});
+
+test('продолжение: гонка сохранения со стартом, один слот и устаревшие цель/ревизии', async () => {
+  const f = await continuationFixture();
+  for (const body of [
+    { ...f.continuationBody, baseChapterId: randomUUID() },
+    { ...f.continuationBody, expectedStoryRevision: 2 },
+  ])
+    await assert.rejects(
+      authoring.start(f.secret, randomUUID(), body),
+      failure('STORY_CONFLICT'),
+    );
+  const results = await Promise.allSettled([
+    authoring.start(f.secret, randomUUID(), f.continuationBody),
+    authoring.saveContinuation(f.secret, f.story.id, {
+      expectedRevision: 1,
+      saveKey: randomUUID(),
+      input: { instructions: 'Из другой вкладки' },
+    }),
+  ]);
+  assert.equal(
+    results.filter((result) => result.status === 'fulfilled').length,
+    1,
+  );
+  let workspace = await authoring.continuation(f.secret, f.story.id);
+  const accepted =
+    workspace.operation ??
+    (
+      await authoring.start(f.secret, randomUUID(), {
+        ...f.continuationBody,
+        expectedRevision: workspace.draft.revision,
+      })
+    ).operation;
+  await assert.rejects(
+    authoring.start(f.secret, randomUUID(), {
+      ...f.continuationBody,
+      expectedRevision: workspace.draft.revision,
+    }),
+    failure('GENERATION_ACTIVE'),
+  );
+  await processor().process(accepted.id);
+  await assert.rejects(
+    authoring.start(f.secret, randomUUID(), f.continuationBody),
+    failure('STORY_CONFLICT'),
+  );
+  workspace = await authoring.continuation(f.secret, f.story.id);
+  assert.equal(workspace.nextChapterNumber, 3);
+});
+
+test('продолжение: ошибки генерации и сохранения оставляют прежние главы, ввод и баланс', async () => {
+  for (const generate of [
+    async () => {
+      throw new Error('Сбой');
+    },
+    async () => ' ',
+    async () => 'Ошибка\u0000записи',
+  ]) {
+    const f = await continuationFixture(2);
+    const key = randomUUID();
+    const { operation } = await authoring.start(
+      f.secret,
+      key,
+      f.continuationBody,
+    );
+    await new FirstChapterProcessor(infrastructure, generate).process(
+      operation.id,
+    );
+    const done = await authoring.findOperation(f.secret, { id: operation.id });
+    assert.equal(done.status, 'failed');
+    assert.deepEqual(await authoring.story(f.secret, f.story.id), f.story);
+    const workspace = await authoring.continuation(f.secret, f.story.id);
+    assert.equal(
+      workspace.draft.input.instructions,
+      f.continuationDraft.input.instructions,
+    );
+    assert.deepEqual(workspace.balance, {
+      availableChapters: 1,
+      reservedChapters: 0,
+    });
+    assert.equal(
+      (await authoring.start(f.secret, key, f.continuationBody)).operation
+        .status,
+      'failed',
+    );
+    const retry = await authoring.start(
+      f.secret,
+      randomUUID(),
+      f.continuationBody,
+    );
+    await processor().process(retry.operation.id);
+    assert.equal(
+      (await authoring.story(f.secret, f.story.id)).chapters.length,
+      2,
+    );
+  }
+});
+
+test('продолжение: ошибка enqueue откатывает резерв, операцию и связь черновика', async () => {
+  const f = await continuationFixture();
+  await infrastructure.queue.deleteQueue(generationQueue);
+  try {
+    await assert.rejects(
+      authoring.start(f.secret, randomUUID(), f.continuationBody),
+    );
+    const workspace = await authoring.continuation(f.secret, f.story.id);
+    assert.equal(workspace.operation, null);
+    assert.equal(workspace.draft.operationId, null);
+    assert.deepEqual(workspace.balance, {
+      availableChapters: 4,
+      reservedChapters: 0,
+    });
+    assert.equal(
+      await infrastructure.database.generationOperation.count({
+        where: { targetStoryId: f.story.id },
+      }),
+      0,
+    );
+  } finally {
+    await infrastructure.queue.createQueue(generationQueue, {
+      retryLimit: 0,
+      expireInSeconds: 60,
+    });
+  }
+});
+
+test('продолжение: неизвестный ответ commit сверяется без возврата успешного списания', async () => {
+  const f = await continuationFixture(2);
+  const { operation } = await authoring.start(
+    f.secret,
+    randomUUID(),
+    f.continuationBody,
+  );
+  let transactions = 0;
+  const database = new Proxy(infrastructure.database, {
+    get(target, key) {
+      if (key === '$transaction')
+        return async (action) => {
+          const result = await target.$transaction(action);
+          if (++transactions === 2) throw new Error('Ответ commit потерян');
+          return result;
+        };
+      return Reflect.get(target, key);
+    },
+  });
+  await new FirstChapterProcessor({ database }, preparedFirstChapter).process(
+    operation.id,
+  );
+  assert.equal(
+    (await authoring.findOperation(f.secret, { id: operation.id })).status,
+    'succeeded',
+  );
+  assert.equal(
+    (await authoring.story(f.secret, f.story.id)).chapters.length,
+    2,
+  );
+  assert.deepEqual(
+    (await authoring.continuation(f.secret, f.story.id)).balance,
+    { availableChapters: 0, reservedChapters: 0 },
+  );
+});
+
+test('продолжение HTTP: сессия/CSRF, чужой доступ, replay и возвращение после нового входа', async () => {
+  const f = await continuationFixture();
+  const other = await fixture();
+  const path = `${origin}/api/me/stories/${f.story.id}/continuation`;
+  assert.equal((await fetch(path)).status, 401);
+  assert.equal(
+    (await fetch(path, { headers: { cookie: `fnf_session=${other.secret}` } }))
+      .status,
+    404,
+  );
+  assert.equal(
+    (
+      await fetch(path, {
+        method: 'PUT',
+        headers: { ...headers, cookie: `fnf_session=${f.secret}` },
+        body: '{}',
+      })
+    ).status,
+    403,
+  );
+  const current = await sessions.current(f.secret);
+  const auth = {
+    ...headers,
+    cookie: `fnf_session=${f.secret}`,
+    'x-csrf-token': current.csrfToken,
+    'idempotency-key': randomUUID(),
+  };
+  const response = await fetch(`${origin}/api/generation-operations`, {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify(f.continuationBody),
+  });
+  assert.equal(response.status, 202);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const operation = await response.json();
+  await sessions.revoke(f.secret);
+  await processor().recover();
+  const { secret } = await infrastructure.database.$transaction((transaction) =>
+    sessions.issue(transaction, f.account.id),
+  );
+  assert.equal(
+    (await authoring.continuation(secret, f.story.id)).operation.id,
+    operation.id,
+  );
+  assert.equal((await authoring.story(secret, f.story.id)).chapters.length, 2);
+  await assert.rejects(
+    authoring.start(other.secret, randomUUID(), f.continuationBody),
+    failure('RESOURCE_NOT_FOUND'),
+  );
+  await assert.rejects(
+    authoring.saveContinuation(other.secret, f.story.id, {
+      expectedRevision: 1,
+      saveKey: randomUUID(),
+      input: { instructions: '' },
+    }),
+    failure('RESOURCE_NOT_FOUND'),
+  );
+});
+
+test('продолжение: две книги делят один аккаунтный слот', async () => {
+  const f = await continuationFixture();
+  const newDraft = await authoring.newDraft(f.secret, {
+    expectedRevision: f.draft.revision,
+    saveKey: randomUUID(),
+    language: 'en',
+  });
+  const saved = await authoring.saveDraft(f.secret, {
+    expectedRevision: newDraft.revision,
+    saveKey: randomUUID(),
+    input: f.input,
+  });
+  const creation = await authoring.start(f.secret, randomUUID(), {
+    kind: 'first_chapter',
+    draftId: saved.id,
+    expectedRevision: saved.revision,
+  });
+  await processor().process(creation.operation.id);
+  const anotherStory = (
+    await authoring.findOperation(f.secret, { id: creation.operation.id })
+  ).result.storyId;
+  const anotherDraft = await authoring.saveContinuation(
+    f.secret,
+    anotherStory,
+    { expectedRevision: 0, saveKey: randomUUID(), input: { instructions: '' } },
+  );
+  const anotherWorkspace = await authoring.continuation(f.secret, anotherStory);
+  const results = await Promise.allSettled([
+    authoring.start(f.secret, randomUUID(), f.continuationBody),
+    authoring.start(f.secret, randomUUID(), {
+      kind: 'continuation',
+      storyId: anotherStory,
+      draftId: anotherDraft.id,
+      expectedRevision: 1,
+      expectedStoryRevision: 1,
+      baseChapterId: anotherWorkspace.latestChapterId,
+    }),
+  ]);
+  assert.equal(
+    results.filter((result) => result.status === 'fulfilled').length,
+    1,
+  );
+  assert.equal(
+    results.find((result) => result.status === 'rejected').reason.code,
+    'GENERATION_ACTIVE',
+  );
+  await processor().process(
+    results.find((result) => result.status === 'fulfilled').value.operation.id,
+  );
+});
+
+test('продолжение: поздний текст после истечения lease не добавляется и не списывается', async () => {
+  const f = await continuationFixture(2);
+  const { operation } = await authoring.start(
+    f.secret,
+    randomUUID(),
+    f.continuationBody,
+  );
+  const entered = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const processing = new FirstChapterProcessor(infrastructure, async () => {
+    entered.resolve();
+    await finish.promise;
+    return 'Поздний текст';
+  }).process(operation.id);
+  await entered.promise;
+  await infrastructure.database.generationOperation.update({
+    where: { id: operation.id },
+    data: { leaseUntil: new Date(0) },
+  });
+  await processor().recover();
+  finish.resolve();
+  await processing;
+  assert.equal(
+    (await authoring.findOperation(f.secret, { id: operation.id })).failure,
+    'WORKER_INTERRUPTED',
+  );
+  assert.deepEqual(await authoring.story(f.secret, f.story.id), f.story);
+  assert.deepEqual(
+    (await authoring.continuation(f.secret, f.story.id)).balance,
+    { availableChapters: 1, reservedChapters: 0 },
+  );
+});
+
+test(
+  'продолжение: падение worker во время INSERT главы откатывает текст; новый процесс возвращает резерв',
+  { timeout: 30000 },
+  async () => {
+    const f = await continuationFixture(2);
+    const client = new Client({
+      connectionString: readLocalConfiguration().databaseUrl,
+    });
+    const workers = [];
+    const start = () => {
+      const child = spawn(
+        process.execPath,
+        [
+          fileURLToPath(
+            new URL('../../../worker/dist/main.js', import.meta.url),
+          ),
+        ],
+        {
+          env: { ...process.env, FNF_DEV_FIRST_CHAPTER: '1' },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      child.stdout.resume();
+      child.stderr.resume();
+      workers.push(child);
+      return child;
+    };
+    const stop = async (child) => {
+      if (child.exitCode === null && child.signalCode === null) {
+        const exit = once(child, 'exit');
+        child.kill('SIGKILL');
+        await exit;
+      }
+    };
+    await client.connect();
+    try {
+      await client.query('SELECT pg_advisory_lock(76141078)');
+      await client.query(`CREATE FUNCTION qa_checks.hold_continuation() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN PERFORM pg_advisory_xact_lock(76141078); RETURN NEW; END; $$`);
+      await client.query(
+        'CREATE TRIGGER qa_hold_continuation BEFORE INSERT ON "Chapter" FOR EACH ROW WHEN (NEW.number > 1) EXECUTE FUNCTION qa_checks.hold_continuation()',
+      );
+      const { operation } = await authoring.start(
+        f.secret,
+        randomUUID(),
+        f.continuationBody,
+      );
+      const first = start();
+      let blocked = false;
+      const deadline = Date.now() + 8000;
+      while (Date.now() < deadline) {
+        const locks = await client.query(
+          "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = 76141078 AND NOT granted",
+        );
+        if (locks.rowCount) {
+          blocked = true;
+          break;
+        }
+        await setTimeout(30);
+      }
+      assert.ok(blocked, 'Worker должен дойти до INSERT новой главы');
+      await stop(first);
+      await client.query('SELECT pg_advisory_unlock(76141078)');
+      assert.deepEqual(await authoring.story(f.secret, f.story.id), f.story);
+      await infrastructure.database.generationOperation.update({
+        where: { id: operation.id },
+        data: { leaseUntil: new Date(0) },
+      });
+      start();
+      let done;
+      const recoveryDeadline = Date.now() + 10000;
+      while (Date.now() < recoveryDeadline) {
+        done =
+          await infrastructure.database.generationOperation.findUniqueOrThrow({
+            where: { id: operation.id },
+          });
+        if (done.status === 'failed') break;
+        await setTimeout(50);
+      }
+      assert.equal(done.failure, 'WORKER_INTERRUPTED');
+      assert.deepEqual(
+        (await authoring.continuation(f.secret, f.story.id)).balance,
+        { availableChapters: 1, reservedChapters: 0 },
+      );
+      assert.equal(
+        (await authoring.continuation(f.secret, f.story.id)).draft.input
+          .instructions,
+        f.continuationDraft.input.instructions,
+      );
+    } finally {
+      for (const worker of workers) await stop(worker);
+      await client.query('SELECT pg_advisory_unlock_all()');
+      await client.query(
+        'DROP TRIGGER IF EXISTS qa_hold_continuation ON "Chapter"',
+      );
+      await client.query(
+        'DROP FUNCTION IF EXISTS qa_checks.hold_continuation()',
+      );
+      await client.end();
+    }
+  },
+);

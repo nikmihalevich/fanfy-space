@@ -60,16 +60,4 @@ export const ownedReaderCopy = {
     'Volver al formulario',
     'Voltar ao formulário',
   ],
-  public: [
-    'Книга сохранена с намерением публикации. Публичный каталог и чтение без входа пока не подключены.',
-    'The book is saved for publication. The public catalog and anonymous reading are not connected yet.',
-    'El libro se guardó para publicación. El catálogo y la lectura sin sesión aún no están conectados.',
-    'O livro foi salvo para publicação. O catálogo e a leitura sem login ainda não estão conectados.',
-  ],
-  private: [
-    'Приватная книга. Доступна только вам.',
-    'Private book. Only you can access it.',
-    'Libro privado. Solo tú puedes acceder.',
-    'Livro privado. Só você pode acessar.',
-  ],
 } satisfies Catalog;

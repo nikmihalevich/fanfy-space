@@ -102,3 +102,34 @@ test('production и нелокальный upstream закрыты', () => {
   vi.stubEnv('FNF_AUTHORING_API_ORIGIN', 'https://example.com');
   expect(readAuthoringConfiguration()).toBeNull();
 });
+test('продолжение передаёт только проверенный UUID в фиксированный путь, независимо от dev-флагов', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => Response.json({}));
+  vi.stubGlobal('fetch', fetcher);
+  const id = '00000000-0000-4000-8000-000000000001';
+  await authoringBridge(
+    request(`continuation/?id=${id}`),
+    context('continuation'),
+  );
+  expect(fetcher.mock.calls[0]?.[0]).toBe(
+    `http://127.0.0.1:3400/api/me/stories/${id}/continuation`,
+  );
+  const response = await authoringBridge(
+    request(`save-continuation/?id=${id}`, {
+      method: 'PUT',
+      headers: {
+        Origin: 'http://127.0.0.1:3000',
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    }),
+    context('save-continuation'),
+  );
+  expect(response.status).toBe(200);
+  expect(fetcher.mock.calls[1]?.[1]?.method).toBe('PUT');
+  const invalid = await authoringBridge(
+    request('continuation/?id=../account'),
+    context('continuation'),
+  );
+  expect(invalid.status).toBe(400);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});

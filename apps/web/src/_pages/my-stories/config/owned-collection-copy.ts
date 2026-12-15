@@ -1,5 +1,11 @@
 import type { Catalog } from '@/shared/lib/i18n';
 export const ownedCollectionCopy = {
+  continuing: [
+    'Создаётся глава {number}',
+    'Creating chapter {number}',
+    'Creando el capítulo {number}',
+    'Criando o capítulo {number}',
+  ],
   preparing: [
     'Готовится первая глава',
     'Preparing first chapter',

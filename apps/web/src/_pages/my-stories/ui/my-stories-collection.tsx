@@ -20,6 +20,11 @@ const poll = (value: OwnedStories) =>
   Boolean(
     value.pendingCreation &&
     ['queued', 'running'].includes(value.pendingCreation.operation.status),
+  ) ||
+  value.items.some(
+    (story) =>
+      story.continuation &&
+      ['queued', 'running'].includes(story.continuation.status),
   );
 
 export function MyStoriesCollection() {
@@ -111,7 +116,7 @@ export function MyStoriesCollection() {
               key={story.id}
               story={{
                 ...story,
-                chapterCount: 1,
+                chapterCount: story.chapterCount,
                 excerpt: '',
                 publicationStatus: story.published ? 'published' : 'draft',
               }}

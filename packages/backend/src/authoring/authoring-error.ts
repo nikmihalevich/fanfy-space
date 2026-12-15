@@ -2,6 +2,7 @@ export class AuthoringError extends Error {
   constructor(
     readonly code:
       | 'DRAFT_CONFLICT'
+      | 'STORY_CONFLICT'
       | 'DRAFT_LOCKED'
       | 'DRAFT_COMPLETED'
       | 'IDEMPOTENCY_KEY_CONFLICT'

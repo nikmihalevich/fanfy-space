@@ -53,6 +53,16 @@ export const accountWorkspace = {
   draft: null,
   operation: null,
 };
+export const continuationWorkspace = {
+  accountId: accountSession.account.id,
+  storyId: savedBook.id,
+  storyRevision: 1,
+  latestChapterId: savedBook.chapter.id,
+  nextChapterNumber: 2,
+  balance: { availableChapters: 7, reservedChapters: 0 },
+  draft: null,
+  operation: null,
+};
 export async function mockAuthoring(page: Page) {
   await page.route('**/api/authoring/session/', (route) =>
     route.fulfill({ json: accountSession }),
@@ -65,5 +75,8 @@ export async function mockAuthoring(page: Page) {
   );
   await page.route('**/api/authoring/story/?id=*', (route) =>
     route.fulfill({ json: savedBook }),
+  );
+  await page.route('**/api/authoring/continuation/?id=*', (route) =>
+    route.fulfill({ json: continuationWorkspace }),
   );
 }

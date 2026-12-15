@@ -51,6 +51,40 @@ export const startFirstChapterSchema = z.strictObject({
   draftId: z.uuid(),
   expectedRevision: z.int().positive(),
 });
+export const continuationInputSchema = z.strictObject({
+  instructions: z.string().max(10_000),
+});
+export const saveContinuationDraftSchema = z.strictObject({
+  expectedRevision: z.int().nonnegative(),
+  saveKey: z.uuid(),
+  input: continuationInputSchema,
+});
+export const startContinuationSchema = z.strictObject({
+  kind: z.literal('continuation'),
+  storyId: z.uuid(),
+  draftId: z.uuid(),
+  expectedRevision: z.int().positive(),
+  expectedStoryRevision: z.int().positive(),
+  baseChapterId: z.uuid(),
+});
+export const startGenerationSchema = z.discriminatedUnion('kind', [
+  startFirstChapterSchema,
+  startContinuationSchema,
+]);
+export const continuationSnapshotSchema = z.strictObject({
+  storyInput: readyCreationInputSchema,
+  instructions: z.string().max(10_000),
+  baseChapterId: z.uuid(),
+  expectedStoryRevision: z.int().positive(),
+  nextChapterNumber: z.int().min(2),
+});
+export const continuationDraftSchema = z.strictObject({
+  id: z.uuid(),
+  revision: z.int().positive(),
+  saveKey: z.uuid(),
+  input: continuationInputSchema,
+  operationId: z.uuid().nullable(),
+});
 export const draftSchema = z.strictObject({
   id: z.uuid(),
   revision: z.int().positive(),
@@ -66,9 +100,14 @@ export const operationSchema = z.strictObject({
   id: z.uuid(),
   requestKey: z.uuid(),
   draftId: z.uuid(),
+  kind: z.enum(['first_chapter', 'continuation']).default('first_chapter'),
+  targetStoryId: z.uuid().nullable().default(null),
+  chapterNumber: z.int().min(2).nullable().default(null),
   status: z.enum(['queued', 'running', 'succeeded', 'failed']),
   createdAt: z.iso.datetime(),
-  result: z.strictObject({ storyId: z.uuid() }).nullable(),
+  result: z
+    .strictObject({ storyId: z.uuid(), chapterId: z.uuid().optional() })
+    .nullable(),
   failure: z
     .enum(['GENERATION_FAILED', 'WORKER_INTERRUPTED', 'ACCOUNT_BLOCKED'])
     .nullable(),
@@ -85,7 +124,31 @@ export const savedStorySchema = z.strictObject({
   input: creationInputSchema,
   published: z.boolean(),
   chapter: z.strictObject({ id: z.uuid(), text: z.string().min(1) }),
+  revision: z.int().positive().default(1),
+  chapters: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        number: z.int().positive(),
+        text: z.string().min(1),
+        operationId: z.uuid().nullable().default(null),
+      }),
+    )
+    .default([]),
 });
+export const continuationWorkspaceSchema = z.strictObject({
+  accountId: z.uuid(),
+  storyId: z.uuid(),
+  storyRevision: z.int().positive(),
+  latestChapterId: z.uuid(),
+  nextChapterNumber: z.int().min(2),
+  balance: balanceSchema,
+  draft: continuationDraftSchema.nullable(),
+  operation: operationSchema.nullable(),
+});
+export type ContinuationWorkspace = z.infer<typeof continuationWorkspaceSchema>;
+export type ContinuationDraft = z.infer<typeof continuationDraftSchema>;
+export type StartContinuation = z.infer<typeof startContinuationSchema>;
 export type CreationDraft = z.infer<typeof draftSchema>;
 export type GenerationOperation = z.infer<typeof operationSchema>;
 export type CreationWorkspace = z.infer<typeof workspaceSchema>;
@@ -100,6 +163,8 @@ export const ownedStorySummarySchema = z.strictObject({
   tags: z.array(z.string().max(50)).max(20),
   published: z.boolean(),
   createdAt: z.iso.datetime(),
+  continuation: operationSchema.nullable().default(null),
+  chapterCount: z.int().positive().default(1),
 });
 export const ownedStoriesSchema = z.strictObject({
   accountId: z.uuid(),
@@ -124,6 +189,7 @@ export const authoringErrorSchema = z.strictObject({
       'DRAFT_CONFLICT',
       'DRAFT_LOCKED',
       'DRAFT_COMPLETED',
+      'STORY_CONFLICT',
       'IDEMPOTENCY_KEY_CONFLICT',
       'GENERATION_ACTIVE',
       'INSUFFICIENT_BALANCE',
@@ -228,13 +294,38 @@ export function authoringOpenApiPaths() {
     '/api/me/creation-draft/new': {
       post: operation('newCreationDraft', draftSchema, newDraftSchema),
     },
+    '/api/me/stories/{storyId}/continuation': {
+      get: {
+        ...operation('getContinuationWorkspace', continuationWorkspaceSchema),
+        parameters: [
+          {
+            in: 'path',
+            name: 'storyId',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+      },
+      put: {
+        ...operation(
+          'saveContinuationDraft',
+          continuationDraftSchema,
+          saveContinuationDraftSchema,
+        ),
+        parameters: [
+          ...mutationParameters,
+          {
+            in: 'path',
+            name: 'storyId',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+      },
+    },
     '/api/generation-operations': {
       post: {
-        ...operation(
-          'startFirstChapter',
-          operationSchema,
-          startFirstChapterSchema,
-        ),
+        ...operation('startGeneration', operationSchema, startGenerationSchema),
         parameters: [
           ...mutationParameters,
           {

@@ -93,6 +93,22 @@ export class AuthoringController {
   story(@Req() request: Request, @Param('id') id: string) {
     return this.authoring.story(this.secret(request), uuid(id));
   }
+  @Get('/me/stories/:id/continuation')
+  continuation(@Req() request: Request, @Param('id') id: string) {
+    return this.authoring.continuation(this.secret(request), uuid(id));
+  }
+  @Put('/me/stories/:id/continuation')
+  saveContinuation(
+    @Req() request: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.authoring.saveContinuation(
+      this.secret(request, true),
+      uuid(id),
+      body,
+    );
+  }
   @Get('/me/stories')
   stories(@Req() request: Request, @Query('cursor') cursor: unknown) {
     return this.authoring.stories(

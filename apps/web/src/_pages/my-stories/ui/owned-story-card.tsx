@@ -10,6 +10,8 @@ import { Badge } from '@/shared/ui/badge';
 import { buttonVariants } from '@/shared/ui/button';
 import { IconTile } from '@/shared/ui/icon-tile';
 import { myStoriesCopy } from '../config/messages';
+import { ownedCollectionCopy } from '../config/owned-collection-copy';
+import type { GenerationOperation } from '@fanfy/api-contracts/authoring';
 
 type StoryCard = Pick<
   OwnedStorySummary,
@@ -21,10 +23,14 @@ type StoryCard = Pick<
   | 'chapterCount'
   | 'excerpt'
   | 'publicationStatus'
-> & { id: string | number };
+> & { id: string | number; continuation?: GenerationOperation | null };
 export function OwnedStoryCard({ story }: { story: StoryCard }) {
   const t = useCopy(myStoriesCopy);
   const c = useCopy(commonCopy);
+  const p = useCopy(ownedCollectionCopy);
+  const operation = story.continuation;
+  const active = operation && ['queued', 'running'].includes(operation.status);
+  const href = `/stories/${story.id}/${active ? `?chapter=${operation.id}` : ''}`;
   const { locale } = useLocaleSettings();
   const title = story.title || c('untitled');
   const hasChapters = story.chapterCount > 0;
@@ -44,7 +50,7 @@ export function OwnedStoryCard({ story }: { story: StoryCard }) {
       <div className="space-y-2">
         <h3 className="text-xl leading-snug font-medium tracking-tight">
           <Link
-            href={`/stories/${story.id}/`}
+            href={href}
             className="inline-flex min-h-11 items-center py-1 underline-offset-4 hover:underline"
           >
             {title}
@@ -54,6 +60,13 @@ export function OwnedStoryCard({ story }: { story: StoryCard }) {
           {story.fandom || c('noFandom')}
         </p>
       </div>
+      {active && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {p('continuing', {
+            number: operation.chapterNumber ?? story.chapterCount + 1,
+          })}
+        </p>
+      )}
       <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
         {story.excerpt ||
           story.world ||
@@ -96,7 +109,7 @@ export function OwnedStoryCard({ story }: { story: StoryCard }) {
       </dl>
       <div className="flex flex-wrap gap-2 border-t border-border pt-4">
         <Link
-          href={`/stories/${story.id}/`}
+          href={href}
           aria-label={c(hasChapters ? 'readLabel' : 'openLabel', { title })}
           className={buttonVariants({
             variant: 'outline',

@@ -3,6 +3,7 @@ import {
   accountSession,
   accountWorkspace,
   savedBook,
+  continuationWorkspace,
 } from '../fixtures/authoring';
 
 const draft = {
@@ -67,6 +68,8 @@ test('запуск → каркас читалки → глава: один пе
       return route.fulfill({ json: ready ? completed : operation });
     }
     if (action === 'story') return route.fulfill({ json: savedBook });
+    if (action === 'continuation')
+      return route.fulfill({ json: continuationWorkspace });
     return route.abort();
   });
   await page.goto('/stories/new/');
@@ -167,6 +170,8 @@ test('быстрый готовый ответ не требует обновл�
       return route.fulfill({ json: completed });
     }
     if (url.includes('/operation/')) return route.fulfill({ json: completed });
+    if (url.includes('/continuation/'))
+      return route.fulfill({ json: continuationWorkspace });
     if (url.includes('/story/')) {
       storyReads++;
       return route.fulfill({ json: savedBook });

@@ -6,7 +6,10 @@ export function devFirstChapterEnabled() {
   return process.env.FNF_DEV_FIRST_CHAPTER === '1';
 }
 
-export async function preparedFirstChapter(input: CreationInput) {
+export async function preparedFirstChapter(
+  input: CreationInput,
+  continuation?: { instructions: string; chapterNumber: number },
+) {
   const paragraphs = {
     ru: 'Утром город проснулся непривычно тихим. На столе лежало письмо без подписи, а за окном начиналась дорога, которой вчера ещё не было.',
     en: 'That morning the city woke in unusual silence. An unsigned letter lay on the table, and outside the window a road had appeared where none had been the day before.',
@@ -15,5 +18,13 @@ export async function preparedFirstChapter(input: CreationInput) {
       'Naquela manhã, a cidade acordou em um silêncio incomum. Sobre a mesa havia uma carta sem assinatura, e do lado de fora surgira uma estrada que não existia no dia anterior.',
   };
   // Подготовленный текст, а не промпт или попытка имитировать вызов ИИ.
-  return paragraphs[input.language];
+  if (!continuation) return paragraphs[input.language];
+  const next = {
+    ru: 'За поворотом дорога привела к старому маяку. В его окне мелькнул свет: кто-то уже ждал гостя и знал, что письмо наконец прочитано.',
+    en: 'Beyond the bend, the road led to an old lighthouse. A light flashed in its window: someone was waiting and knew the letter had finally been read.',
+    es: 'Tras la curva, el camino condujo a un viejo faro. Una luz brilló en su ventana: alguien esperaba y sabía que la carta por fin había sido leída.',
+    'pt-BR':
+      'Depois da curva, a estrada levou a um velho farol. Uma luz brilhou na janela: alguém esperava e sabia que a carta finalmente fora lida.',
+  };
+  return next[input.language];
 }

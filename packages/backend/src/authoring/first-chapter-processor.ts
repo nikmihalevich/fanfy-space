@@ -1,4 +1,8 @@
-import { readyCreationInputSchema } from '@fanfy/api-contracts/authoring';
+import { randomUUID } from 'node:crypto';
+import {
+  continuationSnapshotSchema,
+  readyCreationInputSchema,
+} from '@fanfy/api-contracts/authoring';
 import type { InfrastructureService } from '../infrastructure/infrastructure.service.js';
 import type {
   GenerationOperation,
@@ -81,7 +85,13 @@ export class FirstChapterProcessor {
           );
           return null;
         }
-        const parsed = readyCreationInputSchema.parse(operation.input);
+        const continuation =
+          operation.kind === 'continuation'
+            ? continuationSnapshotSchema.parse(operation.input)
+            : null;
+        const parsed =
+          continuation?.storyInput ??
+          readyCreationInputSchema.parse(operation.input);
         await transaction.generationOperation.update({
           where: { id },
           data: {
@@ -89,13 +99,21 @@ export class FirstChapterProcessor {
             leaseUntil: new Date(Date.now() + processingLeaseMs),
           },
         });
-        return parsed;
+        return { creation: parsed, continuation };
       },
     );
     if (!input) return;
     try {
       // Здесь нет открытой транзакции и нет знания о синтетическом аккаунте.
-      const text = await this.generate(input);
+      const text = await this.generate(
+        input.creation,
+        input.continuation
+          ? {
+              instructions: input.continuation.instructions,
+              chapterNumber: input.continuation.nextChapterNumber,
+            }
+          : undefined,
+      );
       if (!text.trim()) throw new Error('Пустой результат.');
       await this.withOperation(id, async (transaction, operation, blocked) => {
         if (operation.status !== 'running') return;
@@ -112,15 +130,48 @@ export class FirstChapterProcessor {
           );
           return;
         }
-        await transaction.story.create({
-          data: {
-            accountId: operation.accountId,
-            operationId: id,
-            input: operation.input as Prisma.InputJsonValue,
-            published: input.publish,
-            chapters: { create: { number: 1, text } },
-          },
-        });
+        let resultChapterId: string | null = null;
+        if (input.continuation && operation.targetStoryId) {
+          const story = await transaction.story.findUniqueOrThrow({
+            where: { id: operation.targetStoryId },
+            include: { chapters: { orderBy: { number: 'desc' }, take: 1 } },
+          });
+          if (
+            story.accountId !== operation.accountId ||
+            story.revision !== input.continuation.expectedStoryRevision ||
+            story.chapters[0]?.id !== input.continuation.baseChapterId
+          )
+            throw new Error('Цель продолжения изменилась.');
+          const chapter = await transaction.chapter.create({
+            data: {
+              storyId: story.id,
+              number: input.continuation.nextChapterNumber,
+              text,
+            },
+          });
+          resultChapterId = chapter.id;
+          await transaction.story.update({
+            where: { id: story.id },
+            data: { revision: { increment: 1 } },
+          });
+          await transaction.continuationDraft.update({
+            where: { storyId: story.id },
+            data: {
+              input: { instructions: '' },
+              revision: { increment: 1 },
+              saveKey: randomUUID(),
+            },
+          });
+        } else
+          await transaction.story.create({
+            data: {
+              accountId: operation.accountId,
+              operationId: id,
+              input: operation.input as Prisma.InputJsonValue,
+              published: input.creation.publish,
+              chapters: { create: { number: 1, text } },
+            },
+          });
         await transaction.chapterLedger.create({
           data: {
             accountId: operation.accountId,
@@ -136,7 +187,11 @@ export class FirstChapterProcessor {
         });
         await transaction.generationOperation.update({
           where: { id },
-          data: { status: 'succeeded', completedAt: new Date() },
+          data: {
+            status: 'succeeded',
+            completedAt: new Date(),
+            resultChapterId,
+          },
         });
       });
     } catch {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
+import type { ReactNode, Ref } from 'react';
 
 import type { ReadingStory } from '../model/reading-story';
 import { commonCopy, Text } from '@/shared/lib/i18n';
@@ -15,11 +16,26 @@ import { ReaderEmpty } from './reader-feedback';
 import { StoryHeader } from './story-header';
 import { ReadingLayout } from './reading-layout';
 
-export function StoryReading({ story }: { story: ReadingStory }) {
+export function StoryReading({
+  story,
+  chapterAlias,
+  renderChapter,
+}: {
+  story: ReadingStory;
+  chapterAlias?: { from: string; to: string };
+  renderChapter?: (
+    chapterId: string,
+    navigation: ReactNode,
+    heading: Ref<HTMLHeadingElement>,
+  ) => ReactNode;
+}) {
   const params = useSearchParams();
+  const requested = params.get('chapter');
   const { chapter, index, missing } = selectChapter(
     story.chapters,
-    params.get('chapter'),
+    chapterAlias && requested === chapterAlias.from
+      ? chapterAlias.to
+      : requested,
   );
   const { contents, heading, openContents, focusChapter } = useReaderNavigation(
     chapter?.id,
@@ -55,13 +71,15 @@ export function StoryReading({ story }: { story: ReadingStory }) {
         />
       }
     >
-      <ReaderChapter
-        chapter={chapter}
-        index={index}
-        count={story.chapters.length}
-        headingRef={heading}
-        navigation={navigation}
-      />
+      {renderChapter?.(String(chapter.id), navigation, heading) ?? (
+        <ReaderChapter
+          chapter={chapter}
+          index={index}
+          count={story.chapters.length}
+          headingRef={heading}
+          navigation={navigation}
+        />
+      )}
     </ReadingLayout>
   ) : (
     <div className="space-y-8">

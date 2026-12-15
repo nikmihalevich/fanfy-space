@@ -2,7 +2,12 @@ import 'server-only';
 
 const paths: Record<
   string,
-  { method: string; path: string; query?: 'id' | 'requestKey' | 'cursor' }
+  {
+    method: string;
+    path: string;
+    query?: 'id' | 'requestKey' | 'cursor';
+    suffix?: string;
+  }
 > = {
   session: { method: 'GET', path: '/api/session' },
   workspace: { method: 'GET', path: '/api/me/creation-workspace' },
@@ -20,6 +25,18 @@ const paths: Record<
     query: 'requestKey',
   },
   story: { method: 'GET', path: '/api/me/stories/', query: 'id' },
+  continuation: {
+    method: 'GET',
+    path: '/api/me/stories/',
+    query: 'id',
+    suffix: '/continuation',
+  },
+  'save-continuation': {
+    method: 'PUT',
+    path: '/api/me/stories/',
+    query: 'id',
+    suffix: '/continuation',
+  },
   stories: { method: 'GET', path: '/api/me/stories', query: 'cursor' },
   balance: { method: 'GET', path: '/api/me/chapter-balance' },
   logout: { method: 'POST', path: '/api/logout' },
@@ -67,7 +84,10 @@ export async function authoringProxy(
         )
       )
         return failure(400, 'INVALID_REQUEST');
-      path += route.query === 'id' ? value : `?${route.query}=${value}`;
+      path +=
+        route.query === 'id'
+          ? value + (route.suffix ?? '')
+          : `?${route.query}=${value}`;
     }
   } else if (query.size) return failure(400, 'INVALID_REQUEST');
   let body: string | undefined;
