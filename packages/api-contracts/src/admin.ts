@@ -1,0 +1,104 @@
+import { z } from 'zod';
+
+const id = z.uuid().toLowerCase();
+const revision = z.int().positive();
+const count = z.int().nonnegative();
+const name = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .refine((value) => !value.includes('\0'));
+const labels = {
+  name,
+  translations: z.strictObject({
+    ru: name.optional(),
+    en: name.optional(),
+    es: name.optional(),
+    'pt-BR': name.optional(),
+  }),
+  aliases: z.array(name),
+};
+const item = { id, revision };
+const target = { targetId: id, targetRevision: revision };
+const pair = { ...item, ...target };
+const effect = { sourceCount: count, targetCount: count, combinedCount: count };
+export const previewSchema = z.strictObject(pair);
+export const impactSchema = z.strictObject(effect);
+const command = { ...item, requestKey: id };
+export const adminCommandSchema = z.discriminatedUnion('action', [
+  z.strictObject({ ...command, action: z.literal('approve'), ...labels }),
+  z.strictObject({ ...command, action: z.literal('edit'), ...labels }),
+  z.strictObject({ ...command, action: z.literal('link'), ...target }),
+  z.strictObject({ ...command, action: z.literal('reject') }),
+  z.strictObject({
+    ...command,
+    action: z.literal('merge'),
+    ...target,
+    impact: impactSchema,
+  }),
+]);
+export const receiptSchema = z.strictObject({ requestKey: id, revision });
+export const adminDataSchema = z.strictObject({
+  accountId: id,
+  proposals: z.array(
+    z.strictObject({
+      ...item,
+      text: z.string(),
+      status: z.enum(['pending', 'rejected']),
+    }),
+  ),
+  entries: z.array(
+    z.strictObject({
+      ...item,
+      ...labels,
+      kind: z.enum(['tag', 'fandom']),
+      slug: z.string(),
+      publicCount: count,
+    }),
+  ),
+});
+export type AdminData = z.infer<typeof adminDataSchema>;
+export type AdminCommand = z.infer<typeof adminCommandSchema>;
+export type MergePreview = z.infer<typeof previewSchema>;
+export type MergeImpact = z.infer<typeof impactSchema>;
+
+export function adminOpenApiPaths() {
+  const json = (schema: z.ZodType) => ({
+    'application/json': {
+      schema: z.toJSONSchema(schema, { target: 'openapi-3.0', io: 'input' }),
+    },
+  });
+  const operation = (output: z.ZodType, input?: z.ZodType) => ({
+    security: [{ sessionCookie: [] }],
+    ...(input
+      ? {
+          parameters: [
+            {
+              name: 'X-CSRF-Token',
+              in: 'header',
+              required: true,
+              schema: { type: 'string' },
+            },
+          ],
+          requestBody: { required: true, content: json(input) },
+        }
+      : {}),
+    responses: {
+      200: { description: 'Успешно', content: json(output) },
+      401: { description: 'Нужен вход' },
+      403: { description: 'Доступ запрещён' },
+      409: { description: 'Конфликт изменений' },
+      422: { description: 'Некорректные данные' },
+    },
+  });
+  return {
+    '/api/admin/dictionary': {
+      get: operation(adminDataSchema),
+      post: operation(receiptSchema, adminCommandSchema),
+    },
+    '/api/admin/dictionary/preview': {
+      post: operation(impactSchema, previewSchema),
+    },
+  };
+}

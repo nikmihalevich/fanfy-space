@@ -2,15 +2,20 @@ import { expect, test } from '@playwright/test';
 
 import packageJson from '../../../../package.json' with { type: 'json' };
 import { story, summaries } from '../fixtures/stories';
+import {
+  catalogPattern,
+  fulfillCatalog,
+  publicStoryPattern,
+  publicStoryPath,
+  publicStoryResponse,
+} from '../fixtures/public-reading';
 
 const { version } = packageJson;
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: summaries }),
-  );
-  await page.route('**/api/stories/1/', (route) =>
-    route.fulfill({ json: story }),
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
+  await page.route(publicStoryPattern, (route) =>
+    route.fulfill({ json: publicStoryResponse(story) }),
   );
   await page.route('**/api/account/stories/summaries/', (route) =>
     route.fulfill({ json: [] }),
@@ -25,7 +30,7 @@ test('на каждом существующем экране один общи�
     '/library/',
     '/my-stories/',
     '/stories/new/',
-    '/stories/1/',
+    publicStoryPath,
     '/my-stories/?preview=1',
     '/stories/new/?preview=1',
     '/stories/preview/',

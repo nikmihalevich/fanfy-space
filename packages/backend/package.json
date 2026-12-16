@@ -3,6 +3,14 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "default": "./dist/admin/index.js"
+    },
+    "./reading": {
+      "types": "./dist/reading/index.d.ts",
+      "default": "./dist/reading/index.js"
+    },
     "./authoring": {
       "types": "./dist/authoring/index.d.ts",
       "default": "./dist/authoring/index.js"

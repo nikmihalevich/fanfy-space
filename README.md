@@ -24,8 +24,16 @@
 - В `0.10.0` добавлены переписывание последней главы и авторский выбор
   кандидата в читалке, с отдельными пожеланиями и защитой повторных решений.
   [Запуск и границы](docs/rewrite.md). Платный ИИ не подключён.
-- Публичный каталог и анонимное чтение ещё не подключены: показывают
-  контролируемую недоступность, не выдуманный пустой каталог.
+- В `0.11.0` библиотека, подборки главной и чтение опубликованных книг
+  подключены к новому API без требования входа. Приватные книги, авторская
+  анкета и кандидаты не раскрываются. [Сценарий и запуск](docs/public-reading.md).
+- В `0.12.0` при создании книги сохраняются связи со справочниками и публичные
+  счётчики. Для новой БД после миграций нужен `npm run server:dictionary:seed`.
+  Для существующей — [отдельный перенос книг](docs/dictionary-transition.md).
+- В `0.13.0` добавлена [админка справочников](docs/dictionary-transition.md#администрирование)
+  по адресу `/admin/`. Смена роли доступна только серверными командами.
+- В `0.15.0` добавлены [подсказки и редактирование меток](docs/dictionary-transition.md#авторские-метки-и-подсказки)
+  в форме и читалке. Фандом нужен для запуска первой главы.
 - Старый Python, его локальные инструменты, создание пустой истории,
   редактор метаданных и сборка/публикация прежнего stage удалены
   по [ADR-0011](docs/adr/0011-remove-legacy-runtime.md).
@@ -58,6 +66,11 @@ npm run dev
 Для настоящего авторского пути запускайте `npm run dev:auth` с локальным API
 по [инструкции](docs/authoring-interface.md). Профиль показывает серверную сессию.
 
+Для [ручной проверки справочников](docs/dictionary-transition.md#интерактивная-проверка)
+на отдельной QA нужны локальный Docker, `npm run server:build`, затем
+`npm run catalog:review`. Во втором терминале — `npm run catalog:login`.
+Повторяемые замеры и репетиция перехода — `npm run catalog:benchmark`.
+
 ## Команды из корня
 
 | Команда                                        | Назначение                                                                    |
@@ -70,7 +83,9 @@ npm run dev
 | `npm run build` / `npm start`                  | Сборка и локальный просмотр production frontend                               |
 | `npm run server:build`                         | Общие пакеты, API и worker                                                    |
 | `npm run server:db:up`                         | Изолированная локальная PostgreSQL                                            |
-| `npm run server:db:migrate`                    | Явная установка схемы pg-boss                                                 |
+| `npm run server:db:migrate`                    | Прикладные миграции и установка схемы pg-boss                                 |
+| `npm run server:dictionary:seed`               | Начальное наполнение справочников                                             |
+| `npm run server:counters:check`                | Сверка публичных счётчиков                                                    |
 | `npm run server:api` / `npm run server:worker` | Отдельный запуск серверных процессов                                          |
 | `npm run server:test`                          | Настоящая интеграция в одноразовой QA PostgreSQL                              |
 | `npm run dev:auth`                             | Frontend с явно включённым локальным подтверждением входа                     |
@@ -115,6 +130,7 @@ Frontend использует FSD Pages First; общие UI-компонент�
 - [План backend и отложенный dev-вход](docs/backend-plan.md).
 - [Локальный вход и серверные сессии](docs/server-sessions.md).
 - [Первая глава с настоящим сохранением](docs/first-chapter.md).
+- [Публичный каталог и чтение без входа](docs/public-reading.md).
 - [UI kit](docs/ui-kit.md), [языки](docs/localization.md), [SEO](docs/seo.md).
 - [CI](docs/ci.md), [Docker frontend](docs/deployment.md), [версии](docs/versioning.md).
 

@@ -38,7 +38,7 @@ export function ReaderChapter({
             tabIndex={-1}
             className="scroll-mt-6 text-2xl leading-snug font-medium tracking-tight [overflow-wrap:anywhere] sm:text-3xl"
           >
-            {chapter.title || c('untitled')}
+            {chapter.title || c('chapterNumber', { number: index + 1 })}
           </h2>
         </header>
         <div className="text-lg leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-wrap">

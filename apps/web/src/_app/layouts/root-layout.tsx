@@ -9,7 +9,7 @@ import { appName } from '@/shared/config';
 import { LoginAvailabilityProvider } from '@/shared/lib/session-events';
 
 import { DocumentLocale } from './document-locale';
-import { requestLocale } from './locale-request';
+import { requestLocale } from '@/shared/lib/i18n/index.server';
 import { metadataCopy } from './metadata-copy';
 import { SkipLink } from './skip-link';
 import { ThemeProvider } from './theme-provider';

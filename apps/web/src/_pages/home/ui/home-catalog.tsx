@@ -2,25 +2,38 @@
 
 import { BookOpen, CloudOff } from 'lucide-react';
 import Link from 'next/link';
+import { localizedFacets } from '@fanfy/api-contracts/reading';
 
-import { listStories } from '@/shared/api';
-import type { StorySummary } from '@/shared/api';
-import { commonCopy, useCopy } from '@/shared/lib/i18n';
+import { listCatalog } from '@/shared/api';
+import type { CatalogPage } from '@/shared/api';
+import { commonCopy, useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { useResource } from '@/shared/lib/use-resource';
+import { createPageHistory } from '@/shared/lib/page-history';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { homeCopy } from '../config/messages';
-import { homeDiscovery } from '../model/home-discovery';
+import { homeLimits } from '../model/home-discovery';
 import { HomeStoryCard } from './home-story-card';
 import { HomeTopics } from './home-topics';
 
+const history = createPageHistory<CatalogPage>('/');
+const load = (signal: AbortSignal) => listCatalog({}, signal);
 export function HomeCatalog({
-  initialStories,
+  initialCatalog,
 }: {
-  initialStories?: StorySummary[];
+  initialCatalog?: CatalogPage;
 }) {
-  const { resource, retry } = useResource(listStories, initialStories);
+  const { locale } = useLocaleSettings();
+  const { resource, retry } = useResource(
+    load,
+    history.read('/')?.data ?? initialCatalog,
+    { revalidate: false },
+  );
+  history.useVisit(
+    '/',
+    resource.status === 'success' ? resource.data : undefined,
+  );
   const t = useCopy(homeCopy);
   const c = useCopy(commonCopy);
 
@@ -63,7 +76,17 @@ export function HomeCatalog({
     );
   }
 
-  const discovery = homeDiscovery(resource.data);
+  const facets = localizedFacets(resource.data.facets, locale);
+  const discovery = {
+    stories: resource.data.items.slice(0, homeLimits.stories).map((story) => ({
+      ...story,
+      fandom:
+        facets.fandoms.find((o) => o.value === story.fandomSlug)?.label ??
+        story.fandom,
+    })),
+    fandoms: facets.fandoms.slice(0, homeLimits.topics),
+    tags: facets.tags.slice(0, homeLimits.topics),
+  };
   return (
     <>
       <HomeTopics kind="fandom" values={discovery.fandoms} />

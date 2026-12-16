@@ -111,7 +111,12 @@ test('неизвестный запуск не повторяется автом
       id: 'c0d0f000-0000-4000-8000-000000000002',
       revision: 1,
       saveKey: 'c0d0f000-0000-4000-8000-000000000003',
-      input: { ...emptyCreationInput('ru'), title: 'История', world: 'Начало' },
+      input: {
+        ...emptyCreationInput('ru'),
+        title: 'История',
+        world: 'Начало',
+        fandom: 'Остров',
+      },
       operationId: null,
     },
   };

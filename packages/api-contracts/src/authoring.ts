@@ -2,22 +2,85 @@ import { z } from 'zod';
 
 export const storyLanguages = ['ru', 'en', 'es', 'pt-BR'] as const;
 export const storyLanguageSchema = z.enum(storyLanguages);
-export const creationInputSchema = z.strictObject({
-  title: z.string().max(200),
-  language: storyLanguageSchema,
-  fandom: z.string().max(200),
-  world: z.string().max(10_000),
-  characters: z
-    .array(
-      z.strictObject({
-        name: z.string().max(100),
-        description: z.string().max(2_000),
+const selection = z.strictObject({ entryId: z.uuid() });
+const tagChoice = z.union([
+  selection,
+  z.strictObject({ propose: z.literal(true) }),
+]);
+export const suggestionQuerySchema = z.strictObject({
+  kind: z.enum(['tag', 'fandom']),
+  q: z
+    .string()
+    .max(200)
+    .refine((q) => !q.includes('\0')),
+  locale: storyLanguageSchema,
+});
+export const suggestionsSchema = z
+  .array(z.strictObject({ id: z.uuid(), name: z.string(), label: z.string() }))
+  .max(20);
+export const currentTagsSchema = z.strictObject({
+  revision: z.int().positive(),
+  tags: z.array(
+    z.union([
+      selection.extend({
+        name: z.string(),
+        translations: z.record(z.string(), z.string()),
       }),
+      z.strictObject({ pending: z.literal(true), name: z.string() }),
+    ]),
+  ),
+});
+export const saveTagsSchema = z.strictObject({
+  expectedRevision: z.int().positive(),
+  requestKey: z.uuid(),
+  tags: z
+    .array(
+      z.union([
+        selection,
+        z.strictObject({
+          propose: z.literal(true),
+          text: z
+            .string()
+            .trim()
+            .min(1)
+            .max(50)
+            .refine((t) => !t.includes('\0')),
+        }),
+      ]),
     )
     .max(20),
-  tags: z.array(z.string().max(50)).max(20),
-  publish: z.boolean(),
 });
+export type CurrentTags = z.infer<typeof currentTagsSchema>;
+export type SaveTags = z.infer<typeof saveTagsSchema>;
+export const creationInputSchema = z
+  .strictObject({
+    title: z.string().max(200),
+    language: storyLanguageSchema,
+    fandom: z.string().max(200),
+    world: z.string().max(10_000),
+    characters: z
+      .array(
+        z.strictObject({
+          name: z.string().max(100),
+          description: z.string().max(2_000),
+        }),
+      )
+      .max(20),
+    tags: z.array(z.string().max(50)).max(20),
+    classification: z
+      .strictObject({
+        fandom: selection.nullable(),
+        tags: z.array(tagChoice.nullable()).max(20),
+      })
+      .optional(),
+    publish: z.boolean(),
+  })
+  .refine(
+    ({ classification, tags }) =>
+      (!classification || classification.tags.length === tags.length) &&
+      tags.every((tag, i) => !classification?.tags[i] || !!tag.trim()),
+    { message: 'Проверьте выбранные метки.' },
+  );
 export type CreationInput = z.infer<typeof creationInputSchema>;
 export function emptyCreationInput(
   language: CreationInput['language'],
@@ -32,9 +95,13 @@ export function emptyCreationInput(
     publish: true,
   };
 }
-export const readyCreationInputSchema = creationInputSchema.refine(
+export const storySnapshotSchema = creationInputSchema.refine(
   (input) => Boolean(input.title.trim() && input.world.trim()),
   { message: 'Заполните название, мир и завязку.' },
+);
+export const readyCreationInputSchema = storySnapshotSchema.refine(
+  (input) =>
+    !!input.fandom.trim() && !input.classification?.tags.includes(null),
 );
 export const saveDraftSchema = z.strictObject({
   expectedRevision: z.int().nonnegative(),
@@ -76,14 +143,14 @@ export const startGenerationSchema = z.discriminatedUnion('kind', [
   startRewriteSchema,
 ]);
 export const continuationSnapshotSchema = z.strictObject({
-  storyInput: readyCreationInputSchema,
+  storyInput: storySnapshotSchema,
   instructions: z.string().max(10_000),
   baseChapterId: z.uuid(),
   expectedStoryRevision: z.int().positive(),
   nextChapterNumber: z.int().min(2),
 });
 export const rewriteSnapshotSchema = z.strictObject({
-  storyInput: readyCreationInputSchema,
+  storyInput: storySnapshotSchema,
   instructions: z.string().max(10_000),
   baseChapterId: z.uuid(),
   baseText: z.string().min(1),
@@ -139,6 +206,7 @@ export const workspaceSchema = z.strictObject({
   operation: operationSchema.nullable(),
 });
 export const savedStorySchema = z.strictObject({
+  currentTags: currentTagsSchema.optional(),
   id: z.uuid(),
   input: creationInputSchema,
   published: z.boolean(),
@@ -335,6 +403,33 @@ export function authoringOpenApiPaths() {
     },
     '/api/me/chapter-balance': {
       get: operation('getChapterBalance', balanceSchema),
+    },
+    '/api/dictionary/suggestions': {
+      get: {
+        ...operation('dictionarySuggestions', suggestionsSchema),
+        parameters: Object.entries(suggestionQuerySchema.shape).map(
+          ([name, value]) => ({
+            name,
+            in: 'query',
+            required: true,
+            schema: value.toJSONSchema({ target: 'openapi-3.0' }),
+          }),
+        ),
+      },
+    },
+    '/api/me/stories/{storyId}/tags': {
+      put: {
+        ...operation('saveStoryTags', currentTagsSchema, saveTagsSchema),
+        parameters: [
+          ...mutationParameters,
+          {
+            in: 'path',
+            name: 'storyId',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+      },
     },
     '/api/me/creation-draft': {
       put: operation('saveCreationDraft', draftSchema, saveDraftSchema),

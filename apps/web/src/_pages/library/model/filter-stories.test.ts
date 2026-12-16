@@ -42,19 +42,21 @@ const stories: StorySummary[] = [
 ];
 const empty = emptyLibraryFilters;
 
-test.each([
-  ' МАЯК ',
-  'ОСТРОВ',
-  'море',
-  'тайна',
-  'Мира',
-  'смотрительница',
-  'русский',
-])('ищет по исходным полям: %s', (search) => {
-  expect(
-    filterStories(stories, { ...empty, search }).map((story) => story.id),
-  ).toEqual([1]);
-});
+test.each([' МАЯК ', 'ОСТРОВ', 'тайна'])(
+  'ищет по публичным полям: %s',
+  (search) => {
+    expect(
+      filterStories(stories, { ...empty, search }).map((story) => story.id),
+    ).toEqual([1]);
+  },
+);
+
+test.each(['море', 'Мира', 'смотрительница', 'русский'])(
+  'не ищет по анкете и локализованным названиям языка: %s',
+  (search) => {
+    expect(filterStories(stories, { ...empty, search })).toEqual([]);
+  },
+);
 
 test('совмещает точные фильтры, сохраняя исходный порядок', () => {
   expect(filterStories(stories, empty)).toEqual(stories);

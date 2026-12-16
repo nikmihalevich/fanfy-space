@@ -12,5 +12,6 @@ export type ReadingStory = {
   world: string;
   characters: { name: string; description: string }[];
   tags: string[];
+  tagSlugs?: string[];
   chapters: ReadingChapter[];
 };

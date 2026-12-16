@@ -2,7 +2,36 @@ import { expect, test } from 'vitest';
 
 import type { StorySummary } from '@/shared/api';
 
-import { libraryOptions, searchableLibraryOptions } from './library-options';
+import {
+  canonicalFilters,
+  libraryOptions,
+  searchableLibraryOptions,
+} from './library-options';
+
+test('переводы и синонимы находят одну метку, старый и актуальный slug не дублируют выбор', () => {
+  const tags = [
+    {
+      value: 'flight',
+      label: 'Flight',
+      terms: ['Полёт во сне', 'El vuelo'],
+      redirects: ['dream'],
+      count: 2,
+    },
+  ];
+  for (const query of ['ПОЛЕТ   во', 'el vuelo', 'Flight'])
+    expect(searchableLibraryOptions(tags, [], query, 'en')).toEqual(tags);
+  expect(
+    canonicalFilters(
+      {
+        search: '',
+        language: 'ru',
+        fandom: '',
+        tags: ['dream', 'flight', 'unknown'],
+      },
+      { tags, fandoms: [], languages: ['ru'] },
+    ).tags,
+  ).toEqual(['flight', 'unknown']);
+});
 
 const story: StorySummary = {
   id: 1,

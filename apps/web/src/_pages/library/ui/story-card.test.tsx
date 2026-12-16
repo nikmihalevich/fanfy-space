@@ -51,7 +51,7 @@ test('показывает метаданные и безопасные ссыл
     ).searchParams.get('tag'),
   ).toBe('тайна & море');
   expect(screen.getByText('Глав: 0')).toBeVisible();
-  expect(screen.getByText('Описание')).toBeVisible();
+  expect(screen.queryByText('Описание')).toBeNull();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
   expect(document.querySelector('script')).toBeNull();
 });

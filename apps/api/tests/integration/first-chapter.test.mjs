@@ -22,6 +22,11 @@ import {
 } from '@fanfy/backend/authoring';
 import { preparedFirstChapter } from '@fanfy/backend/dev-authoring';
 import { emptyCreationInput } from '@fanfy/api-contracts/authoring';
+import { publishClassifiedStory } from '../../../../packages/backend/dist/dictionary/classify.js';
+import {
+  checkCounters,
+  rebuildCounters,
+} from '../../../../packages/backend/dist/dictionary/counters.js';
 
 if (
   process.env.FNF_SERVER_QA !== '1' ||
@@ -59,8 +64,10 @@ after(async () => {
   await app?.close();
 });
 
-async function fixture(chapters = 1) {
-  const account = await infrastructure.database.account.create({ data: {} });
+async function fixture(chapters = 1, fields = {}) {
+  const account = await infrastructure.database.account.create({
+    data: { canCreatePrivateStories: fields.publish === false },
+  });
   const { secret } = await infrastructure.database.$transaction((transaction) =>
     sessions.issue(transaction, account.id),
   );
@@ -71,7 +78,9 @@ async function fixture(chapters = 1) {
   const input = {
     ...emptyCreationInput('ru'),
     title: 'Маяк',
+    fandom: 'Остров',
     world: 'Остров и письмо.',
+    ...fields,
   };
   const draft = await authoring.saveDraft(secret, {
     expectedRevision: 0,
@@ -87,10 +96,601 @@ async function fixture(chapters = 1) {
 }
 const processor = () =>
   new FirstChapterProcessor(infrastructure, preparedFirstChapter);
+
+test('черновик без фандома сохраняется, но не занимает слот и баланс', async () => {
+  const f = await fixture(1, { fandom: '   ' });
+  await assert.rejects(
+    authoring.start(f.secret, randomUUID(), f.body),
+    failure('VALIDATION_FAILED'),
+  );
+  const workspace = await authoring.workspace(f.secret);
+  assert.equal(workspace.draft.input.fandom, '   ');
+  assert.equal(workspace.operation, null);
+  assert.equal(workspace.balance.availableChapters, 1);
+});
+
+test('подсказки без публичных книг, независимые правки меток и повторы у обеих видимостей', async () => {
+  const db = infrastructure.database;
+  const other = await fixture();
+  for (const publish of [false, true]) {
+    const f = await fixture(1, { publish });
+    const [item] = await authoring.suggestions(f.secret, {
+      kind: 'tag',
+      q: '  detective   FICTION ',
+      locale: 'es',
+    });
+    assert.equal(item.label, 'Misterio');
+    const count = async () =>
+      (await db.dictionaryEntry.findUniqueOrThrow({ where: { id: item.id } }))
+        .publicCount;
+    const initial = await count();
+    const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+    await processor().process(operation.id);
+    const id = (await authoring.stories(f.secret)).items[0].id;
+    const proposal = randomUUID();
+    const body = {
+      expectedRevision: 1,
+      requestKey: randomUUID(),
+      tags: [
+        { entryId: item.id },
+        { entryId: item.id },
+        { propose: true, text: proposal },
+      ],
+    };
+    await assert.rejects(
+      authoring.saveTags(other.secret, id, body),
+      failure('RESOURCE_NOT_FOUND'),
+    );
+    const save = (data) => authoring.saveTags(f.secret, id, data);
+    const [saved, replay] = await Promise.all([save(body), save(body)]);
+    assert.deepEqual(saved, replay);
+    assert.equal(saved.tags.length, 2);
+    assert.equal(saved.revision, 2);
+    assert.equal(await count(), initial + Number(publish));
+    assert.deepEqual(
+      await authoring.suggestions(other.secret, {
+        kind: 'tag',
+        q: proposal,
+        locale: 'ru',
+      }),
+      [],
+    );
+    await assert.rejects(
+      save({ ...body, tags: [] }),
+      failure('IDEMPOTENCY_KEY_CONFLICT'),
+    );
+    await assert.rejects(
+      save({ ...body, requestKey: randomUUID() }),
+      failure('STORY_CONFLICT'),
+    );
+    const result = await save({
+      expectedRevision: 2,
+      requestKey: randomUUID(),
+      tags: [],
+    });
+    assert.deepEqual(await save(body), result);
+    assert.equal(await count(), initial);
+    const story = await authoring.story(f.secret, id);
+    assert.equal(story.revision, 1);
+    assert.deepEqual(story.input, f.input);
+    assert.deepEqual(story.currentTags.tags, []);
+    assert.equal(
+      await db.generationOperation.count({
+        where: { accountId: f.account.id },
+      }),
+      1,
+    );
+  }
+});
+
+test('администраторы: смена роли, конкуренция, модерация и объединение с пересечением книг', async () => {
+  const db = infrastructure.database;
+  const role = (action, id) =>
+    spawnSync(
+      process.execPath,
+      ['packages/backend/dist/admin/role-command.js', action, id],
+      { timeout: 15000 },
+    ).status;
+  const issue = async (id) =>
+    (await db.$transaction((tx) => sessions.issue(tx, id))).secret;
+  const call = async (secret, body, path = '', csrf = true) => {
+    const token = csrf ? (await sessions.current(secret))?.csrfToken : null;
+    return fetch(`${origin}/api/admin/dictionary${path}`, {
+      headers: {
+        ...headers,
+        cookie: `fnf_session=${secret}`,
+        ...(token ? { 'x-csrf-token': token } : {}),
+      },
+      method: body ? 'POST' : 'GET',
+      body: JSON.stringify(body),
+    });
+  };
+  const account = await db.account.create({ data: {} });
+  const user = await issue(account.id),
+    other = await issue(account.id);
+  assert.equal((await call('')).status, 401);
+  assert.equal((await call(user)).status, 403);
+  assert.equal((await call(user, {})).status, 403);
+  assert.equal(role('grant', randomUUID()), 1);
+  assert.equal(role('grant', account.id), 0);
+  for (const key of [user, other]) assert.equal((await call(key)).status, 401);
+  const admin = await issue(account.id);
+  assert.equal(role('grant', account.id), 0);
+  assert.equal((await call(admin, {}, '', false)).status, 403);
+  const second = await db.account.create({ data: {} });
+  assert.equal(role('grant', second.id), 0);
+  const peer = await issue(second.id);
+  const list = async () => {
+    const r = await call(admin);
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  const tags = [randomUUID(), randomUUID(), randomUUID()];
+  const fandoms = [`Архив ${randomUUID()}`, `Хроники ${randomUUID()}`];
+  const books = [];
+  for (const [publish, indices] of [
+    [true, [0, 2]],
+    [true, [0, 1]],
+    [true, [1, 2]],
+    [false, [0, 1]],
+    [true, [0]],
+  ]) {
+    const f = await fixture(1, {
+      publish,
+      fandom: fandoms[books.length % 2],
+      tags: indices.map((i) => tags[i]),
+      classification: {
+        fandom: null,
+        tags: indices.map(() => ({ propose: true })),
+      },
+    });
+    const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+    await processor().process(operation.id);
+    books.push(
+      await db.story.findUniqueOrThrow({
+        where: { operationId: operation.id },
+      }),
+    );
+  }
+  const data = await list();
+  const [a, b, d] = tags.map((text) =>
+    data.proposals.find((p) => p.text === text),
+  );
+  assert.deepEqual(Object.keys(a).sort(), ['id', 'revision', 'status', 'text']);
+  for (const book of books)
+    for (const value of [book.id, book.accountId])
+      assert.ok(!JSON.stringify(data).includes(value));
+  const owner = await issue(books[4].accountId);
+  await authoring.saveTags(owner, books[4].id, {
+    expectedRevision: 1,
+    requestKey: randomUUID(),
+    tags: [],
+  });
+  const approve = (p) => ({
+    id: p.id,
+    revision: p.revision,
+    requestKey: randomUUID(),
+    action: 'approve',
+    name: `Метка ${p.text}`,
+    aliases: [],
+    translations: { en: `Tag ${p.text}` },
+  });
+  const cmd = approve(a);
+  const responses = await Promise.all([
+    call(admin, cmd),
+    call(peer, approve(a)),
+  ]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  const winner = responses[0].ok ? admin : peer;
+  const receipt = await responses.find((r) => r.ok).json();
+  const replay = { ...cmd, requestKey: receipt.requestKey };
+  assert.deepEqual(await (await call(winner, replay)).json(), receipt);
+  assert.equal((await call(winner, { ...replay, name: 'Другая' })).status, 409);
+  assert.equal(await db.adminAction.count({ where: { targetId: a.id } }), 1);
+  assert.equal((await call(admin, approve(b))).status, 200);
+  const entries = (await list()).entries;
+  const [source, target] = [a, b].map((p) =>
+    entries.find((e) => e.name === approve(p).name),
+  );
+  assert.equal(source.publicCount, 2);
+  assert.equal(target.publicCount, 2);
+  assert.equal(
+    await db.storyEntry.count({
+      where: { storyId: books[4].id, entryId: source.id },
+    }),
+    0,
+  );
+  const pair = {
+    id: source.id,
+    revision: 1,
+    targetId: target.id,
+    targetRevision: 1,
+  };
+  const impact = await (await call(admin, pair, '/preview')).json();
+  assert.deepEqual(impact, {
+    sourceCount: 2,
+    targetCount: 2,
+    combinedCount: 3,
+  });
+  const merge = { ...pair, impact, action: 'merge', requestKey: randomUUID() };
+  assert.equal(
+    (await call(admin, { ...merge, impact: { ...impact, combinedCount: 4 } }))
+      .status,
+    409,
+  );
+  assert.equal((await call(admin, merge)).status, 200);
+  assert.equal((await call(admin, merge)).status, 200);
+  assert.equal(await db.storyEntry.count({ where: { entryId: source.id } }), 0);
+  assert.equal(await db.storyEntry.count({ where: { entryId: target.id } }), 4);
+  const merged = (await list()).entries.find((e) => e.id === target.id);
+  assert.equal(merged.publicCount, 3);
+  assert.ok(merged.aliases.includes(source.name));
+  const [first, secondFandom] = fandoms.map((name) =>
+    entries.find((e) => e.name === name),
+  );
+  const fandomPair = { ...pair, id: first.id, targetId: secondFandom.id };
+  assert.equal(
+    (await call(admin, { ...fandomPair, targetId: target.id }, '/preview'))
+      .status,
+    409,
+  );
+  const fandomImpact = await (await call(admin, fandomPair, '/preview')).json();
+  assert.equal(fandomImpact.combinedCount, 4);
+  const beforeMerge = await (await fetch(`${origin}/api/stories`)).json();
+  assert.equal(
+    (
+      await call(admin, {
+        ...fandomPair,
+        action: 'merge',
+        impact: fandomImpact,
+        requestKey: randomUUID(),
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    await db.storyEntry.count({ where: { entryId: secondFandom.id } }),
+    5,
+  );
+  const redirected = await (
+    await fetch(
+      `${origin}/api/stories?fandom=${first.slug}&tag=${source.slug}&tag=${target.slug}&facetsVersion=${beforeMerge.facetsVersion}`,
+    )
+  ).json();
+  assert.equal(redirected.total, 3);
+  assert.notEqual(redirected.facetsVersion, beforeMerge.facetsVersion);
+  assert.ok(
+    redirected.items.every(
+      (item) =>
+        item.fandomSlug === secondFandom.slug &&
+        item.tagSlugs.includes(target.slug),
+    ),
+  );
+  assert.ok(!redirected.facets.tags.some((x) => x.value === source.slug));
+  assert.equal(
+    redirected.facets.tags.find((x) => x.value === target.slug).count,
+    3,
+  );
+  assert.equal(
+    (
+      await call(admin, {
+        action: 'edit',
+        id: secondFandom.id,
+        revision: 2,
+        name: 'Другое имя',
+        aliases: [],
+        translations: {},
+        requestKey: randomUUID(),
+      })
+    ).status,
+    422,
+  );
+  const pending = await authoring.saveTags(owner, books[4].id, {
+    expectedRevision: 2,
+    requestKey: randomUUID(),
+    tags: [{ propose: true, text: d.text }],
+  });
+  const [rejected, removed] = await Promise.all([
+    call(admin, {
+      id: d.id,
+      revision: 1,
+      requestKey: randomUUID(),
+      action: 'reject',
+    }),
+    authoring
+      .saveTags(owner, books[4].id, {
+        expectedRevision: pending.revision,
+        requestKey: randomUUID(),
+        tags: [],
+      })
+      .catch((error) => {
+        assert.equal(error.code, 'STORY_CONFLICT');
+        return null;
+      }),
+  ]);
+  assert.equal(rejected.status, 200);
+  const final = (await authoring.story(owner, books[4].id)).currentTags;
+  assert.equal(final.revision, pending.revision + 1);
+  assert.deepEqual(final.tags, []);
+  if (removed) assert.deepEqual(removed, final);
+  assert.equal(
+    (
+      await call(admin, {
+        id: d.id,
+        revision: 2,
+        requestKey: randomUUID(),
+        action: 'link',
+        targetId: target.id,
+        targetRevision: 2,
+      })
+    ).status,
+    200,
+  );
+  const raceText = randomUUID();
+  const race = await authoring.saveTags(owner, books[4].id, {
+    expectedRevision: final.revision,
+    requestKey: randomUUID(),
+    tags: [{ text: raceText, propose: true }],
+  });
+  const proposal = (await list()).proposals.find((p) => p.text === raceText);
+  const [approved, removal] = await Promise.all([
+    call(admin, approve(proposal)),
+    authoring
+      .saveTags(owner, books[4].id, {
+        expectedRevision: race.revision,
+        requestKey: randomUUID(),
+        tags: [],
+      })
+      .catch((error) => {
+        assert.equal(error.code, 'STORY_CONFLICT');
+        return null;
+      }),
+  ]);
+  assert.equal(approved.status, 200);
+  const afterRace = (await authoring.story(owner, books[4].id)).currentTags;
+  assert.equal(afterRace.tags.length, removal ? 0 : 1);
+  assert.equal(afterRace.revision, race.revision + 1);
+  assert.deepEqual(await db.$transaction(checkCounters), []);
+  for (const book of books)
+    assert.deepEqual(
+      await db.story.findUnique({ where: { id: book.id } }),
+      book,
+    );
+  assert.equal(role('revoke', account.id), 0);
+  assert.equal((await call(admin)).status, 401);
+  assert.equal((await call(await issue(account.id))).status, 403);
+  assert.equal(
+    await db.adminAction.count({
+      where: { targetId: account.id, actorId: null },
+    }),
+    2,
+  );
+});
 const failure = (code) => (error) => {
   assert.equal(error.code, code);
   return true;
 };
+
+test('классификация: параллельная публикация, приватная книга, повтор и независимость генератора', async () => {
+  const db = infrastructure.database;
+  const tag = await db.dictionaryEntry.findUniqueOrThrow({
+    where: { kind_slug: { kind: 'tag', slug: 'romance' } },
+  });
+  const fandom = `Архив ${randomUUID()}`;
+  const proposal = `Заявка ${randomUUID()}`;
+  const fields = {
+    fandom,
+    tags: ['Romance', 'Романтика', proposal],
+    classification: {
+      fandom: null,
+      tags: [{ entryId: tag.id }, { entryId: tag.id }, { propose: true }],
+    },
+  };
+  const hidden = await fixture(1, { ...fields, publish: false });
+  const first = await fixture(3, fields);
+  const second = await fixture(1, {
+    ...fields,
+    fandom: fandom.toUpperCase().replace(' ', '  '),
+  });
+  const start = async (f) =>
+    (await authoring.start(f.secret, randomUUID(), f.body)).operation.id;
+  const ids = await Promise.all([hidden, first, second].map(start));
+  const context = [];
+  const worker = new FirstChapterProcessor(infrastructure, async (input) => {
+    context.push(input);
+    return 'Глава';
+  });
+  const lookup = () =>
+    db.dictionaryName.findMany({
+      where: { kind: 'fandom', exactKey: fandom.toLowerCase() },
+      include: { entry: true },
+    });
+  const requests = () =>
+    db.tagProposal.findMany({
+      where: { text: proposal },
+      include: { stories: true },
+    });
+  assert.deepEqual(await requests(), []);
+  await worker.process(ids[0]);
+  assert.deepEqual(await lookup(), []);
+  assert.equal((await requests())[0].stories.length, 1);
+  const tagCount = async () =>
+    (await db.dictionaryEntry.findUniqueOrThrow({ where: { id: tag.id } }))
+      .publicCount;
+  assert.equal(await tagCount(), tag.publicCount);
+  await Promise.all([ids[1], ids[2], ids[1]].map((id) => worker.process(id)));
+  await worker.process(ids[2]);
+  assert.equal(context.length, 3);
+  assert.equal((await lookup()).length, 1);
+  assert.equal((await lookup())[0].entry.publicCount, 2);
+  assert.equal(await tagCount(), tag.publicCount + 2);
+  assert.equal((await requests()).length, 1);
+  assert.equal((await requests())[0].stories.length, 3);
+  const story = await db.story.findUniqueOrThrow({
+    where: { operationId: ids[1] },
+    include: { operation: true },
+  });
+  assert.deepEqual(story.input, first.input);
+  assert.deepEqual(story.operation.input, first.input);
+  const read = async (path) => (await fetch(origin + path)).json();
+  assert.deepEqual((await read(`/api/stories/${story.id}`)).tags, [
+    'Романтика',
+  ]);
+  const result = await read(
+    `/api/stories?search=${encodeURIComponent(proposal)}`,
+  );
+  assert.equal(result.total, 0);
+  assert.ok(!JSON.stringify(result.facets).includes(proposal));
+  assert.equal(
+    (await read(`/api/stories?tag=${encodeURIComponent(proposal)}`)).total,
+    0,
+  );
+  const privateStory = await db.story.findUniqueOrThrow({
+    where: { operationId: ids[0] },
+  });
+  const publish = (owner) =>
+    db.$transaction((tx) => publishClassifiedStory(tx, privateStory.id, owner));
+  assert.equal(await publish(first.account.id), false);
+  assert.deepEqual(
+    (
+      await Promise.all([
+        publish(hidden.account.id),
+        publish(hidden.account.id),
+      ])
+    ).sort(),
+    [false, true],
+  );
+  assert.equal((await lookup())[0].entry.publicCount, 3);
+  for (const kind of ['continuation', 'rewrite']) {
+    const workspace = await authoring.continuation(first.secret, story.id);
+    const draft = await authoring.saveContinuation(
+      first.secret,
+      story.id,
+      {
+        expectedRevision: 0,
+        saveKey: randomUUID(),
+        input: { instructions: '' },
+      },
+      kind,
+    );
+    const { operation } = await authoring.start(first.secret, randomUUID(), {
+      kind,
+      storyId: story.id,
+      draftId: draft.id,
+      expectedRevision: draft.revision,
+      expectedStoryRevision: workspace.storyRevision,
+      baseChapterId: workspace.latestChapterId,
+    });
+    await worker.process(operation.id);
+    assert.equal(
+      (await authoring.findOperation(first.secret, { id: operation.id }))
+        .status,
+      'succeeded',
+    );
+  }
+  assert.equal(context.length, 5);
+  for (const input of context) {
+    assert.equal(
+      input.fandom.trim().replace(/\s+/g, ' ').toLowerCase(),
+      fandom.toLowerCase(),
+    );
+    assert.deepEqual(Object.keys(input).sort(), [
+      'characters',
+      'fandom',
+      'language',
+      'title',
+      'world',
+    ]);
+  }
+  assert.equal(await tagCount(), tag.publicCount + 3);
+  assert.deepEqual(await db.$transaction(checkCounters), []);
+  await db.dictionaryEntry.update({
+    where: { id: tag.id },
+    data: { publicCount: 0 },
+  });
+  await db.languageCount.delete({ where: { language: 'ru' } });
+  await db.languageCount.create({ data: { language: 'qa', publicCount: 4 } });
+  assert.equal((await db.$transaction(checkCounters)).length, 3);
+  await db.$transaction(rebuildCounters);
+  assert.deepEqual(await db.$transaction(checkCounters), []);
+  assert.equal(await tagCount(), tag.publicCount + 3);
+});
+
+test('согласие на предложение не следует из текста, неверный выбор отклоняется до резерва', async () => {
+  const db = infrastructure.database;
+  const text = randomUUID();
+  const entry = await db.dictionaryEntry.findUniqueOrThrow({
+    where: { kind_slug: { kind: 'fandom', slug: 'harry-potter' } },
+  });
+  for (const fandom of ['Чужая подпись', 'ГП']) {
+    const f = await fixture(1, {
+      fandom,
+      tags: ['ГП'],
+      classification: {
+        fandom: { entryId: entry.id },
+        tags: [fandom === 'ГП' ? { entryId: entry.id } : { propose: true }],
+      },
+    });
+    await assert.rejects(
+      authoring.start(f.secret, randomUUID(), f.body),
+      failure('VALIDATION_FAILED'),
+    );
+    assert.equal(
+      await db.generationOperation.count({
+        where: { accountId: f.account.id },
+      }),
+      0,
+    );
+  }
+  const f = await fixture(1, { tags: [text] });
+  const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+  await processor().process(operation.id);
+  assert.equal(
+    (await authoring.findOperation(f.secret, { id: operation.id })).status,
+    'succeeded',
+  );
+  assert.equal(await db.tagProposal.count({ where: { text } }), 0);
+});
+
+test('отказ списания после классификации откатывает фандом, заявку, связи и счётчики', async () => {
+  const db = infrastructure.database;
+  const text = randomUUID();
+  const f = await fixture(1, {
+    fandom: text,
+    tags: [text],
+    classification: { fandom: null, tags: [{ propose: true }] },
+  });
+  const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+  const database = db.$extends({
+    query: {
+      chapterLedger: {
+        async create({ args, query }) {
+          if (args.data.kind === 'capture') throw new Error('Сбой QA');
+          return query(args);
+        },
+      },
+    },
+  });
+  await new FirstChapterProcessor({ database }, preparedFirstChapter).process(
+    operation.id,
+  );
+  assert.equal(
+    (await authoring.findOperation(f.secret, { id: operation.id })).status,
+    'failed',
+  );
+  assert.equal(
+    await db.story.count({ where: { operationId: operation.id } }),
+    0,
+  );
+  assert.equal(await db.dictionaryName.count({ where: { text } }), 0);
+  assert.equal(await db.tagProposal.count({ where: { text } }), 0);
+  assert.equal(
+    (await db.account.findUniqueOrThrow({ where: { id: f.account.id } }))
+      .availableChapters,
+    1,
+  );
+  assert.deepEqual(await db.$transaction(checkCounters), []);
+});
 
 test('личный список: операция не становится пустой книгой; после успеха видна только владельцу', async () => {
   const f = await fixture();

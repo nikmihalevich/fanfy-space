@@ -1,6 +1,17 @@
 import { expect, test } from '@playwright/test';
 
 import { story, summaries } from '../fixtures/stories';
+import {
+  catalogPattern,
+  fulfillCatalog,
+  publicCatalogResponse,
+  publicStoryPath,
+  publicStoryPattern,
+  publicStoryResponse,
+  mockAnonymousReading,
+} from '../fixtures/public-reading';
+
+test.beforeEach(async ({ page }) => mockAnonymousReading(page));
 
 test('главная показывает ограниченную витрину и только публичные подборки', async ({
   page,
@@ -10,14 +21,15 @@ test('главная показывает ограниченную витрин�
     if (new URL(request.url()).pathname.includes('/api/'))
       requests.push(new URL(request.url()).pathname);
   });
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({
-      json: Array.from({ length: 10 }, (_, index) => ({
+  await page.route(catalogPattern, (route) =>
+    fulfillCatalog(
+      route,
+      Array.from({ length: 10 }, (_, index) => ({
         ...summaries[0],
         id: index + 1,
         title: `История ${index + 1}`,
       })),
-    }),
+    ),
   );
   await page.goto('/');
   await expect(page.getByRole('article')).toHaveCount(6);
@@ -33,9 +45,11 @@ test('главная показывает ограниченную витрин�
     page.getByRole('link', { name: 'История 7', exact: true }),
   ).toHaveCount(0);
   expect(requests.length).toBeGreaterThan(0);
-  expect(requests.every((path) => path === '/api/stories/summaries/')).toBe(
-    true,
-  );
+  expect(
+    requests.every(
+      (path) => path === '/api/stories/' || path.startsWith('/api/authoring/'),
+    ),
+  ).toBe(true);
 });
 
 for (const topic of [
@@ -45,8 +59,8 @@ for (const topic of [
   test(`подборка ${topic.parameter} открывает применённый фильтр библиотеки`, async ({
     page,
   }) => {
-    await page.route('**/api/stories/summaries/', (route) =>
-      route.fulfill({ json: summaries }),
+    await page.route(catalogPattern, (route) =>
+      fulfillCatalog(route, summaries),
     );
     await page.goto('/');
     await page
@@ -66,17 +80,15 @@ for (const topic of [
 }
 
 test('витрина ведёт к настоящей читалке', async ({ page }) => {
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: summaries }),
-  );
-  await page.route('**/api/stories/1/', (route) =>
-    route.fulfill({ json: story }),
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
+  await page.route(publicStoryPattern, (route) =>
+    route.fulfill({ json: publicStoryResponse(story) }),
   );
   await page.goto('/');
   await page.getByRole('link', { name: 'Читать: Маяк в тумане' }).click();
-  await expect(page).toHaveURL(/\/stories\/1\/$/);
+  await expect(page).toHaveURL(new RegExp(`${publicStoryPath}$`));
   await expect(
-    page.getByRole('heading', { name: 'Письмо', exact: true }),
+    page.getByRole('heading', { name: 'Глава 1', exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText('Первая строка.', { exact: false }),
@@ -87,12 +99,12 @@ test('загрузка и пустой каталог не блокируют с
   page,
 }) => {
   const ready = Promise.withResolvers<void>();
-  await page.route('**/api/stories/summaries/', async (route) => {
+  await page.route(catalogPattern, async (route) => {
     await ready.promise;
-    await route.fulfill({ json: [] });
+    await fulfillCatalog(route, []);
   });
   await page.goto('/');
-  await expect(page.getByRole('status')).toHaveText(
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Загружаем подборки и истории…',
   );
   await expect(
@@ -126,10 +138,12 @@ test('повреждённый ответ скрыт, восстановлени
 }) => {
   let failing = true;
   let requests = 0;
-  await page.route('**/api/stories/summaries/', (route) => {
+  await page.route(catalogPattern, (route) => {
     requests++;
     return route.fulfill({
-      json: failing ? { unexpected: 'INTERNAL_SECRET' } : summaries,
+      json: failing
+        ? { unexpected: 'INTERNAL_SECRET' }
+        : publicCatalogResponse(summaries, route.request().url()),
     });
   });
   await page.goto('/');
@@ -150,9 +164,9 @@ test('смена языка переводит секции без повтор�
   let requests = 0;
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.route('**/api/stories/summaries/', (route) => {
+  await page.route(catalogPattern, (route) => {
     requests++;
-    return route.fulfill({ json: summaries });
+    return fulfillCatalog(route, summaries);
   });
   await page.goto('/');
   await expect(page.getByRole('article')).toHaveCount(2);
@@ -210,17 +224,15 @@ test('смена языка переводит секции без повтор�
 test('узкий экран, длинный контент, темы и крупный шрифт не создают горизонтальный скролл', async ({
   page,
 }) => {
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({
-      json: [
-        {
-          ...summaries[0],
-          title: 'ОченьДлинноеНазвание'.repeat(12),
-          fandom: 'ОченьДлинныйФандом'.repeat(12),
-          tags: ['ОченьДлиннаяМетка'.repeat(12)],
-        },
-      ],
-    }),
+  await page.route(catalogPattern, (route) =>
+    fulfillCatalog(route, [
+      {
+        ...summaries[0],
+        title: 'ОченьДлинноеНазвание'.repeat(12),
+        fandom: 'ОченьДлинныйФандом'.repeat(12),
+        tags: ['ОченьДлиннаяМетка'.repeat(12)],
+      },
+    ]),
   );
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');

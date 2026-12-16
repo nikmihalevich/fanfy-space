@@ -2,11 +2,17 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 
-import { listStories } from '@/shared/api';
-import type { StorySummary } from '@/shared/api';
+import { listCatalog } from '@/shared/api';
+import type { CatalogPage, StorySummary } from '@/shared/api';
+import { publicCatalogResponse } from '../../../../tests/fixtures/public-reading';
 import { HomeCatalog } from './home-catalog';
 
-vi.mock('@/shared/api', () => ({ listStories: vi.fn() }));
+vi.mock('@/shared/api', () => ({ listCatalog: vi.fn() }));
+
+const page = (items: StorySummary[]): CatalogPage => ({
+  ...publicCatalogResponse(items),
+  items,
+});
 
 const summary: StorySummary = {
   id: 7,
@@ -22,15 +28,23 @@ const summary: StorySummary = {
   excerpt: 'Начало главы',
 };
 
+test('главная использует серверные подборки без повторной загрузки', () => {
+  render(<HomeCatalog initialCatalog={page([summary])} />);
+  expect(screen.getByRole('article')).toHaveTextContent(summary.title);
+  expect(listCatalog).not.toHaveBeenCalled();
+});
+
 test('показывает загрузку, затем подборки и не более шести публичных карточек', async () => {
-  const ready = Promise.withResolvers<StorySummary[]>();
-  vi.mocked(listStories).mockReturnValue(ready.promise);
+  const ready = Promise.withResolvers<CatalogPage>();
+  vi.mocked(listCatalog).mockReturnValue(ready.promise);
   render(<HomeCatalog />);
   expect(screen.getByRole('status')).toHaveTextContent(
     'Загружаем подборки и истории…',
   );
   ready.resolve(
-    Array.from({ length: 9 }, (_, index) => ({ ...summary, id: index + 1 })),
+    page(
+      Array.from({ length: 9 }, (_, index) => ({ ...summary, id: index + 1 })),
+    ),
   );
   expect(await screen.findAllByRole('article')).toHaveLength(6);
   const fandoms = screen.getByRole('region', { name: 'Найди свою вселенную' });
@@ -43,23 +57,23 @@ test('показывает загрузку, затем подборки и не
 });
 
 test('ошибка требует явного повтора и не раскрывает детали ответа', async () => {
-  vi.mocked(listStories)
+  vi.mocked(listCatalog)
     .mockRejectedValueOnce(new Error('INTERNAL_SECRET'))
-    .mockResolvedValueOnce([summary]);
+    .mockResolvedValueOnce(page([summary]));
   const user = userEvent.setup();
   render(<HomeCatalog />);
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Не удалось загрузить данные',
   );
   expect(screen.queryByText(/INTERNAL_SECRET/)).toBeNull();
-  const requests = vi.mocked(listStories).mock.calls.length;
+  const requests = vi.mocked(listCatalog).mock.calls.length;
   await user.click(screen.getByRole('button', { name: 'Попробовать снова' }));
   expect(await screen.findByRole('article')).toBeVisible();
-  expect(vi.mocked(listStories).mock.calls.length).toBe(requests + 1);
+  expect(vi.mocked(listCatalog).mock.calls.length).toBe(requests + 1);
 });
 
 test('пустой каталог не показывает фиктивные фандомы и сохраняет переход в библиотеку', async () => {
-  vi.mocked(listStories).mockResolvedValue([]);
+  vi.mocked(listCatalog).mockResolvedValue(page([]));
   render(<HomeCatalog />);
   expect(
     await screen.findByRole('heading', { name: 'Пока нет публичных историй' }),

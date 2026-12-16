@@ -397,8 +397,12 @@ export function useCreationWorkspace(
       (!retry && state.pendingStart)
     )
       return;
+    if (!retry && state.input.classification?.tags.includes(null)) {
+      setMessage('Выберите, предложите или уберите незавершённые метки.');
+      return;
+    }
     if (!retry && !readyCreationInputSchema.safeParse(state.input).success) {
-      setMessage('Заполните название, мир и завязку.');
+      setMessage('Заполните название, фандом, мир и завязку.');
       return;
     }
     const pending = retry

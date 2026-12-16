@@ -14,6 +14,7 @@ const story: Story = {
   language: 'ru',
   world: 'Море.\n\nСтарый маяк.',
   tags: ['путь & море'],
+  tagSlugs: ['sea-trip'],
   characters: [{ name: '', description: '<script>Персонаж</script>' }],
   favorite: false,
   chapters: [],
@@ -39,7 +40,7 @@ test('сведения не обещают главы и публикацию, �
       '',
     'http://localhost',
   );
-  expect([...url.searchParams]).toEqual([['tag', story.tags[0]]]);
+  expect([...url.searchParams]).toEqual([['tag', 'sea-trip']]);
   expect(screen.queryByText(/Опубликована|Не опубликована/)).toBeNull();
 });
 

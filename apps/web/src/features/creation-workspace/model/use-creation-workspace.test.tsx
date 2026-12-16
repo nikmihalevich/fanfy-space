@@ -23,6 +23,7 @@ const workspace = {
     input: {
       ...emptyCreationInput('ru'),
       title: 'Личный ввод',
+      fandom: 'Остров',
       world: 'Начало',
     },
   },

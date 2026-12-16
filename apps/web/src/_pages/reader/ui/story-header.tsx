@@ -77,12 +77,18 @@ export function StoryHeader({ story }: { story: ReadingStory }) {
         <ul aria-label={c('tags')} className="flex flex-wrap gap-2">
           {story.tags.map((tag, index) => (
             <li key={`${tag}-${index}`} className="max-w-full min-w-0">
-              <Link
-                href={`/library/?tag=${encodeURIComponent(tag)}`}
-                className="inline-flex min-h-11 max-w-full items-center rounded-lg bg-muted px-3 py-2 text-sm text-foreground interaction-transition hover:bg-muted-hover"
-              >
-                {tag}
-              </Link>
+              {story.tagSlugs?.[index] ? (
+                <Link
+                  href={`/library/?tag=${encodeURIComponent(story.tagSlugs[index])}`}
+                  className="inline-flex min-h-11 max-w-full items-center rounded-lg bg-muted px-3 py-2 text-sm text-foreground interaction-transition hover:bg-muted-hover"
+                >
+                  {tag}
+                </Link>
+              ) : (
+                <span className="inline-flex rounded-lg bg-muted px-3 py-2 text-sm">
+                  {tag}
+                </span>
+              )}
             </li>
           ))}
         </ul>

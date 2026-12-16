@@ -28,11 +28,13 @@ export function StoryCard({
   const { locale } = useLocaleSettings();
   const title = story.title || c('untitled');
   const hasChapters = story.chapterCount > 0;
-  const tags = [...new Set(story.tags)];
+  const tags = [
+    ...new Map(
+      story.tags.map((label, i) => [story.tagSlugs?.[i] ?? label, label]),
+    ),
+  ];
   const excerpt =
-    story.excerpt ||
-    story.world ||
-    (hasChapters ? t('readHint') : t('noChapters'));
+    story.excerpt || (hasChapters ? t('readHint') : t('noChapters'));
   return (
     <article className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-background p-5 [overflow-wrap:anywhere] sm:p-6">
       <IconTile icon={<BookOpen />} />
@@ -47,7 +49,10 @@ export function StoryCard({
         </h3>
         {story.fandom ? (
           <Link
-            href={libraryHref({ ...filters, fandom: story.fandom })}
+            href={libraryHref({
+              ...filters,
+              fandom: story.fandomSlug ?? story.fandom,
+            })}
             scroll={false}
             className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
@@ -64,14 +69,14 @@ export function StoryCard({
       {tags.length > 0 && (
         <div className="space-y-2">
           <ul aria-label={c('tags')} className="flex flex-wrap gap-2">
-            {tags.slice(0, 3).map((tag) => (
+            {tags.slice(0, 3).map(([tag, label]) => (
               <li key={tag} className="max-w-full min-w-0">
                 <Link
                   className="inline-flex min-h-11 max-w-full items-center rounded-lg bg-muted px-3 py-2 text-sm text-foreground interaction-transition hover:bg-muted-hover"
                   href={libraryHref(addLibraryTag(filters, tag))}
                   scroll={false}
                 >
-                  {tag}
+                  {label}
                 </Link>
               </li>
             ))}
@@ -82,14 +87,14 @@ export function StoryCard({
                 {t('moreTags', { count: tags.length - 3 })}
               </summary>
               <ul aria-label={c('tags')} className="flex flex-wrap gap-2 pt-2">
-                {tags.slice(3).map((tag) => (
+                {tags.slice(3).map(([tag, label]) => (
                   <li key={tag} className="max-w-full min-w-0">
                     <Link
                       href={libraryHref(addLibraryTag(filters, tag))}
                       scroll={false}
                       className="inline-flex min-h-11 max-w-full items-center rounded-lg bg-muted px-3 py-2 text-sm text-foreground interaction-transition hover:bg-muted-hover"
                     >
-                      {tag}
+                      {label}
                     </Link>
                   </li>
                 ))}

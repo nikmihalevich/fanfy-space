@@ -5,6 +5,7 @@ import { useCallback, useEffect } from 'react';
 import { ApiError, getStory } from '@/shared/api';
 import type { Story } from '@/shared/api';
 import { useResource } from '@/shared/lib/use-resource';
+import { useLocaleSettings } from '@/shared/lib/i18n';
 
 import { ReaderError, ReaderLoading } from './reader-feedback';
 import { StoryReading } from './story-reading';
@@ -16,7 +17,11 @@ export function ReaderView({
   id: string;
   initialStory?: Story;
 }) {
-  const load = useCallback((signal: AbortSignal) => getStory(id, signal), [id]);
+  const { locale } = useLocaleSettings();
+  const load = useCallback(
+    (signal: AbortSignal) => getStory(id, signal, locale),
+    [id, locale],
+  );
   const { resource, retry } = useResource(load, initialStory);
   useEffect(() => {
     const restore = (event: PageTransitionEvent) => {

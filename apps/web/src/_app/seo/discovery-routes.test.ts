@@ -3,8 +3,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { summaries } from '../../../tests/fixtures/stories';
 
 vi.mock('server-only', () => ({}));
-vi.mock('@/shared/api/index.server', () => ({ listPublicStories: vi.fn() }));
-import { listPublicStories } from '@/shared/api/index.server';
+vi.mock('@/shared/api/index.server', () => ({ readPublicCatalog: vi.fn() }));
+import { readPublicCatalog } from '@/shared/api/index.server';
 import { robots, sitemap } from './discovery-routes';
 
 afterEach(() => vi.unstubAllEnvs());
@@ -17,7 +17,12 @@ function configure() {
 
 test('sitemap содержит только публичные непустые книги и основные страницы', async () => {
   configure();
-  vi.mocked(listPublicStories).mockResolvedValue([...summaries, summaries[0]]);
+  vi.mocked(readPublicCatalog).mockResolvedValue({
+    items: [...summaries, summaries[0]],
+    total: 3,
+    nextCursor: null,
+    facets: { fandoms: [], tags: [], languages: [] },
+  });
   expect(await sitemap()).toEqual([
     { url: 'https://fanfy.example/' },
     { url: 'https://fanfy.example/library/' },
@@ -34,11 +39,11 @@ test('по умолчанию sitemap пуст и обход закрыт без
   vi.stubEnv('FNF_SEO_INDEXING', '0');
   expect(await sitemap()).toEqual([]);
   expect(robots()).toEqual({ rules: { userAgent: '*', disallow: '/' } });
-  expect(listPublicStories).not.toHaveBeenCalled();
+  expect(readPublicCatalog).not.toHaveBeenCalled();
 });
 
 test('сбой каталога не подменяется успешной частичной картой', async () => {
   configure();
-  vi.mocked(listPublicStories).mockRejectedValue(new Error('offline'));
+  vi.mocked(readPublicCatalog).mockRejectedValue(new Error('offline'));
   await expect(sitemap()).rejects.toThrow('offline');
 });

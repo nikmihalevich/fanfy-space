@@ -50,7 +50,8 @@ export function ChapterContents({
                   if (chapter.id === currentId) focusChapter();
                 }}
               >
-                {index + 1}. {chapter.title || c('untitled')}
+                {index + 1}.{' '}
+                {chapter.title || c('chapterNumber', { number: index + 1 })}
               </Link>
             </li>
           ))}

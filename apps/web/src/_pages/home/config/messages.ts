@@ -28,10 +28,10 @@ export const homeCopy = {
   ],
   read: ['Читать истории', 'Read stories', 'Leer historias', 'Ler histórias'],
   availability: [
-    'Приложение ещё в разработке. Новый API историй пока не подключён. Вход и генерация недоступны; авторский сценарий можно проверить в локальном демо.',
-    'The app is still in development. The new stories API is not connected yet. Sign-in and generation are unavailable; the author flow can be explored in the local demo.',
-    'La aplicación sigue en desarrollo. La nueva API de historias aún no está conectada. El acceso y la generación no están disponibles; puedes probar el flujo de autor en la demo local.',
-    'O aplicativo segue em desenvolvimento. A nova API de histórias ainda não está conectada. Login e geração estão indisponíveis; o fluxo de autor pode ser testado na demonstração local.',
+    'Приложение ещё в разработке. Настоящий ИИ пока не подключён: генератор использует подготовленные тексты.',
+    'The app is still in development. Real AI is not connected yet: generation uses prepared texts.',
+    'La aplicación sigue en desarrollo. La IA real aún no está conectada: la generación usa textos preparados.',
+    'O aplicativo segue em desenvolvimento. A IA real ainda não está conectada: a geração usa textos preparados.',
   ],
   fandomsTitle: [
     'Найди свою вселенную',

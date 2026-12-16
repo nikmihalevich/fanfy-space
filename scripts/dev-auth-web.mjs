@@ -22,6 +22,7 @@ try {
         ...process.env,
         FNF_DEV_API_ORIGIN: configuration.apiOrigin,
         FNF_AUTHORING_API_ORIGIN: configuration.apiOrigin,
+        FNF_PUBLIC_API_ORIGIN: configuration.apiOrigin,
       },
     },
   );

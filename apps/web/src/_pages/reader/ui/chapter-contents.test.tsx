@@ -31,14 +31,14 @@ test('одно нативное оглавление выделяет главу
   await userEvent.click(screen.getByText('Содержание · 2'));
   expect(contents.current).toHaveAttribute('open');
   expect(within(navigation).getAllByRole('link')).toHaveLength(2);
-  expect(screen.getByRole('link', { name: '2. Без названия' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: '2. Глава 2' })).toHaveAttribute(
     'aria-current',
     'page',
   );
   expect(screen.getByRole('link', { name: '1. Письмо' })).not.toHaveAttribute(
     'aria-current',
   );
-  expect(screen.getByRole('link', { name: '2. Без названия' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: '2. Глава 2' })).toHaveAttribute(
     'href',
     '/stories/7?chapter=21#chapter-heading',
   );

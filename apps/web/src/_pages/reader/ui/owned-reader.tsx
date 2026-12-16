@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback } from 'react';
+import { Fragment, useCallback } from 'react';
 import Link from 'next/link';
 import { BookOpen } from 'lucide-react';
 import {
@@ -15,6 +15,7 @@ import type {
 } from '@fanfy/api-contracts/authoring';
 import { AccountAccess } from '@/features/account-access';
 import { authoringRequest, AuthoringRequestError } from '@/shared/api';
+import type { Story } from '@/shared/api';
 import { usePrivateResource } from '@/shared/lib/private-resource';
 import { useCopy } from '@/shared/lib/i18n';
 import { buttonVariants } from '@/shared/ui/button';
@@ -23,6 +24,7 @@ import { ReaderError } from './reader-feedback';
 import { ownedReaderCopy } from '../config/owned-reader-copy';
 import { CreationReaderPending } from './creation-reader-pending';
 import { OwnedReaderFrame } from './owned-reader-frame';
+import { ReaderView } from './reader-view';
 
 type ReadingResult = {
   operation: GenerationOperation | null;
@@ -44,9 +46,13 @@ const poll = (value: ReadingResult) =>
 export function OwnedReader({
   id,
   operationId,
+  publicStory,
+  allowPublic = false,
 }: {
   id?: string;
   operationId?: string;
+  publicStory?: Story;
+  allowPublic?: boolean;
 }) {
   const t = useCopy(ownedReaderCopy);
   const load = useCallback(
@@ -105,8 +111,20 @@ export function OwnedReader({
   );
   const { resource, refresh } = usePrivateResource(load, poll);
   const data = resource.status === 'ready' ? resource.data : null;
+  if (
+    allowPublic &&
+    id &&
+    resource.status !== 'ready' &&
+    (publicStory ||
+      resource.status === 'anonymous' ||
+      (resource.error instanceof AuthoringRequestError &&
+        resource.error.status === 404))
+  ) {
+    return <ReaderView key={id} id={id} initialStory={publicStory} />;
+  }
+  const Frame = allowPublic ? Fragment : OwnedReaderFrame;
   return (
-    <OwnedReaderFrame>
+    <Frame>
       {resource.status === 'loading' && operationId ? (
         <CreationReaderPending />
       ) : resource.status !== 'ready' ? (
@@ -149,6 +167,6 @@ export function OwnedReader({
           refresh={() => void refresh(true)}
         />
       )}
-    </OwnedReaderFrame>
+    </Frame>
   );
 }

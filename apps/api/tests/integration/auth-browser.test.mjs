@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { chromium, expect } from '@playwright/test';
 import {
@@ -23,6 +24,7 @@ import {
 import { preparedFirstChapter } from '@fanfy/backend/dev-authoring';
 import { emptyCreationInput } from '@fanfy/api-contracts/authoring';
 import { createApi } from '../../dist/bootstrap.js';
+import { SessionService } from '@fanfy/backend/accounts';
 
 const configuration = readLocalConfiguration();
 if (
@@ -30,6 +32,416 @@ if (
   new URL(configuration.databaseUrl).pathname !== '/fanfy_next_qa'
 ) {
   throw new Error('Требуется одноразовая QA PostgreSQL.');
+}
+
+for (const viewport of [
+  { name: 'mobile', width: 375, height: 812 },
+  { name: 'desktop', width: 1440, height: 1000 },
+]) {
+  test(
+    `админка ${viewport.name}: проверка доступа, исправление и перевод метки`,
+    { timeout: 60000 },
+    async () => {
+      const account = await database.account.create({
+        data: { access: { create: { role: 'admin' } } },
+      });
+      const { secret } = await database.$transaction((tx) =>
+        app.get(SessionService).issue(tx, account.id),
+      );
+      const mobile = viewport.name === 'mobile';
+      const text = mobile ? 'Путешествие во сне' : 'Путешествия в прошлое';
+      await database.tagProposal.create({
+        data: { text, exactKey: text.toLowerCase() },
+      });
+      const context = await browser.newContext({ locale: 'ru-RU', viewport });
+      try {
+        const page = await context.newPage();
+        await page.goto(`${webOrigin}/admin/`);
+        await expect(
+          page.getByText('Войдите в аккаунт администратора.'),
+        ).toBeVisible({ timeout: 15000 });
+        await context.addCookies([
+          {
+            name: 'fnf_session',
+            value: secret,
+            url: webOrigin,
+            httpOnly: true,
+            sameSite: 'Lax',
+          },
+        ]);
+        await page.reload();
+        await page.getByLabel(/Поиск в разделе/).fill(text);
+        await expect(page.getByRole('heading', { name: text })).toBeVisible();
+        const name = mobile ? 'Сны и явь' : 'Путешествия в прошлое героев';
+        const translation = mobile ? 'Dreams and reality' : 'Into the past';
+        await page.getByLabel('Основное название').fill(name);
+        await page.getByLabel('Английский').fill(translation);
+        if (process.env.FNF_ADMIN_SCREENSHOTS)
+          await page.screenshot({
+            path: join(
+              process.env.FNF_ADMIN_SCREENSHOTS,
+              `${viewport.name}.png`,
+            ),
+            fullPage: true,
+            style: 'nextjs-portal { visibility:hidden }',
+          });
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        await page.getByRole('button', { name: 'Одобрить' }).click();
+        await expect(page.getByText('Изменения сохранены.')).toBeVisible();
+        await page.getByRole('button', { name: 'Метки', exact: true }).click();
+        await page.getByLabel(/Поиск в разделе/).fill(translation);
+        await expect(page.getByRole('heading', { name })).toBeVisible();
+        await page
+          .getByLabel(/Синонимы/)
+          .fill(`Онейронавтика ${viewport.name}`);
+        await page
+          .getByRole('button', { name: 'Сохранить', exact: true })
+          .click();
+        await expect(page.getByText('Изменения сохранены.')).toBeVisible();
+        await page.reload();
+        await page.getByRole('button', { name: 'Метки', exact: true }).click();
+        await page
+          .getByLabel(/Поиск в разделе/)
+          .fill(`Онейронавтика ${viewport.name}`);
+        await expect(page.getByRole('heading', { name })).toBeVisible();
+        await page.getByText('Объединить с другой записью').click();
+        await page.getByLabel('Найти в справочнике').fill('Романтика');
+        await page.getByRole('button', { name: 'Романтика · romance' }).click();
+        await expect(page.getByText(/После объединения:/)).toBeVisible();
+        if (process.env.FNF_ADMIN_SCREENSHOTS)
+          await page.screenshot({
+            path: join(
+              process.env.FNF_ADMIN_SCREENSHOTS,
+              `${viewport.name}-merge.png`,
+            ),
+            fullPage: true,
+            style: 'nextjs-portal { visibility:hidden }',
+          });
+        await page
+          .getByRole('button', { name: 'Подтвердить объединение' })
+          .click();
+        await expect(page.getByText('Изменения сохранены.')).toBeVisible();
+        await expect(
+          page.getByRole('heading', { name: 'Романтика', exact: true }),
+        ).toBeVisible();
+      } finally {
+        await context.close();
+      }
+    },
+  );
+  test(
+    `публичное чтение ${viewport.name}: настоящий каталог, SSR без JS, приватность и выбор переписывания`,
+    { timeout: 90000 },
+    async () => {
+      const authoring = app.get(AuthoringService);
+      const infrastructure = app.get(InfrastructureService);
+      const account = await database.account.create({
+        data: { canCreatePrivateStories: true },
+      });
+      const { secret } = await database.$transaction((transaction) =>
+        app.get(SessionService).issue(transaction, account.id),
+      );
+      await database.$transaction((transaction) =>
+        grantChapters(transaction, account.id, 'public-browser', 20),
+      );
+      const token = randomUUID();
+      const privateWorld = `PRIVATE_WORLD_${token}`;
+      const pendingTag = `PENDING_${token}`;
+      const books = [];
+      let draft;
+      for (let index = 0; index < 15; index++) {
+        if (draft)
+          draft = await authoring.newDraft(secret, {
+            expectedRevision: draft.revision,
+            saveKey: randomUUID(),
+            language: 'ru',
+          });
+        draft = await authoring.saveDraft(secret, {
+          expectedRevision: draft?.revision ?? 0,
+          saveKey: randomUUID(),
+          input: {
+            ...emptyCreationInput('ru'),
+            title: `Каталог ${token} ${index}`,
+            world: privateWorld,
+            characters: [{ name: 'PRIVATE_PERSON', description: privateWorld }],
+            fandom: 'Остров',
+            tags: [
+              'Романтика',
+              index === 13 ? 'Драма' : 'Детектив',
+              pendingTag,
+            ],
+            classification: {
+              fandom: null,
+              tags: [{ propose: true }, { propose: true }, { propose: true }],
+            },
+            publish: index !== 14,
+          },
+        });
+        const { operation } = await authoring.start(secret, randomUUID(), {
+          kind: 'first_chapter',
+          draftId: draft.id,
+          expectedRevision: draft.revision,
+        });
+        await new FirstChapterProcessor(
+          infrastructure,
+          async () =>
+            `PUBLIC_FIRST_${token}_${index} <script>window.PUBLIC_XSS = true</script>`,
+        ).process(operation.id);
+        books.push(
+          (await authoring.findOperation(secret, { id: operation.id })).result
+            .storyId,
+        );
+      }
+      const storyId = books[13];
+      let workspace = await authoring.continuation(secret, storyId);
+      const continuation = await authoring.saveContinuation(secret, storyId, {
+        expectedRevision: 0,
+        saveKey: randomUUID(),
+        input: { instructions: 'PRIVATE_CONTINUATION' },
+      });
+      const started = await authoring.start(secret, randomUUID(), {
+        kind: 'continuation',
+        storyId,
+        expectedStoryRevision: workspace.storyRevision,
+        baseChapterId: workspace.latestChapterId,
+        draftId: continuation.id,
+        expectedRevision: continuation.revision,
+      });
+      await new FirstChapterProcessor(
+        infrastructure,
+        async () => `PUBLIC_SECOND_${token}`,
+      ).process(started.operation.id);
+      const saved = await authoring.story(secret, storyId);
+      const balanceBefore = (await authoring.workspace(secret)).balance;
+      const anonymous = await browser.newContext({
+        locale: 'ru-RU',
+        viewport,
+        colorScheme: 'light',
+      });
+      const noScript = await browser.newContext({
+        locale: 'ru-RU',
+        viewport,
+        javaScriptEnabled: false,
+      });
+      const owner = await browser.newContext({ locale: 'ru-RU', viewport });
+      try {
+        await owner.addCookies([
+          {
+            name: 'fnf_session',
+            value: secret,
+            url: webOrigin,
+            httpOnly: true,
+            sameSite: 'Lax',
+          },
+        ]);
+        const publicUrl = `${webOrigin}/stories/${storyId}/`;
+        const response = await anonymous.request.get(publicUrl);
+        assert.equal(response.status(), 200);
+        const html = await response.text();
+        assert.ok(html.includes(`PUBLIC_FIRST_${token}_13`));
+        for (const canary of [
+          privateWorld,
+          pendingTag,
+          'PRIVATE_PERSON',
+          'PRIVATE_CONTINUATION',
+          account.id,
+        ])
+          assert.equal(html.includes(canary), false);
+        const page = await anonymous.newPage();
+        await page.goto(`${webOrigin}/library/?search=${token}`);
+        await expect(page.getByRole('article')).toHaveCount(12);
+        await expect(page.getByRole('main').getByRole('status')).toHaveText(
+          'Найдено: 14',
+        );
+        const more = page.waitForResponse(
+          (r) =>
+            new URL(r.url()).pathname === '/api/stories/' &&
+            new URL(r.url()).searchParams.has('cursor'),
+        );
+        await page.getByRole('button', { name: 'Показать ещё' }).click();
+        const next = await more;
+        const version = new URL(next.url()).searchParams.get('facetsVersion');
+        assert.match(version, /^[a-f0-9]{64}$/);
+        const transport = await next.json();
+        assert.equal(transport.facetsVersion, version);
+        assert.ok(!('facets' in transport));
+        await expect(page.getByRole('article')).toHaveCount(14);
+        const romance = page
+          .getByRole('article')
+          .first()
+          .getByRole('link', { name: 'Романтика', exact: true });
+        await expect(romance).toHaveAttribute('href', /tag=romance/);
+        await romance.click();
+        await expect(page.getByRole('article')).toHaveCount(12);
+        await expect(
+          page.getByRole('heading', { name: /Романтика/ }).first(),
+        ).toBeVisible();
+        await page.goBack();
+        await expect(page.getByRole('article')).toHaveCount(14);
+        assert.equal(
+          await page.getByText(privateWorld, { exact: false }).count(),
+          0,
+        );
+        if (process.env.FNF_UX_SCREENSHOTS_DIR)
+          await page.screenshot({
+            path: join(
+              process.env.FNF_UX_SCREENSHOTS_DIR,
+              `public-catalog-${viewport.name}.png`,
+            ),
+            fullPage: true,
+          });
+        const serverPage = await noScript.newPage();
+        await serverPage.goto(`${webOrigin}/library/?search=${token}`);
+        assert.ok(!(await serverPage.content()).includes(pendingTag));
+        assert.equal(
+          await serverPage.getByRole('article').count(),
+          12,
+          await serverPage.getByRole('main').innerText(),
+        );
+        await serverPage
+          .getByRole('link', {
+            name: `Читать: ${saved.input.title}`,
+            exact: true,
+          })
+          .click();
+        await expect(serverPage.getByRole('article')).toContainText(
+          `PUBLIC_FIRST_${token}_13`,
+        );
+        await serverPage
+          .getByRole('navigation', { name: 'Навигация по главам' })
+          .first()
+          .getByRole('link', { name: 'Далее', exact: true })
+          .click();
+        await expect(serverPage.getByRole('article')).toContainText(
+          `PUBLIC_SECOND_${token}`,
+        );
+        await noScript.addCookies([
+          { name: 'fanfy_locale', value: 'es', url: webOrigin },
+        ]);
+        await serverPage.goto(
+          `${webOrigin}/library/?search=${token}&tag=mystery&language=ru`,
+        );
+        await expect(serverPage.getByRole('article')).toHaveCount(12);
+        await expect(
+          serverPage
+            .getByRole('link', { name: 'Misterio', exact: true })
+            .first(),
+        ).toHaveAttribute('href', /tag=mystery/);
+        await serverPage.goto(`${webOrigin}/stories/${books[0]}/`);
+        await expect(
+          serverPage.getByRole('link', { name: 'Misterio', exact: true }),
+        ).toHaveAttribute('href', '/library/?tag=mystery');
+        await serverPage.goto(`${webOrigin}/`);
+        await expect(
+          serverPage.locator('a[href*="tag=mystery"]').first(),
+        ).toHaveText('Misterio');
+        await page.goto(`${publicUrl}?chapter=${saved.chapters[1].id}`);
+        await expect(page.getByRole('article')).toContainText(
+          `PUBLIC_SECOND_${token}`,
+        );
+        await expect(page.getByRole('textbox')).toHaveCount(0);
+        assert.equal(
+          await page.evaluate(() => Object.hasOwn(window, 'PUBLIC_XSS')),
+          false,
+        );
+        const privateUrl = `${webOrigin}/stories/${books[14]}/`;
+        const denied = await anonymous.request.get(privateUrl);
+        assert.equal(denied.status(), 404);
+        assert.equal((await denied.text()).includes(privateWorld), false);
+        const ownerHtml = await owner.request.get(privateUrl);
+        assert.equal(ownerHtml.status(), 200);
+        const privateHtml = await ownerHtml.text();
+        assert.equal(privateHtml.includes(`Каталог ${token} 14`), false);
+        assert.equal(privateHtml.includes(`PUBLIC_FIRST_${token}_14`), false);
+        assert.equal(privateHtml.includes(privateWorld), false);
+        assert.deepEqual(
+          (await authoring.workspace(secret)).balance,
+          balanceBefore,
+        );
+
+        workspace = await authoring.continuation(secret, storyId);
+        const rewrite = await authoring.saveContinuation(
+          secret,
+          storyId,
+          {
+            expectedRevision: 0,
+            saveKey: randomUUID(),
+            input: { instructions: 'PRIVATE_REWRITE' },
+          },
+          'rewrite',
+        );
+        const rewriting = await authoring.start(secret, randomUUID(), {
+          kind: 'rewrite',
+          storyId,
+          expectedStoryRevision: workspace.storyRevision,
+          baseChapterId: workspace.latestChapterId,
+          draftId: rewrite.id,
+          expectedRevision: rewrite.revision,
+        });
+        const variant = `CANDIDATE_${token}`;
+        await new FirstChapterProcessor(
+          infrastructure,
+          async () => variant,
+        ).process(rewriting.operation.id);
+        await page.reload();
+        await expect(page.getByRole('article')).toContainText(
+          `PUBLIC_SECOND_${token}`,
+        );
+        assert.equal(
+          (await (await anonymous.request.get(publicUrl)).text()).includes(
+            variant,
+          ),
+          false,
+        );
+        const ownerPage = await owner.newPage();
+        await ownerPage.goto(`${publicUrl}?chapter=${saved.chapters[1].id}`);
+        await expect(ownerPage.getByRole('article')).toContainText(variant);
+        workspace = await authoring.continuation(secret, storyId);
+        await authoring.decideCandidate(secret, storyId, {
+          candidateId: workspace.rewrite.candidate.id,
+          expectedStoryRevision: workspace.storyRevision,
+          choice: 'accept',
+        });
+        const address = page.url();
+        await page.reload();
+        await expect(page.getByRole('article')).toContainText(variant);
+        assert.equal(page.url(), address);
+        await expect(page.getByRole('textbox')).toHaveCount(0);
+        if (process.env.FNF_UX_SCREENSHOTS_DIR)
+          await page.screenshot({
+            path: join(
+              process.env.FNF_UX_SCREENSHOTS_DIR,
+              `public-reader-${viewport.name}.png`,
+            ),
+            fullPage: true,
+          });
+        await ownerPage.reload();
+        await expect(
+          ownerPage.getByRole('textbox', { name: 'Что произойдёт дальше?' }),
+        ).toBeVisible();
+        await ownerPage
+          .getByRole('button', { name: 'Открыть профиль' })
+          .click();
+        await ownerPage
+          .getByRole('dialog', { name: 'Профиль' })
+          .getByRole('button', { name: 'Выйти' })
+          .click();
+        await expect(ownerPage.getByRole('article')).toContainText(variant);
+        await expect(ownerPage.getByRole('textbox')).toHaveCount(0);
+        await expect(
+          ownerPage.getByText(privateWorld, { exact: false }),
+        ).toHaveCount(0);
+      } finally {
+        await anonymous.close();
+        await noScript.close();
+        await owner.close();
+      }
+    },
+  );
 }
 const database = createDatabase(configuration.databaseUrl);
 let app;
@@ -78,6 +490,7 @@ before(
           NODE_ENV: 'development',
           FNF_DEV_API_ORIGIN: apiOrigin,
           FNF_AUTHORING_API_ORIGIN: apiOrigin,
+          FNF_PUBLIC_API_ORIGIN: apiOrigin,
           FNF_AUTH_TEST_SERVER: '1',
           FNF_TEST_SERVER: '',
           NEXT_TELEMETRY_DISABLED: '1',
@@ -152,6 +565,7 @@ test(
         .click();
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
       await page.getByLabel('Title (required)').fill('Маяк настоящего backend');
+      await page.getByLabel('Fandom', { exact: true }).fill('Остров');
       await page
         .getByLabel('Story premise (required)')
         .fill('На остров приходит письмо.');
@@ -310,7 +724,11 @@ async function signIn(context) {
     false,
   );
   await button.click();
-  await expect(page.getByRole('status')).toContainText('Вход выполнен');
+  await expect(
+    page
+      .getByRole('region', { name: 'Подтверждение локального входа' })
+      .getByRole('status'),
+  ).toContainText('Вход выполнен');
   const cookies = await context.cookies();
   const cookie = cookies.find((value) => value.name === 'fnf_session');
   assert.ok(cookie?.httpOnly);
@@ -369,6 +787,7 @@ for (const viewport of [
             ...emptyCreationInput('ru'),
             title: `Продолжение ${viewport.name}`,
             world: 'Остров и маяк.',
+            fandom: 'Остров',
           },
         });
         const first = await authoring.start(
@@ -857,7 +1276,11 @@ test(
       await page
         .getByRole('button', { name: 'Войти в тестовый аккаунт' })
         .click();
-      await expect(page.getByRole('status')).toContainText('Вход выполнен');
+      await expect(
+        page
+          .getByRole('region', { name: 'Подтверждение локального входа' })
+          .getByRole('status'),
+      ).toContainText('Вход выполнен');
       assert.equal(
         requestUrls.some((url) => new URL(url).search.includes(secret)),
         false,
@@ -942,6 +1365,21 @@ for (const viewport of [
         }
         const title = `Авторская книга ${viewport.name}`;
         await page.getByLabel('Название (обязательно)').fill(title);
+        const fandom = page.getByLabel('Фандом', { exact: true });
+        await fandom.fill('ГП');
+        await page.getByRole('button', { name: /Гарри Поттер/ }).click();
+        await page.getByRole('button', { name: 'Добавить тег' }).click();
+        await page.getByLabel('Тег 1', { exact: true }).fill('Mystery');
+        await page
+          .getByRole('button', { name: 'Детектив', exact: true })
+          .click();
+        await page.getByRole('button', { name: 'Добавить тег' }).click();
+        const proposed = `Письма с маяка ${viewport.name}`;
+        await page.getByLabel('Тег 2', { exact: true }).fill(proposed);
+        await page.getByRole('button', { name: 'Предложить метку' }).click();
+        await expect(
+          page.getByText('Метка предложена', { exact: true }),
+        ).toBeVisible();
         await page
           .getByLabel('О чём написать (обязательно)')
           .fill('Море, маяк и письмо. <script>window.XSS = true</script>');
@@ -951,6 +1389,17 @@ for (const viewport of [
         await page.reload();
         await expect(page.getByLabel('Название (обязательно)')).toHaveValue(
           title,
+        );
+        await expect(fandom).toHaveValue('Гарри Поттер');
+        await expect(page.getByLabel('Тег 1', { exact: true })).toHaveValue(
+          'Детектив',
+        );
+        await expect(
+          page.getByText('Метка предложена', { exact: true }),
+        ).toBeVisible();
+        assert.equal(
+          await database.tagProposal.count({ where: { text: proposed } }),
+          0,
         );
         const launchPanel = page.getByRole('complementary', {
           name: 'Первая глава',
@@ -1067,13 +1516,88 @@ for (const viewport of [
         );
         assert.equal(completed.balance.reservedChapters, 0);
         const storyId = completed.operation.result.storyId;
+        await expect(
+          page.getByText(`${proposed} · На рассмотрении`),
+        ).toBeVisible();
+        const moderator = await database.account.create({
+          data: { access: { create: { role: 'admin' } } },
+        });
+        const { secret } = await database.$transaction((tx) =>
+          app.get(SessionService).issue(tx, moderator.id),
+        );
+        const adminContext = await browser.newContext({
+          locale: 'ru-RU',
+          viewport: { width: viewport.width, height: viewport.height },
+        });
+        try {
+          await adminContext.addCookies([
+            {
+              name: 'fnf_session',
+              value: secret,
+              url: webOrigin,
+              httpOnly: true,
+              sameSite: 'Lax',
+            },
+          ]);
+          const admin = await adminContext.newPage();
+          await admin.goto(`${webOrigin}/admin/`);
+          await admin.getByLabel(/Поиск в разделе/).fill(proposed);
+          await expect(
+            admin.getByRole('heading', { name: proposed }),
+          ).toBeVisible();
+          await admin.getByRole('button', { name: 'Одобрить' }).click();
+          await expect(admin.getByText('Изменения сохранены.')).toBeVisible();
+          await admin.goto(
+            `${webOrigin}/library/?search=${encodeURIComponent(proposed)}`,
+          );
+          await expect(
+            admin.getByRole('article').filter({ hasText: title }),
+          ).toContainText(proposed);
+        } finally {
+          await adminContext.close();
+        }
+        await page.reload();
+        await page.getByRole('button', { name: 'Изменить метки' }).click();
+        const index =
+          (await page.getByLabel('Тег 1', { exact: true }).inputValue()) ===
+          proposed
+            ? 1
+            : 2;
+        await page.getByRole('button', { name: `Убрать тег ${index}` }).click();
+        const saves = [];
+        await page.route('**/api/authoring/save-tags/**', async (route) => {
+          saves.push(route.request().postDataJSON());
+          if (saves.length > 1) return route.continue();
+          await route.fetch();
+          await route.abort('failed');
+        });
+        await page.getByRole('button', { name: 'Сохранить метки' }).click();
+        await expect(
+          page.getByText(/Сохранение не подтверждено/),
+        ).toBeVisible();
+        await page.reload();
+        await page
+          .getByRole('button', { name: 'Повторить сохранение' })
+          .click();
+        await expect(page.getByText('Метки сохранены.')).toBeVisible();
+        assert.equal(saves.length, 2);
+        assert.deepEqual(saves[0], saves[1]);
+        const updated = await (
+          await context.request.get(`${webOrigin}/api/stories/${storyId}/`)
+        ).json();
+        assert.deepEqual(updated.tags, ['Детектив']);
         const html = await (
           await context.request.get(`${webOrigin}/stories/${storyId}/`)
         ).text();
         assert.equal(
           html.includes(title),
+          true,
+          'Опубликованная книга доступна в анонимном SSR',
+        );
+        assert.equal(
+          html.includes('Море, маяк и письмо.'),
           false,
-          'Личные данные не попадают в HTML/metadata',
+          'Исходная анкета не попадает в HTML/metadata',
         );
         await page.goto(`${webOrigin}/my-stories/`);
         await page
@@ -1095,13 +1619,15 @@ for (const viewport of [
           }),
         ).toBeVisible();
         await profile.getByRole('button', { name: 'Выйти' }).click();
-        await expect(page.getByRole('heading', { name: title })).toHaveCount(0);
-        await expect(another.getByRole('heading', { name: title })).toHaveCount(
-          0,
-        );
+        await expect(page.getByRole('heading', { name: title })).toBeVisible();
         await expect(
-          page.getByRole('heading', { name: 'Сначала войдите' }),
+          another.getByRole('heading', { name: title }),
         ).toBeVisible();
+        await expect(page.getByRole('textbox')).toHaveCount(0);
+        await expect(another.getByRole('textbox')).toHaveCount(0);
+        await expect(
+          page.getByText('Море, маяк и письмо.', { exact: false }),
+        ).toHaveCount(0);
         await page.goto(`${webOrigin}/stories/new/`);
         await expect(page.getByRole('textbox')).toHaveCount(0);
         assert.equal(

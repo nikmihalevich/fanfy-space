@@ -17,6 +17,8 @@ import { readApplicationVersion } from '../application-version.js';
 import { createSessionOpenApiPaths } from '@fanfy/api-contracts/session';
 import { readDevLoginConfiguration } from '@fanfy/backend/dev-login';
 import { authoringOpenApiPaths } from '@fanfy/api-contracts/authoring';
+import { readingOpenApiPaths } from '@fanfy/api-contracts/reading';
+import { adminOpenApiPaths } from '@fanfy/api-contracts/admin';
 
 @Controller()
 export class HealthController {
@@ -50,6 +52,8 @@ export class HealthController {
         ...this.openApi.paths,
         ...createSessionOpenApiPaths(this.devLoginEnabled),
         ...authoringOpenApiPaths(),
+        ...readingOpenApiPaths(),
+        ...adminOpenApiPaths(),
       },
     };
   }

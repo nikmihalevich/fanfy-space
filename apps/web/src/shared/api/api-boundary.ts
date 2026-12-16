@@ -3,8 +3,8 @@ export function sessionCookie(headers: Headers) {
   const values = (headers.get('cookie') ?? '')
     .split(';')
     .map((part) => part.trim())
-    .filter((part) => part.startsWith('fanfy_session='))
-    .map((part) => part.slice('fanfy_session='.length));
+    .filter((part) => part.startsWith('fnf_session='))
+    .map((part) => part.slice('fnf_session='.length));
   if (!values.length) return undefined;
   if (values.length !== 1 || !/^[A-Za-z0-9_-]{1,128}$/.test(values[0])) {
     return null;

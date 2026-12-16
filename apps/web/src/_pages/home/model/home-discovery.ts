@@ -22,7 +22,7 @@ export function homeDiscovery(stories: StorySummary[]) {
   return {
     fandoms: collectTopics(stories.map((story) => [story.fandom])),
     tags: collectTopics(stories.map((story) => story.tags)),
-    // У API нет рейтинга/даты публикации: сохраняем порядок публичного списка.
+    // Порядок API — новые опубликованные книги первыми, не рейтинг.
     stories: stories.slice(0, homeLimits.stories),
   };
 }

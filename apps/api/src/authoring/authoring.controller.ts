@@ -89,6 +89,18 @@ export class AuthoringController {
       requestKey: uuid(key),
     });
   }
+  @Get('/dictionary/suggestions')
+  suggestions(@Req() request: Request, @Query() query: unknown) {
+    return this.authoring.suggestions(this.secret(request), query);
+  }
+  @Put('/me/stories/:id/tags')
+  tags(
+    @Req() request: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.authoring.saveTags(this.secret(request, true), uuid(id), body);
+  }
   @Get('/me/stories/:id')
   story(@Req() request: Request, @Param('id') id: string) {
     return this.authoring.story(this.secret(request), uuid(id));

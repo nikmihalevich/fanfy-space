@@ -1,14 +1,17 @@
 import { expect, test } from '@playwright/test';
 import { mockAuthoring } from '../fixtures/authoring';
+import { catalogPattern, fulfillCatalog } from '../fixtures/public-reading';
 
 test('шапка общая, разделы на главной, профиль доступен с клавиатуры', async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: [] }),
-  );
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, []));
   await page.goto('/');
+  // Ответ клиентского каталога подтверждает гидратацию перед проверкой клавиатуры.
+  await expect(
+    page.getByRole('heading', { name: 'Пока нет публичных историй' }),
+  ).toBeVisible();
   const header = page.getByRole('banner');
   await expect(header.getByRole('navigation')).toHaveCount(0);
   await expect(header.getByRole('link')).toHaveCount(1);

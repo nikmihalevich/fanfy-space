@@ -18,7 +18,7 @@ export async function readerMetadata({
   const seo = storySeo(story);
   return pageMetadata({
     ...seo,
-    path: `/stories/${id}/`,
+    path: `/stories/${story.id}/`,
     type: 'book',
     // Главы пока варианты одной книги, не отдельные поисковые документы.
     indexable: seo.indexable && Object.keys(search).length === 0,

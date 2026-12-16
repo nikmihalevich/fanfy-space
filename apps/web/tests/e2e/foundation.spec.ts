@@ -49,11 +49,13 @@ test('неизвестный адрес возвращает 404 и ссылку
   await expect(page).toHaveURL('http://127.0.0.1:3100/');
 });
 
-test('до подключения нового API чтение возвращает контролируемый отказ', async ({
+test('без настроенного нового API чтение возвращает контролируемый отказ', async ({
   request,
 }) => {
-  const response = await request.get('/api/stories/summaries/');
+  const response = await request.get('/api/stories/');
   expect(response.status()).toBe(503);
-  expect(await response.json()).toEqual({ error: 'API unavailable' });
+  expect(await response.json()).toEqual({
+    error: { code: 'SERVICE_UNAVAILABLE' },
+  });
   expect(response.headers()['cache-control']).toBe('private, no-store');
 });

@@ -2,6 +2,12 @@ import { expect, test } from '@playwright/test';
 
 import { story, summaries } from '../fixtures/stories';
 import {
+  catalogPattern,
+  fulfillCatalog,
+  publicStoryPattern,
+  publicStoryResponse,
+} from '../fixtures/public-reading';
+import {
   ownedBook,
   ownedList,
   savedBook,
@@ -18,11 +24,9 @@ test('личные карточки → чтение; общая навигац�
   });
   await page.emulateMedia({ colorScheme: 'light' });
   await mockAuthoring(page);
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: summaries }),
-  );
-  await page.route('**/api/stories/1/', (route) =>
-    route.fulfill({ json: story }),
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
+  await page.route(publicStoryPattern, (route) =>
+    route.fulfill({ json: publicStoryResponse(story) }),
   );
   await page.goto('/my-stories/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(

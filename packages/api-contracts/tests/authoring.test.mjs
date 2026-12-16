@@ -15,6 +15,9 @@ test('неполный черновик допустим; запуск треб�
   const input = emptyCreationInput('ru');
   assert.ok(creationInputSchema.safeParse(input).success);
   assert.equal(readyCreationInputSchema.safeParse(input).success, false);
+  const incomplete = { ...input, title: 'Книга', world: 'Мир', fandom: '  ' };
+  assert.ok(creationInputSchema.safeParse(incomplete).success);
+  assert.equal(readyCreationInputSchema.safeParse(incomplete).success, false);
   assert.equal(
     creationInputSchema.safeParse({ ...input, language: 'de' }).success,
     false,
@@ -22,10 +25,33 @@ test('неполный черновик допустим; запуск треб�
   assert.ok(
     readyCreationInputSchema.safeParse({
       ...input,
+      fandom: 'Остров',
       title: 'Мир',
       world: 'Начало',
     }).success,
   );
+});
+test('заявка требует явного выбора для каждой метки и не применяется к фандому', () => {
+  const input = { ...emptyCreationInput('ru'), tags: ['Новая метка'] };
+  const propose = { propose: true };
+  const valid = { fandom: null, tags: [propose] };
+  assert.deepEqual(creationInputSchema.parse(input), input);
+  assert.ok(
+    creationInputSchema.safeParse({ ...input, classification: valid }).success,
+  );
+  for (const classification of [
+    { ...valid, fandom: propose },
+    { ...valid, tags: [] },
+    { ...valid, tags: [{ propose: false }] },
+    {
+      ...valid,
+      tags: [{ ...propose, entryId: '00000000-0000-4000-8000-000000000001' }],
+    },
+  ])
+    assert.equal(
+      creationInputSchema.safeParse({ ...input, classification }).success,
+      false,
+    );
 });
 test('переписывание: точная ветка запуска, снимок старого текста и защищённый выбор', () => {
   const id = '00000000-0000-4000-8000-000000000001';

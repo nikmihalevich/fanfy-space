@@ -16,7 +16,7 @@ export default async function Page({
   const stories = await publicCatalog();
   return (
     <HomeLayout preview={preview}>
-      <HomePage preview={preview} initialStories={stories} />
+      <HomePage preview={preview} initialCatalog={stories} />
     </HomeLayout>
   );
 }

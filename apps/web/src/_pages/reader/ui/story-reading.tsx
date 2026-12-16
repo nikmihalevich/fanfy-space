@@ -21,6 +21,7 @@ export function StoryReading({
   chapterAlias,
   renderChapter,
   afterChapter,
+  tagEditor,
 }: {
   story: ReadingStory;
   chapterAlias?: { from: string; to: string };
@@ -30,6 +31,7 @@ export function StoryReading({
     heading: Ref<HTMLHeadingElement>,
   ) => ReactNode;
   afterChapter?: ReactNode;
+  tagEditor?: ReactNode;
 }) {
   const params = useSearchParams();
   const requested = params.get('chapter');
@@ -67,6 +69,7 @@ export function StoryReading({
       header={
         <>
           <StoryHeader story={story} />
+          {tagEditor}
           {missing && (
             <Notice role="status">
               <Text catalog={commonCopy} id="missingChapter" />

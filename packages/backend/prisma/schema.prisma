@@ -23,6 +23,26 @@ model Account {
   operations              GenerationOperation[]
   ledger                  ChapterLedger[]
   stories                 Story[]
+  access                  AccountAccess?
+  actions                 AdminAction[]
+}
+
+model AccountAccess {
+  accountId String  @id @db.Uuid
+  role      String  @default("user")
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+}
+
+model AdminAction {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String?  @db.Uuid
+  actor       Account? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action      String
+  targetId    String   @db.Uuid
+  revision    Int
+  requestKey  String   @unique @db.Uuid
+  fingerprint String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
 }
 
 model CreationDraft {
@@ -100,9 +120,103 @@ model Story {
   rewriteDraft      RewriteDraft?
   candidates        ChapterCandidate[]
   continuations     GenerationOperation[] @relation("ContinuationTarget")
+  classification    StoryClassification?
 
   @@unique([operationId, accountId])
   @@unique([id, accountId])
+}
+
+enum DictionaryKind {
+  fandom
+  tag
+}
+
+model DictionaryEntry {
+  id           String            @id @default(uuid()) @db.Uuid
+  kind         DictionaryKind
+  slug         String
+  revision     Int               @default(1)
+  publicCount  Int               @default(0)
+  mergedIntoId String?           @db.Uuid
+  mergedInto   DictionaryEntry?  @relation("Merge", fields: [mergedIntoId, kind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  mergedFrom   DictionaryEntry[] @relation("Merge")
+  names        DictionaryName[]
+  stories      StoryEntry[]
+  proposals    TagProposal[]
+
+  @@unique([kind, slug])
+  @@unique([id, kind])
+}
+
+model DictionaryName {
+  id        String          @id @default(uuid()) @db.Uuid
+  entryId   String          @db.Uuid
+  kind      DictionaryKind
+  role      String
+  locale    String?
+  text      String
+  exactKey  String
+  searchKey String
+  entry     DictionaryEntry @relation(fields: [entryId, kind], references: [id, kind], onDelete: Restrict)
+
+  @@unique([entryId, locale])
+  @@index([kind, exactKey])
+}
+
+model TagProposal {
+  id       String           @id @default(uuid()) @db.Uuid
+  exactKey String           @unique
+  text     String
+  status   String           @default("pending")
+  revision Int              @default(1)
+  kind     DictionaryKind   @default(tag)
+  entryId  String?          @db.Uuid
+  entry    DictionaryEntry? @relation(fields: [entryId, kind], references: [id, kind], onDelete: Restrict)
+  stories  StoryProposal[]
+}
+
+model StoryClassification {
+  saves       TagSave[]
+  storyId     String          @id @db.Uuid
+  tagRevision Int             @default(1)
+  story       Story           @relation(fields: [storyId], references: [id], onDelete: Restrict)
+  entries     StoryEntry[]
+  proposals   StoryProposal[]
+}
+
+model TagSave {
+  storyId        String              @db.Uuid
+  requestKey     String              @db.Uuid
+  fingerprint    String
+  classification StoryClassification @relation(fields: [storyId], references: [storyId], onDelete: Restrict)
+
+  @@id([storyId, requestKey])
+}
+
+model StoryEntry {
+  storyId        String              @db.Uuid
+  entryId        String              @db.Uuid
+  kind           DictionaryKind
+  classification StoryClassification @relation(fields: [storyId], references: [storyId], onDelete: Restrict)
+  entry          DictionaryEntry     @relation(fields: [entryId, kind], references: [id, kind], onDelete: Restrict)
+
+  @@id([storyId, entryId])
+  @@index([entryId, storyId])
+}
+
+model StoryProposal {
+  storyId        String              @db.Uuid
+  proposalId     String              @db.Uuid
+  classification StoryClassification @relation(fields: [storyId], references: [storyId], onDelete: Restrict)
+  proposal       TagProposal         @relation(fields: [proposalId], references: [id], onDelete: Restrict)
+
+  @@id([storyId, proposalId])
+  @@index([proposalId, storyId])
+}
+
+model LanguageCount {
+  language    String @id
+  publicCount Int    @default(0)
 }
 
 model ContinuationDraft {

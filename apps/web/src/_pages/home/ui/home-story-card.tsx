@@ -15,7 +15,7 @@ export function HomeStoryCard({ story }: { story: StorySummary }) {
   const { locale } = useLocaleSettings();
   const title = story.title || c('untitled');
   const hasChapters = story.chapterCount > 0;
-  const excerpt = story.excerpt || story.world || t('noExcerpt');
+  const excerpt = story.excerpt || t('noExcerpt');
   const href = `/stories/${story.id}/`;
 
   return (

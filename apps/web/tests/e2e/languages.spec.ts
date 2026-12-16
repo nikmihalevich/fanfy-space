@@ -3,6 +3,7 @@ import { mockAuthoring } from '../fixtures/authoring';
 import type { Page } from '@playwright/test';
 
 import { summaries } from '../fixtures/stories';
+import { catalogPattern, fulfillCatalog } from '../fixtures/public-reading';
 import { choosePreviewOutcome } from '../helpers/select-controls';
 
 const previewKey = 'fanfy:story-preview:v1';
@@ -80,9 +81,9 @@ test('четыре языка переключаются на месте, выб
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
-  await page.route('**/api/stories/summaries/', (route) => {
+  await page.route(catalogPattern, (route) => {
     requests++;
-    return route.fulfill({ json: summaries });
+    return fulfillCatalog(route, summaries);
   });
   await mockAuthoring(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });

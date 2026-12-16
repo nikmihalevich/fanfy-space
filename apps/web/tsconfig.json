@@ -32,7 +32,9 @@
     ".runtime/next-tests/types/**/*.ts",
     ".runtime/next-tests/dev/types/**/*.ts",
     ".runtime/auth-tests/types/**/*.ts",
-    ".runtime/auth-tests/dev/types/**/*.ts"
+    ".runtime/auth-tests/dev/types/**/*.ts",
+    ".runtime/catalog-review/types/**/*.ts",
+    ".runtime/catalog-review/dev/types/**/*.ts"
   ],
   "exclude": ["node_modules"]
 }

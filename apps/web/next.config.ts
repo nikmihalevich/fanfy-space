@@ -5,6 +5,10 @@ import { version } from '../../package.json';
 const config: NextConfig = {
   trailingSlash: true,
   poweredByHeader: false,
+  // В строке запроса может быть ещё не опубликованное название.
+  logging: {
+    incomingRequests: { ignore: [/^\/api\/authoring\/suggestions\//] },
+  },
   // Решение о 404 и SEO должно завершиться до отправки HTML, не после streaming.
   htmlLimitedBots: /.*/,
   // Только несекретные build-time значения.
@@ -16,11 +20,13 @@ const config: NextConfig = {
   },
   // Тестовый dev-сервер не должен захватывать lock обычного npm run dev.
   distDir:
-    process.env.FNF_AUTH_TEST_SERVER === '1'
-      ? '.runtime/auth-tests'
-      : process.env.FNF_TEST_SERVER === '1'
-        ? '.runtime/next-tests'
-        : '.next',
+    process.env.FNF_CATALOG_REVIEW === '1'
+      ? '.runtime/catalog-review'
+      : process.env.FNF_AUTH_TEST_SERVER === '1'
+        ? '.runtime/auth-tests'
+        : process.env.FNF_TEST_SERVER === '1'
+          ? '.runtime/next-tests'
+          : '.next',
   output: process.env.FNF_STANDALONE === '1' ? 'standalone' : undefined,
   outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
 };

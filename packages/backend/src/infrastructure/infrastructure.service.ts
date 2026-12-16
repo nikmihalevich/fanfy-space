@@ -13,6 +13,12 @@ export class InfrastructureService implements OnModuleInit, OnModuleDestroy {
   async onModuleInit() {
     try {
       await this.database.$connect();
+      // Не принимать задания на старой схеме или до загрузки начальных названий.
+      const kinds = await this.database.dictionaryName.groupBy({
+        by: ['kind'],
+        where: { role: 'main' },
+      });
+      if (kinds.length !== 2) throw new Error('Справочники не загружены.');
       await this.queue.start();
       if (!(await this.queue.getQueue(infrastructureQueue))) {
         throw new Error('Отсутствует техническая очередь.');
@@ -20,7 +26,7 @@ export class InfrastructureService implements OnModuleInit, OnModuleDestroy {
     } catch {
       await this.onModuleDestroy();
       throw new Error(
-        'Локальная БД или схема очереди не готовы. Выполните миграцию.',
+        'Проверьте локальную БД, миграции, загрузку справочников и схему очереди.',
       );
     }
   }

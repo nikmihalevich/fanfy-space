@@ -1,6 +1,7 @@
 'use client';
 
 import type { CreationInput } from '@fanfy/api-contracts/authoring';
+import { DictionaryField, TagFields } from '@/entities/dictionary';
 import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { Select } from '@/shared/ui/select';
@@ -26,6 +27,10 @@ export function CreationFields({
   disabled: boolean;
 }) {
   const t = useCopy(creationCopy);
+  const choices = input.classification ?? {
+    fandom: null,
+    tags: input.tags.map(() => null),
+  };
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-6">
       <legend className="sr-only">{t('parameters')}</legend>
@@ -70,18 +75,22 @@ export function CreationFields({
               {t('languageHint')}
             </p>
           </div>
-          <div className="space-y-2">
-            <label htmlFor="creation-fandom">{t('fandom')}</label>
-            <Input
-              id="creation-fandom"
-              className="min-h-11 text-base"
-              value={input.fandom}
-              maxLength={200}
-              onChange={(event) =>
-                change({ ...input, fandom: event.target.value })
-              }
-            />
-          </div>
+          <DictionaryField
+            kind="fandom"
+            label={t('fandom')}
+            value={input.fandom}
+            selected={!!choices.fandom}
+            change={(fandom, entryId) =>
+              change({
+                ...input,
+                fandom,
+                classification: {
+                  ...choices,
+                  fandom: entryId ? { entryId } : null,
+                },
+              })
+            }
+          />
         </div>
       </FormSection>
       <FormSection title={t('world')} description={t('worldHint')}>
@@ -172,47 +181,19 @@ export function CreationFields({
         </Button>
       </FormSection>
       <FormSection title={t('tags')} description={t('tagsHint')}>
-        {input.tags.map((tag, index) => (
-          <div key={index} className="space-y-2">
-            <label htmlFor={`creation-tag-${index}`}>
-              {t('tag', { number: index + 1 })}
-            </label>
-            <Input
-              id={`creation-tag-${index}`}
-              className="min-h-11 text-base"
-              value={tag}
-              maxLength={50}
-              onChange={(event) =>
-                change({
-                  ...input,
-                  tags: input.tags.map((item, position) =>
-                    position === index ? event.target.value : item,
-                  ),
-                })
-              }
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() =>
-                change({
-                  ...input,
-                  tags: input.tags.filter((_, position) => position !== index),
-                })
-              }
-            >
-              {t('removeTag', { number: index + 1 })}
-            </Button>
-          </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          disabled={disabled || input.tags.length >= 20}
-          onClick={() => change({ ...input, tags: [...input.tags, ''] })}
-        >
-          {t('addTag')}
-        </Button>
+        <TagFields
+          rows={input.tags.map((text, i) => ({
+            text,
+            choice: choices.tags[i] ?? null,
+          }))}
+          change={(rows) =>
+            change({
+              ...input,
+              tags: rows.map((r) => r.text),
+              classification: { ...choices, tags: rows.map((r) => r.choice) },
+            })
+          }
+        />
         <p className="text-sm text-muted-foreground">{t('tagsLimit')}</p>
       </FormSection>
     </fieldset>

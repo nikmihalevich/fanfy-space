@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 type Resource<T> =
   | { status: 'loading' }
@@ -12,6 +12,7 @@ type Resource<T> =
 export function useResource<T>(
   load: (signal: AbortSignal) => Promise<T>,
   initialData?: T,
+  { revalidate = true }: { revalidate?: boolean } = {},
 ) {
   const [resource, setResource] = useState<Resource<T>>(() =>
     initialData === undefined
@@ -19,8 +20,10 @@ export function useResource<T>(
       : { status: 'success', data: initialData },
   );
   const [attempt, setAttempt] = useState(0);
+  const [skipInitial] = useState(initialData !== undefined && !revalidate);
 
   useEffect(() => {
+    if (skipInitial && attempt === 0) return;
     const controller = new AbortController();
     void load(controller.signal).then(
       (data) => {
@@ -32,12 +35,12 @@ export function useResource<T>(
       },
     );
     return () => controller.abort();
-  }, [load, attempt]);
+  }, [load, attempt, skipInitial]);
 
-  function retry() {
+  const retry = useCallback(() => {
     setResource({ status: 'loading' });
     setAttempt((value) => value + 1);
-  }
+  }, []);
 
   return { resource, retry };
 }

@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createCopy } from '@/shared/lib/i18n';
 
-import { requestLocale } from './locale-request';
+import { requestLocale } from '@/shared/lib/i18n/index.server';
 import { metadataCopy } from './metadata-copy';
 import { pageMetadata } from '../seo/page-metadata';
 import { publicCatalog } from '../seo/public-catalog';

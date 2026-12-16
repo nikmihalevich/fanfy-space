@@ -1,5 +1,4 @@
 import type { StorySummary } from '@/shared/api';
-import { languageLabel } from '@/shared/lib/language-label';
 
 export type LibraryFilters = {
   search: string;
@@ -75,17 +74,8 @@ export function filterStories(
       (!filters.language || story.language === filters.language) &&
       filters.tags.every((tag) => story.tags.includes(tag)) &&
       (!query ||
-        [
-          story.title,
-          story.fandom,
-          story.world,
-          story.language,
-          languageLabel(story.language),
-          ...story.tags,
-          ...story.characters.flatMap(({ name, description }) => [
-            name,
-            description,
-          ]),
-        ].some((value) => value.toLocaleLowerCase('ru').includes(query))),
+        [story.title, story.fandom, ...story.tags].some((value) =>
+          value.toLocaleLowerCase('ru').includes(query),
+        )),
   );
 }

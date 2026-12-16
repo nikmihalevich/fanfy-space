@@ -43,10 +43,16 @@ export const workspaceMessages = {
     'O salvamento não foi confirmado. Verifique o estado ou salve novamente os mesmos dados.',
   ],
   required: [
-    'Заполните название, мир и завязку.',
-    'Fill in the title, world and premise.',
-    'Completa el título, mundo y premisa.',
-    'Preencha o título, mundo e premissa.',
+    'Заполните название, фандом, мир и завязку.',
+    'Fill in the title, fandom, world and premise.',
+    'Completa el título, fandom, mundo y premisa.',
+    'Preencha o título, fandom, mundo e premissa.',
+  ],
+  unfinishedTags: [
+    'Выберите, предложите или уберите незавершённые метки.',
+    'Select, suggest or remove unfinished tags.',
+    'Elige, propón o elimina las etiquetas sin confirmar.',
+    'Escolha, sugira ou remova as tags não confirmadas.',
   ],
   uncertain: [
     'Исход запуска неизвестен. Новое действие заблокировано; проверьте прежнее тем же ключом.',

@@ -42,9 +42,9 @@ test('без нового API доступны оболочка и безопа�
   const create = await request.get('/stories/new/');
   expect(create.status()).toBe(200);
   expect(await create.text()).toContain('Проверяем доступ');
-  const read = await request.get('/api/stories/summaries/');
+  const read = await request.get('/api/stories/');
   expect(read.status()).toBe(503);
-  expect(await read.json()).toEqual({ error: 'API unavailable' });
+  expect(await read.json()).toEqual({ error: { code: 'SERVICE_UNAVAILABLE' } });
   expect(read.headers()['cache-control']).toBe('private, no-store');
   for (const [method, path] of [
     ['GET', '/api/account/'],

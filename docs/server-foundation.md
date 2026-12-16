@@ -32,12 +32,16 @@ Docker Desktop доступен. Архитектура — ADR-0005—0010.
 
 ## Локальный запуск из корня
 
+Последовательность для пустой БД. Для существующего стенда до запуска
+`0.12.0` нужен отдельно согласованный [перенос книг](dictionary-transition.md#пробный-перенос).
+
 ```powershell
 npm ci
 npm run server:build
 Copy-Item packages/backend/.env.example .env.server.local
 npm run server:db:up
 npm run server:db:migrate
+npm run server:dictionary:seed
 npm run server:api
 ```
 

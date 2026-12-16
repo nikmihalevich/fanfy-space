@@ -1,6 +1,6 @@
 {
   "name": "fanfy",
-  "version": "0.10.0",
+  "version": "0.15.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,6 +13,8 @@
     "packages/*"
   ],
   "scripts": {
+    "admin:grant": "node --env-file-if-exists=.env.server.local packages/backend/dist/admin/role-command.js grant",
+    "admin:revoke": "node --env-file-if-exists=.env.server.local packages/backend/dist/admin/role-command.js revoke",
     "dev": "npm run dev --workspace @fanfy/web --",
     "dev:auth": "node --env-file-if-exists=.env.server.local scripts/dev-auth-web.mjs",
     "build": "npm run build --workspace @fanfy/web",
@@ -34,6 +36,9 @@
     "server:build": "npm run server:generate && npm run server:build:shared && npm run server:build:api && npm run server:build:worker",
     "server:api": "npm start --workspace @fanfy/api",
     "server:worker": "npm start --workspace @fanfy/worker",
+    "server:dictionary:seed": "node --env-file-if-exists=.env.server.local packages/backend/dist/dictionary/maintenance.js seed",
+    "server:counters:check": "node --env-file-if-exists=.env.server.local packages/backend/dist/dictionary/maintenance.js check",
+    "server:counters:rebuild": "node --env-file-if-exists=.env.server.local packages/backend/dist/dictionary/maintenance.js rebuild",
     "server:db:up": "node scripts/server-database.mjs up",
     "server:db:down": "node scripts/server-database.mjs down",
     "server:db:migrate": "npm run migrate:accounts --workspace @fanfy/backend && npm run migrate:queue --workspace @fanfy/backend",
@@ -42,6 +47,10 @@
     "server:test:unit": "node --test packages/api-contracts/tests/*.test.mjs packages/backend/tests/*.test.mjs",
     "server:check": "npm run server:build && npm run server:test:unit",
     "server:test": "node scripts/test-server.mjs",
+    "catalog:benchmark": "node scripts/catalog-benchmark.mjs",
+    "catalog:review": "node scripts/catalog-review.mjs",
+    "catalog:login": "node scripts/catalog-review.mjs login",
+    "catalog:stop": "node scripts/catalog-review.mjs stop",
     "check": "npm run format:check && npm run lint && npm run lint:fsd && npm run typecheck && npm test && npm run test:tools && npm run server:check"
   },
   "devDependencies": {

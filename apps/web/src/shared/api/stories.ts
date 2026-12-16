@@ -1,9 +1,23 @@
+import {
+  parseCatalogResponse,
+  publicStoryIdSchema,
+  publicStorySchema,
+  catalogSearchParams,
+} from '@fanfy/api-contracts/reading';
+import type {
+  CatalogQuery,
+  PublicCatalog,
+  PublicStory,
+} from '@fanfy/api-contracts/reading';
+
 export type StoryMetadata = {
-  id: number;
+  id: number | string;
   revision: number;
   title: string;
   language: string;
   fandom: string;
+  fandomSlug?: string;
+  tagSlugs?: string[];
   world: string;
   characters: { name: string; description: string }[];
   tags: string[];
@@ -11,7 +25,7 @@ export type StoryMetadata = {
 };
 
 export type Chapter = {
-  id: number;
+  id: number | string;
   revision: number;
   title: string;
   body: string;
@@ -33,70 +47,11 @@ export class ApiError extends Error {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function isNonNegativeInteger(value: unknown): value is number {
-  return Number.isSafeInteger(value) && Number(value) >= 0;
-}
-
-function isIdentifier(value: unknown): value is number {
-  return isNonNegativeInteger(value) && value > 0;
-}
-
-export function isMetadata(value: unknown): value is StoryMetadata {
-  return (
-    isRecord(value) &&
-    isIdentifier(value.id) &&
-    isNonNegativeInteger(value.revision) &&
-    ['title', 'language', 'fandom', 'world'].every(
-      (key) => typeof value[key] === 'string',
-    ) &&
-    typeof value.favorite === 'boolean' &&
-    Array.isArray(value.tags) &&
-    value.tags.every((tag: unknown) => typeof tag === 'string') &&
-    Array.isArray(value.characters) &&
-    value.characters.every(
-      (character: unknown) =>
-        isRecord(character) &&
-        typeof character.name === 'string' &&
-        typeof character.description === 'string',
-    )
-  );
-}
-
-export function isSummary(value: unknown): value is StorySummary {
-  return (
-    isMetadata(value) &&
-    'chapterCount' in value &&
-    isNonNegativeInteger(value.chapterCount) &&
-    'excerpt' in value &&
-    typeof value.excerpt === 'string'
-  );
-}
-
-export function isStory(value: unknown): value is Story {
-  return (
-    isMetadata(value) &&
-    'chapters' in value &&
-    Array.isArray(value.chapters) &&
-    value.chapters.every(
-      (chapter: unknown) =>
-        isRecord(chapter) &&
-        isIdentifier(chapter.id) &&
-        isNonNegativeInteger(chapter.revision) &&
-        typeof chapter.title === 'string' &&
-        typeof chapter.body === 'string',
-    )
-  );
-}
-
 async function request(path: string, signal?: AbortSignal): Promise<unknown> {
   // Публичное чтение не создаёт capability владельца и не требует localStorage.
-  const response = await fetch(`/api/${path}/`, {
+  const response = await fetch(`/api/${path}`, {
     cache: 'no-store',
-    credentials: 'same-origin',
+    credentials: 'omit',
     redirect: 'error',
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
@@ -106,43 +61,75 @@ async function request(path: string, signal?: AbortSignal): Promise<unknown> {
   return response.json();
 }
 
-export async function listStories(
-  signal?: AbortSignal,
-): Promise<StorySummary[]> {
-  const value = await request('stories/summaries', signal);
-  if (!Array.isArray(value) || !value.every(isSummary)) {
-    throw new Error('Invalid catalog response');
-  }
-  return value;
-}
+export type CatalogPage = Omit<PublicCatalog, 'items'> & {
+  facetsLocale?: CatalogQuery['locale'];
+  items: StorySummary[];
+};
 
-export async function listMyStories(
+// Читалка используется и в локальном демо; публичный transport не получает его авторские поля.
+const publicViewDefaults = {
+  revision: 1,
+  world: '',
+  characters: [],
+  favorite: false,
+};
+export function catalogView(
+  value: PublicCatalog,
+  locale: CatalogQuery['locale'] = 'ru',
+): CatalogPage {
+  return {
+    ...value,
+    facetsLocale: locale,
+    items: value.items.map((item) => ({ ...publicViewDefaults, ...item })),
+  };
+}
+export function storyView(value: PublicStory): Story {
+  return {
+    ...publicViewDefaults,
+    ...value,
+    chapters: value.chapters.map(({ id, text }) => ({
+      id,
+      revision: value.revision,
+      title: '',
+      body: text,
+    })),
+  };
+}
+export async function listCatalog(
+  query: Partial<Omit<CatalogQuery, 'facetsVersion'>> = {},
   signal?: AbortSignal,
-): Promise<OwnedStorySummary[]> {
-  const value = await request('account/stories/summaries', signal);
-  if (
-    !Array.isArray(value) ||
-    !value.every(
-      (item: unknown): item is OwnedStorySummary =>
-        isSummary(item) &&
-        'publicationStatus' in item &&
-        (item.publicationStatus === 'draft' ||
-          item.publicationStatus === 'published'),
-    )
-  ) {
-    throw new Error('Invalid owned stories response');
-  }
-  return value;
+  previous?: CatalogPage,
+): Promise<CatalogPage> {
+  const locale = query.locale ?? previous?.facetsLocale;
+  const facetsVersion =
+    previous?.facets && previous.facetsLocale === locale
+      ? previous.facetsVersion
+      : undefined;
+  const params = catalogSearchParams({ ...query, locale, facetsVersion });
+  const value = await request(
+    `stories/${params.size ? `?${params}` : ''}`,
+    signal,
+  );
+  const page = parseCatalogResponse(value, facetsVersion);
+  if ('facets' in page) return catalogView(page, locale);
+  if (!previous) throw new Error('Invalid catalog response');
+  return catalogView({ ...page, facets: previous.facets }, locale);
 }
 
 export async function getStory(
   id: string,
   signal?: AbortSignal,
+  locale?: CatalogQuery['locale'],
 ): Promise<Story> {
-  if (!/^[1-9]\d{0,17}$/.test(id)) throw new ApiError(404);
-  const value = await request(`stories/${id}`, signal);
-  if (!isStory(value) || String(value.id) !== id) {
+  const parsedId = publicStoryIdSchema.safeParse(id);
+  if (!parsedId.success) throw new ApiError(404);
+  const value = await request(
+    `stories/${parsedId.data}/${locale && locale !== 'ru' ? `?locale=${locale}` : ''}`,
+    signal,
+  );
+  const parsed = publicStorySchema.safeParse(value);
+  if (!parsed.success || parsed.data.id !== parsedId.data) {
     throw new Error('Invalid story response');
   }
-  return value;
+  return storyView(parsed.data);
 }

@@ -54,5 +54,7 @@ export function readCreationBackup(accountId: string): CreationBackup | null {
 export function writeCreationBackup(accountId: string, value: CreationBackup) {
   localStorage.setItem(backupKey(accountId), JSON.stringify(value));
 }
+// Форма добавляет classification после publish, сервер возвращает порядок схемы.
 export const sameInput = (a: CreationInput, b: CreationInput) =>
-  JSON.stringify(a) === JSON.stringify(b);
+  JSON.stringify(creationInputSchema.parse(a)) ===
+  JSON.stringify(creationInputSchema.parse(b));

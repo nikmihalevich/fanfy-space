@@ -11,7 +11,7 @@ export function HomeTopics({
   values,
 }: {
   kind: 'fandom' | 'tag';
-  values: string[];
+  values: { value: string; label: string }[];
 }) {
   const t = useCopy(homeCopy);
   if (!values.length) return null;
@@ -23,13 +23,13 @@ export function HomeTopics({
         {t(kind === 'fandom' ? 'fandomsTitle' : 'tagsTitle')}
       </h2>
       <ul className="flex flex-wrap gap-3">
-        {values.map((value) => (
+        {values.map(({ value, label }) => (
           <li key={value} className="max-w-full min-w-0">
             <Link
               href={homeTopicHref(kind, value)}
               className="inline-flex min-h-11 max-w-full items-center rounded-xl border border-border bg-background px-4 py-2 text-sm interaction-transition hover:bg-muted"
             >
-              {value}
+              {label}
             </Link>
           </li>
         ))}

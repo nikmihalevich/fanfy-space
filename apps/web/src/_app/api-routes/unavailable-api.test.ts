@@ -6,7 +6,7 @@ import { unavailableApi } from './unavailable-api';
 afterEach(() => vi.unstubAllEnvs());
 
 test.each(['stories/summaries', 'stories/1', 'account/stories/summaries'])(
-  'чтение %s явно недоступно и не вызывает удалённый upstream',
+  'прежнее чтение %s закрыто и не вызывает удалённый upstream',
   async (path) => {
     const fetcher = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetcher);
@@ -16,15 +16,15 @@ test.each(['stories/summaries', 'stories/1', 'account/stories/summaries'])(
       new Request(`http://localhost/api/${path}`),
       context,
     );
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: 'API unavailable' });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'Not found' });
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     const head = await unavailableApi(
       new Request(`http://localhost/api/${path}`, { method: 'HEAD' }),
       context,
     );
-    expect(head.status).toBe(503);
+    expect(head.status).toBe(404);
     expect(await head.text()).toBe('');
     expect(fetcher).not.toHaveBeenCalled();
   },

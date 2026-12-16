@@ -1,14 +1,14 @@
 import { HomeCatalog } from './home-catalog';
 import { HomeHero } from './home-hero';
 import { HomeSteps } from './home-steps';
-import type { StorySummary } from '@/shared/api';
+import type { CatalogPage } from '@/shared/api';
 
 export function HomePage({
   preview = false,
-  initialStories,
+  initialCatalog,
 }: {
   preview?: boolean;
-  initialStories?: StorySummary[];
+  initialCatalog?: CatalogPage;
 }) {
   const createHref = preview ? '/stories/new/?preview=1' : '/stories/new/';
 
@@ -19,7 +19,7 @@ export function HomePage({
       className="mx-auto w-full max-w-6xl flex-1 space-y-12 px-4 py-8 [overflow-wrap:anywhere] sm:space-y-16 sm:px-8 sm:py-12"
     >
       <HomeHero createHref={createHref} preview={preview} />
-      <HomeCatalog initialStories={initialStories} />
+      <HomeCatalog initialCatalog={initialCatalog} />
       <HomeSteps createHref={createHref} preview={preview} />
     </main>
   );

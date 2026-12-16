@@ -47,12 +47,13 @@ try {
     ['packages/backend/dist/infrastructure/migrate-accounts.js'],
     environment,
   );
-  for (const files of [
-    'packages/backend/tests/integration/*.test.mjs',
-    'apps/api/tests/integration/*.test.mjs',
-  ]) {
+  const integration = (files) =>
     run(['--test', '--test-concurrency=1', files], environment);
-  }
+  integration('packages/backend/tests/integration/*.test.mjs');
+  const maintenance = 'packages/backend/dist/dictionary/maintenance.js';
+  run([maintenance, 'seed'], environment);
+  integration('apps/api/tests/integration/*.test.mjs');
+  run([maintenance, 'check'], environment);
 } finally {
   // Только уникальный одноразовый проект с tmpfs; dev-том здесь не используется.
   serverCompose(project, ['down', '--volumes']);

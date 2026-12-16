@@ -8,10 +8,10 @@ export const creationCopy = {
   ],
   basics: ['Основное', 'Basics', 'Información básica', 'Informações básicas'],
   basicsHint: [
-    'Название, язык текста и необязательный фандом.',
-    'Title, story language and optional fandom.',
-    'Título, idioma y fandom opcional.',
-    'Título, idioma e fandom opcional.',
+    'Фандом обязателен. Выберите его из списка или введите свой.',
+    'Fandom is required. Choose one or enter your own.',
+    'El fandom es obligatorio. Elige uno o escribe el tuyo.',
+    'O fandom é obrigatório. Escolha um ou digite o seu.',
   ],
   title: [
     'Название (обязательно)',
@@ -89,19 +89,11 @@ export const creationCopy = {
   ],
   tags: ['Теги', 'Tags', 'Etiquetas', 'Tags'],
   tagsHint: [
-    'Необязательные метки истории.',
-    'Optional story tags.',
-    'Etiquetas opcionales.',
-    'Tags opcionais.',
+    'Необязательно. Новые метки отправятся на рассмотрение после создания первой главы.',
+    'Optional. New tags are submitted for review after the first chapter is created.',
+    'Opcional. Las nuevas etiquetas se enviarán a revisión tras crear el primer capítulo.',
+    'Opcional. As novas tags serão enviadas para análise após a criação do primeiro capítulo.',
   ],
-  tag: ['Тег {number}', 'Tag {number}', 'Etiqueta {number}', 'Tag {number}'],
-  removeTag: [
-    'Убрать тег {number}',
-    'Remove tag {number}',
-    'Quitar etiqueta {number}',
-    'Remover tag {number}',
-  ],
-  addTag: ['Добавить тег', 'Add tag', 'Añadir etiqueta', 'Adicionar tag'],
   tagsLimit: [
     'До 20 тегов, каждый до 50 символов.',
     'Up to 20 tags, 50 characters each.',
@@ -121,9 +113,9 @@ export const creationCopy = {
     'Desmarque para criar um livro privado.',
   ],
   publicHint: [
-    'У аккаунта нет права выбора приватности. Книга будет публичной после успешной первой главы; общий каталог пока не подключён.',
-    'This account cannot choose privacy. The book becomes public after the first chapter succeeds; the public catalog is not connected yet.',
-    'Esta cuenta no puede elegir privacidad. El libro será público tras crear el primer capítulo; el catálogo aún no está conectado.',
-    'Esta conta não pode escolher privacidade. O livro será público após o primeiro capítulo; o catálogo ainda não está conectado.',
+    'У аккаунта нет права выбора приватности. Книга будет публичной после успешной первой главы.',
+    'This account cannot choose privacy. The book becomes public after the first chapter succeeds.',
+    'Esta cuenta no puede elegir privacidad. El libro será público tras crear el primer capítulo.',
+    'Esta conta não pode escolher privacidade. O livro será público após o primeiro capítulo.',
   ],
 } satisfies Catalog;

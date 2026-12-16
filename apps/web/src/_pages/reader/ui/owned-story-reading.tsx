@@ -19,6 +19,7 @@ import { useCandidateDecision } from '../model/use-candidate-decision';
 import { useAuthoringMode } from '../model/use-authoring-mode';
 import { ChapterCandidate } from './chapter-candidate';
 import { StoryReading } from './story-reading';
+import { OwnerTags } from './owner-tags';
 import { ContinuationForm } from './continuation-form';
 import { ContinuationPendingChapter } from './continuation-pending-chapter';
 
@@ -162,9 +163,21 @@ export function OwnedStoryReading({
       : [];
   return (
     <StoryReading
+      tagEditor={
+        story.currentTags && (
+          <OwnerTags
+            key={`${workspace.accountId}:${story.id}`}
+            accountId={workspace.accountId}
+            storyId={story.id}
+            initial={story.currentTags}
+            csrf={csrf}
+          />
+        )
+      }
       story={{
         id: story.id,
         ...story.input,
+        tags: story.currentTags ? [] : story.input.tags,
         chapters: [
           ...chapters.map((chapter) => ({
             id: chapter.id,

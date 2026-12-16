@@ -1,4 +1,5 @@
 import 'server-only';
+import { suggestionQuerySchema } from '@fanfy/api-contracts/authoring';
 
 const paths: Record<
   string,
@@ -10,6 +11,19 @@ const paths: Record<
   }
 > = {
   session: { method: 'GET', path: '/api/session' },
+  suggestions: { method: 'GET', path: '/api/dictionary/suggestions' },
+  'save-tags': {
+    method: 'PUT',
+    path: '/api/me/stories/',
+    query: 'id',
+    suffix: '/tags',
+  },
+  dictionary: { method: 'GET', path: '/api/admin/dictionary' },
+  'dictionary-preview': {
+    method: 'POST',
+    path: '/api/admin/dictionary/preview',
+  },
+  'dictionary-change': { method: 'POST', path: '/api/admin/dictionary' },
   workspace: { method: 'GET', path: '/api/me/creation-workspace' },
   save: { method: 'PUT', path: '/api/me/creation-draft' },
   new: { method: 'POST', path: '/api/me/creation-draft/new' },
@@ -83,7 +97,14 @@ export async function authoringProxy(
     return failure(403, 'CSRF_REJECTED');
   const query = new URL(request.url).searchParams;
   let path = route.path;
-  if (route.query) {
+  if (action === 'suggestions') {
+    if (
+      query.size !== 3 ||
+      !suggestionQuerySchema.safeParse(Object.fromEntries(query)).success
+    )
+      return failure(400, 'INVALID_REQUEST');
+    path += `?${query}`;
+  } else if (route.query) {
     const value = query.get(route.query);
     if (route.query === 'cursor' && query.size === 0) {
       // Первая страница не требует курсора.

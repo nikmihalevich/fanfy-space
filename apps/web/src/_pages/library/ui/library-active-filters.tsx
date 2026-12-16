@@ -7,11 +7,14 @@ import { Button } from '@/shared/ui/button';
 
 import { libraryCopy } from '../config/messages';
 import type { LibraryFilters } from '../model/filter-stories';
+import { optionLabel, type LibraryOption } from '../model/library-options';
 
 export function LibraryActiveFilters({
+  options,
   filters,
   onChange,
 }: {
+  options: LibraryOption[];
   filters: LibraryFilters;
   onChange: (filters: LibraryFilters) => void;
 }) {
@@ -28,12 +31,14 @@ export function LibraryActiveFilters({
                 tags: filters.tags.filter((value) => value !== tag),
               })
             }
-            aria-label={t('removeFilter', { title: tag })}
+            aria-label={t('removeFilter', { title: optionLabel(options, tag) })}
             variant="outline"
             size="small"
             className="max-w-full text-left"
           >
-            <span className="min-w-0 [overflow-wrap:anywhere]">{tag}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {optionLabel(options, tag)}
+            </span>
             <X aria-hidden="true" className="size-3.5 shrink-0" />
           </Button>
         </li>

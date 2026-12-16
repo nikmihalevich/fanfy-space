@@ -7,7 +7,7 @@ export function devFirstChapterEnabled() {
 }
 
 export async function preparedFirstChapter(
-  input: CreationInput,
+  input: Pick<CreationInput, 'language'>,
   continuation?: {
     instructions: string;
     chapterNumber: number;

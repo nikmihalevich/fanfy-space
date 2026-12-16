@@ -9,6 +9,27 @@ export const libraryCopy = {
     'Histórias públicas: encontre seu mundo por título, fandom ou tag.',
   ],
   stories: ['Истории', 'Stories', 'Historias', 'Histórias'],
+  loadMore: ['Показать ещё', 'Show more', 'Mostrar más', 'Mostrar mais'],
+  loadingMore: ['Загружаем…', 'Loading…', 'Cargando…', 'Carregando…'],
+  updating: ['Обновляем…', 'Updating…', 'Actualizando…', 'Atualizando…'],
+  updateError: [
+    'Не удалось обновить список. Показаны прежние результаты.',
+    'Could not update the list. Showing previous results.',
+    'No se pudo actualizar la lista. Se muestran los resultados anteriores.',
+    'Não foi possível atualizar a lista. Mostrando os resultados anteriores.',
+  ],
+  retryMore: [
+    'Повторить загрузку',
+    'Retry loading',
+    'Reintentar carga',
+    'Tentar carregar novamente',
+  ],
+  moreError: [
+    'Не удалось загрузить следующие истории. Уже загруженные остались на странице.',
+    'Could not load more stories. Previously loaded stories are still available.',
+    'No se pudieron cargar más historias. Las anteriores siguen disponibles.',
+    'Não foi possível carregar mais histórias. As anteriores continuam disponíveis.',
+  ],
   found: [
     'Найдено: {count, number}',
     'Found: {count, number}',

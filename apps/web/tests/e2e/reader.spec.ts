@@ -1,17 +1,26 @@
 import { expect, test } from '@playwright/test';
 
 import { story } from '../fixtures/stories';
+import {
+  publicId,
+  publicStoryPath,
+  publicStoryPattern,
+  publicStoryResponse,
+  mockAnonymousReading,
+} from '../fixtures/public-reading';
+
+test.beforeEach(async ({ page }) => mockAnonymousReading(page));
 
 test('одно оглавление меняет компоновку, сохраняет id и фокус без повторного чтения API', async ({
   page,
 }) => {
   let requests = 0;
-  await page.route('**/api/stories/1/', (route) => {
+  await page.route(publicStoryPattern, (route) => {
     requests++;
-    return route.fulfill({ json: story });
+    return route.fulfill({ json: publicStoryResponse(story) });
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('/stories/1/?chapter=21');
+  await page.goto(`${publicStoryPath}?chapter=${publicId(21)}`);
   const contentsNavigation = page.getByRole('navigation', {
     name: 'Оглавление истории',
   });
@@ -29,7 +38,7 @@ test('одно оглавление меняет компоновку, сохр�
   await expect(contents).toHaveCount(1);
   await expect(contents).toHaveAttribute('open');
   await expect(
-    contents.getByRole('link', { name: '2. Огонь' }),
+    contents.getByRole('link', { name: '2. Глава 2' }),
   ).toHaveAttribute('aria-current', 'page');
   const contentsBox = await contents.boundingBox();
   const articleBox = await article.boundingBox();
@@ -38,10 +47,12 @@ test('одно оглавление меняет компоновку, сохр�
       articleBox &&
       contentsBox.x + contentsBox.width <= articleBox.x,
   ).toBe(true);
-  await contents.getByRole('link', { name: '1. Письмо' }).click();
-  await expect(page).toHaveURL(/chapter=8#chapter-heading$/);
+  await contents.getByRole('link', { name: '1. Глава 1' }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`chapter=${publicId(8)}#chapter-heading$`),
+  );
   await expect(
-    page.getByRole('heading', { name: 'Письмо', exact: true }),
+    page.getByRole('heading', { name: 'Глава 1', exact: true }),
   ).toBeFocused();
   await expect(contents).toHaveAttribute('open');
   await page.setViewportSize({ width: 375, height: 812 });
@@ -56,23 +67,23 @@ test('одно оглавление меняет компоновку, сохр�
   ).toBe(true);
   await navigation.last().getByRole('button', { name: 'Содержание' }).click();
   await expect(contents.locator('summary')).toBeFocused();
-  await contents.getByRole('link', { name: '1. Письмо' }).click();
+  await contents.getByRole('link', { name: '1. Глава 1' }).click();
   await expect(contents).not.toHaveAttribute('open');
   await expect(
-    page.getByRole('heading', { name: 'Письмо', exact: true }),
+    page.getByRole('heading', { name: 'Глава 1', exact: true }),
   ).toBeFocused();
   await navigation.first().getByRole('link', { name: 'Далее' }).click();
   await expect(
-    page.getByRole('heading', { name: 'Огонь', exact: true }),
+    page.getByRole('heading', { name: 'Глава 2', exact: true }),
   ).toBeFocused();
   await expect(contents).not.toHaveAttribute('open');
   await page.goBack();
   await expect(
-    page.getByRole('heading', { name: 'Письмо', exact: true }),
+    page.getByRole('heading', { name: 'Глава 1', exact: true }),
   ).toBeVisible();
   await page.goForward();
   await expect(
-    page.getByRole('heading', { name: 'Огонь', exact: true }),
+    page.getByRole('heading', { name: 'Глава 2', exact: true }),
   ).toBeVisible();
   expect(requests).toBe(initialRequests);
   await page.reload();
@@ -91,9 +102,9 @@ test('обе темы и длинный исходный текст сохран
   const longText = 'ДлинноеНазвание'.repeat(30);
   const body = `  Начало.\n\n<script>window.XSS = true</script>\n\t${longText}\nКонец.  `;
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await page.route('**/api/stories/1/', (route) =>
+  await page.route(publicStoryPattern, (route) =>
     route.fulfill({
-      json: {
+      json: publicStoryResponse({
         ...story,
         title: longText,
         world: longText,
@@ -101,12 +112,12 @@ test('обе темы и длинный исходный текст сохран
         tags: [longText, 'тайна'],
         characters: [{ name: longText, description: longText }],
         chapters: [{ ...story.chapters[0], title: longText, body }],
-      },
+      }),
     }),
   );
-  await page.goto('/stories/1/');
+  await page.goto(publicStoryPath);
   await expect(page.getByRole('article')).toBeVisible();
-  await page.getByText('Персонажи · 1', { exact: true }).click();
+  await expect(page.getByText('Персонажи · 1', { exact: true })).toHaveCount(0);
   const text = page.getByRole('article').getByText(/Начало/);
   expect(await text.textContent()).toBe(body);
   await expect(text).toHaveCSS('white-space', 'pre-wrap');
@@ -151,12 +162,12 @@ test('перепроверка доступа сразу скрывает тек
 }) => {
   let allowed = true;
   const ready = Promise.withResolvers<void>();
-  await page.route('**/api/stories/1/', async (route) => {
-    if (allowed) return route.fulfill({ json: story });
+  await page.route(publicStoryPattern, async (route) => {
+    if (allowed) return route.fulfill({ json: publicStoryResponse(story) });
     await ready.promise;
     return route.fulfill({ status: 404, json: { error: 'PRIVATE_DETAIL' } });
   });
-  await page.goto('/stories/1/?chapter=21');
+  await page.goto(`${publicStoryPath}?chapter=${publicId(21)}`);
   await expect(page.getByRole('article')).toContainText('Свет за горизонтом.');
   allowed = false;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -198,14 +209,14 @@ test('ошибка с повтором сохраняет прямую ссыл�
   page,
 }) => {
   let failing = true;
-  await page.route('**/api/stories/1/', (route) =>
+  await page.route(publicStoryPattern, (route) =>
     route.fulfill(
       failing
         ? { status: 503, json: { error: 'INTERNAL_DETAIL' } }
-        : { json: story },
+        : { json: publicStoryResponse(story) },
     ),
   );
-  await page.goto('/stories/1/?chapter=21');
+  await page.goto(`${publicStoryPath}?chapter=${publicId(21)}`);
   await expect(
     page.getByRole('heading', { name: 'Не удалось загрузить историю' }),
   ).toBeVisible();
@@ -218,8 +229,8 @@ test('ошибка с повтором сохраняет прямую ссыл�
   failing = false;
   await page.getByRole('button', { name: 'Попробовать снова' }).click();
   await expect(
-    page.getByRole('heading', { name: 'Огонь', exact: true }),
+    page.getByRole('heading', { name: 'Глава 2', exact: true }),
   ).toBeVisible();
-  await expect(page).toHaveURL(/chapter=21$/);
+  await expect(page).toHaveURL(new RegExp(`chapter=${publicId(21)}$`));
   await expect(page.getByText('INTERNAL_DETAIL')).toHaveCount(0);
 });

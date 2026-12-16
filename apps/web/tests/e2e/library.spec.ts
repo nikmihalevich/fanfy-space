@@ -2,11 +2,21 @@ import { expect, test } from '@playwright/test';
 
 import { story, summaries } from '../fixtures/stories';
 import {
+  catalogPattern,
+  fulfillCatalog,
+  publicCatalogResponse,
+  publicStoryPattern,
+  publicStoryResponse,
+  mockAnonymousReading,
+} from '../fixtures/public-reading';
+import {
   chooseLibraryLanguage,
   chooseLibraryTags,
   openLibraryFilters,
   resetLibraryFilters,
 } from '../helpers/library-controls';
+
+test.beforeEach(async ({ page }) => mockAnonymousReading(page));
 
 test('Select языка использует kit в обеих темах: список, клавиатура, неизвестное значение и мобильная ширина', async ({
   page,
@@ -14,14 +24,12 @@ test('Select языка использует kit в обеих темах: сп�
   const unknownLanguage = 'custom_language_'.repeat(12);
   let requests = 0;
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await page.route('**/api/stories/summaries/', (route) => {
+  await page.route(catalogPattern, (route) => {
     requests++;
-    return route.fulfill({
-      json: [
-        ...summaries,
-        { ...summaries[0], id: 3, language: unknownLanguage },
-      ],
-    });
+    return fulfillCatalog(route, [
+      ...summaries,
+      { ...summaries[0], id: 3, language: unknownLanguage },
+    ]);
   });
   await page.goto('/library/?language=' + unknownLanguage);
   await openLibraryFilters(page);
@@ -68,16 +76,14 @@ test('Select языка использует kit в обеих темах: сп�
       await expect(language).toHaveText('Все языки');
     }
   }
-  expect(requests).toBe(initialRequests);
+  expect(requests).toBeGreaterThan(initialRequests);
 });
 
 test('на телефоне фильтры свёрнуты со счётчиком, на ПК поля видны без популярных вариантов снаружи', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: summaries }),
-  );
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
   await page.goto('/library/?fandom=Остров&language=ru&tag=тайна');
   const form = page.getByRole('search');
   const toggle = page.getByRole('button', { name: /^Фильтры/ });
@@ -117,9 +123,7 @@ test('на телефоне фильтры свёрнуты со счётчик�
 test('на ПК поиск, фандом, метки и язык стоят в одной строке; сброс и плашки не ломают компоновку', async ({
   page,
 }) => {
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: summaries }),
-  );
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/library/');
   const form = page.getByRole('search');
@@ -174,9 +178,7 @@ test('на ПК поиск, фандом, метки и язык стоят в �
 test('Back отменяет ещё не отправленный поиск, не возвращая его после паузы', async ({
   page,
 }) => {
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: summaries }),
-  );
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
   await page.goto('/library/');
   await openLibraryFilters(page);
   await chooseLibraryLanguage(page, 'Русский');
@@ -196,9 +198,9 @@ test('поиск применяется после паузы или Enter бе�
   page,
 }) => {
   let requests = 0;
-  await page.route('**/api/stories/summaries/', (route) => {
+  await page.route(catalogPattern, (route) => {
     requests++;
-    return route.fulfill({ json: summaries });
+    return fulfillCatalog(route, summaries);
   });
   await page.goto('/library/');
   const status = page.getByRole('main').getByRole('status');
@@ -236,7 +238,7 @@ test('поиск применяется после паузы или Enter бе�
   await expect(page.getByRole('combobox', { name: 'Язык' })).toHaveText(
     'Английский',
   );
-  expect(requests).toBe(initialRequests);
+  expect(requests).toBeGreaterThan(initialRequests);
 });
 
 test('ошибка и повтор сохраняют условия из URL, пустая выдача доступна для сброса', async ({
@@ -244,12 +246,12 @@ test('ошибка и повтор сохраняют условия из URL, �
 }) => {
   let failing = true;
   let requests = 0;
-  await page.route('**/api/stories/summaries/', (route) => {
+  await page.route(catalogPattern, (route) => {
     requests++;
     return route.fulfill(
       failing
         ? { status: 503, json: { error: 'INTERNAL_DETAIL' } }
-        : { json: summaries },
+        : { json: publicCatalogResponse(summaries, route.request().url()) },
     );
   });
   await page.goto('/library/?search=missing&tag=unknown');
@@ -282,9 +284,9 @@ test('снятие метки и сброс сразу меняют выдачу
   page,
 }) => {
   let requests = 0;
-  await page.route('**/api/stories/summaries/', (route) => {
+  await page.route(catalogPattern, (route) => {
     requests++;
-    return route.fulfill({ json: summaries });
+    return fulfillCatalog(route, summaries);
   });
   await page.goto('/library/?fandom=Остров&language=ru&tag=тайна');
   const status = page.getByRole('main').getByRole('status');
@@ -324,17 +326,15 @@ test('снятие метки и сброс сразу меняют выдачу
   await expect(page.getByRole('combobox', { name: 'Язык' })).toHaveText(
     'Русский',
   );
-  expect(requests).toBe(initialRequests);
+  expect(requests).toBeGreaterThan(initialRequests);
 });
 
 test('карточки ведут к чтению и тегам, возврат из истории сохраняет фильтры', async ({
   page,
 }) => {
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: summaries }),
-  );
-  await page.route('**/api/stories/1/', (route) =>
-    route.fulfill({ json: story }),
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
+  await page.route(publicStoryPattern, (route) =>
+    route.fulfill({ json: publicStoryResponse(story) }),
   );
   await page.goto('/library/?language=ru');
   await page.getByRole('link', { name: `Читать: ${story.title}` }).click();
@@ -358,7 +358,7 @@ test('карточки ведут к чтению и тегам, возврат 
   );
   await resetLibraryFilters(page);
   await expect(
-    page.getByRole('link', { name: 'Открыть историю: Winter letters' }),
+    page.getByRole('link', { name: 'Читать: Winter letters' }),
   ).toBeVisible();
   await expect(
     page
@@ -376,9 +376,9 @@ test('несколько меток пересекаются; выбор, пои
     { ...summaries[0], id: 3, title: 'Письма', tags: ['письма'] },
   ];
   let requests = 0;
-  await page.route('**/api/stories/summaries/', (route) => {
+  await page.route(catalogPattern, (route) => {
     requests++;
-    return route.fulfill({ json: records });
+    return fulfillCatalog(route, records);
   });
   await page.goto('/library/?language=ru');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
@@ -426,7 +426,7 @@ test('несколько меток пересекаются; выбор, пои
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Найдено: 2',
   );
-  expect(requests).toBe(initial);
+  expect(requests).toBeGreaterThan(initial);
   await page.reload();
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Найдено: 2',
@@ -444,9 +444,7 @@ test('несколько меток пересекаются; выбор, пои
 test('популярные варианты применяются сразу; ссылки карточек сохраняют остальные условия', async ({
   page,
 }) => {
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: summaries }),
-  );
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
   await page.goto('/library/?language=ru');
   await openLibraryFilters(page);
   await page.getByRole('searchbox', { name: 'Поиск историй' }).fill('Маяк');
@@ -492,9 +490,7 @@ test('популярные варианты применяются сразу; �
 test('полный список доступен с клавиатуры; применение не закрывает окно, язык не сбрасывает выбор', async ({
   page,
 }) => {
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: summaries }),
-  );
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
   await page.goto('/library/');
   await openLibraryFilters(page);
   await page
@@ -552,20 +548,18 @@ test('обе темы, длинные значения и увеличенный
   });
   const longText = 'ОченьДлиннаяИстория'.repeat(30);
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({
-      json: [
-        {
-          ...summaries[0],
-          title: longText,
-          fandom: longText,
-          tags: [longText, 'тайна'],
-          excerpt: '<script>window.XSS = true</script>',
-        },
-        summaries[1],
-        { ...summaries[0], id: 3 },
-      ],
-    }),
+  await page.route(catalogPattern, (route) =>
+    fulfillCatalog(route, [
+      {
+        ...summaries[0],
+        title: longText,
+        fandom: longText,
+        tags: [longText, 'тайна'],
+        excerpt: '<script>window.XSS = true</script>',
+      },
+      summaries[1],
+      { ...summaries[0], id: 3 },
+    ]),
   );
   await page.goto('/library/?fandom=' + encodeURIComponent(longText));
   await expect(page.getByRole('article')).toHaveCount(1);
@@ -619,8 +613,8 @@ test('большой список меток ищется без потери в
     longTag,
     ...Array.from({ length: 110 }, (_, index) => `Метка ${index}`),
   ];
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: [{ ...summaries[0], tags }] }),
+  await page.route(catalogPattern, (route) =>
+    fulfillCatalog(route, [{ ...summaries[0], tags }]),
   );
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.goto('/library/');
@@ -688,9 +682,7 @@ test('четыре языка сохраняют выбранные метки �
     { ...summaries[0], tags: ['USER_TAG', 'USER_TAG', 'OTHER_TAG'] },
     { ...summaries[1], tags: ['USER_TAG'] },
   ];
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: records }),
-  );
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, records));
   await page.goto('/library/?language=ru');
   await openLibraryFilters(page);
   const form = page.getByRole('search', { name: 'Поиск и фильтры историй' });

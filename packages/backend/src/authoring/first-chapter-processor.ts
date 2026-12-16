@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import {
   continuationSnapshotSchema,
-  readyCreationInputSchema,
+  storySnapshotSchema,
   rewriteSnapshotSchema,
 } from '@fanfy/api-contracts/authoring';
 import type { InfrastructureService } from '../infrastructure/infrastructure.service.js';
+import { classifyNewStory } from '../dictionary/classify.js';
 import type {
   GenerationOperation,
   Prisma,
@@ -97,7 +98,7 @@ export class FirstChapterProcessor {
         const parsed =
           rewrite?.storyInput ??
           continuation?.storyInput ??
-          readyCreationInputSchema.parse(operation.input);
+          storySnapshotSchema.parse(operation.input);
         await transaction.generationOperation.update({
           where: { id },
           data: {
@@ -111,8 +112,9 @@ export class FirstChapterProcessor {
     if (!input) return;
     try {
       // Здесь нет открытой транзакции и нет знания о синтетическом аккаунте.
+      const { title, language, fandom, world, characters } = input.creation;
       const text = await this.generate(
-        input.creation,
+        { title, language, fandom, world, characters },
         input.rewrite
           ? {
               kind: 'rewrite',
@@ -194,8 +196,8 @@ export class FirstChapterProcessor {
           };
           if (input.rewrite) await transaction.rewriteDraft.update(draftUpdate);
           else await transaction.continuationDraft.update(draftUpdate);
-        } else
-          await transaction.story.create({
+        } else {
+          const story = await transaction.story.create({
             data: {
               accountId: operation.accountId,
               operationId: id,
@@ -204,6 +206,8 @@ export class FirstChapterProcessor {
               chapters: { create: { number: 1, text } },
             },
           });
+          await classifyNewStory(transaction, story.id, input.creation);
+        }
         await transaction.chapterLedger.create({
           data: {
             accountId: operation.accountId,

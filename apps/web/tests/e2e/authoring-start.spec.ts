@@ -23,6 +23,50 @@ const operation = {
   failure: null,
 };
 const operationPath = `/stories/creating/?operation=${operation.id}`;
+
+test('старый черновик: пустой фандом блокирует запуск, свободный ввод сохраняется без заявки', async ({
+  page,
+}) => {
+  const legacy = { ...draft, input: { ...draft.input, fandom: '' } };
+  let starts = 0;
+  await page.route('**/api/authoring/session/', (route) =>
+    route.fulfill({ json: accountSession }),
+  );
+  await page.route('**/api/authoring/workspace/', (route) =>
+    route.fulfill({ json: { ...accountWorkspace, draft: legacy } }),
+  );
+  await page.route('**/api/authoring/start/', (route) => {
+    starts++;
+    return route.abort();
+  });
+  await page.route('**/api/authoring/suggestions/**', (route) => route.abort());
+  await page.route('**/api/authoring/save/', (route) => {
+    const body = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        ...legacy,
+        input: body.input,
+        revision: 2,
+        saveKey: body.saveKey,
+      },
+    });
+  });
+  await page.goto('/stories/new/');
+  await expect(page.getByLabel('Тег 1', { exact: true })).toHaveValue(
+    legacy.input.tags[0],
+  );
+  await page.getByRole('button', { name: 'Создать первую главу' }).click();
+  const field = page.getByLabel('Фандом', { exact: true });
+  await expect(field).toBeFocused();
+  const saved = page.waitForRequest('**/api/authoring/save/');
+  await field.fill('Новый фандом');
+  await expect(page.getByText('Подсказки недоступны.')).toBeVisible();
+  const { input } = (await saved).postDataJSON();
+  expect(input.fandom).toBe('Новый фандом');
+  expect(input.tags).toEqual(legacy.input.tags);
+  expect(input.classification).toEqual({ fandom: null, tags: [null, null] });
+  expect(starts).toBe(0);
+});
 const completed = {
   ...operation,
   status: 'succeeded',

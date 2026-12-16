@@ -111,9 +111,8 @@ test('настоящий Nest/Express отвечает по Zod-контракт
   assert.ok(document.paths['/ready'].get.responses['503']);
 });
 
-test('книги, генерация, выключенный dev-вход и публичная очередь не открыты', async () => {
+test('публичное чтение доступно без dev-входа; генерация и служебные действия закрыты', async () => {
   for (const [path, method] of [
-    ['/api/stories', 'GET'],
     ['/auth/dev', 'POST'],
     ['/api/dev/login', 'GET'],
     ['/api/dev/login', 'POST'],
@@ -121,6 +120,9 @@ test('книги, генерация, выключенный dev-вход и п�
   ]) {
     assert.equal((await fetch(`${origin}${path}`, { method })).status, 404);
   }
+  const catalog = await fetch(`${origin}/api/stories`);
+  assert.equal(catalog.status, 200);
+  assert.ok(Array.isArray((await catalog.json()).items));
   assert.equal(
     (await fetch(`${origin}/api/generation-operations`, { method: 'POST' }))
       .status,

@@ -4,8 +4,10 @@ import { ChevronDown, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import type { StorySummary } from '@/shared/api';
+import type { CatalogFacets } from '@fanfy/api-contracts/reading';
 import { commonCopy, useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { languageLabel } from '@/shared/lib/language-label';
+import { createPageHistory } from '@/shared/lib/page-history';
 import { Button } from '@/shared/ui/button';
 import { SearchInput } from '@/shared/ui/search-input';
 import { Select } from '@/shared/ui/select';
@@ -14,6 +16,7 @@ import { libraryCopy } from '../config/messages';
 import {
   emptyLibraryFilters,
   hasLibraryFilters,
+  libraryHref,
 } from '../model/filter-stories';
 import type { LibraryFilters } from '../model/filter-stories';
 import { libraryOptions } from '../model/library-options';
@@ -21,27 +24,49 @@ import { useLibraryFilters } from '../model/use-library-filters';
 import { LibraryActiveFilters } from './library-active-filters';
 import { LibraryDiscovery } from './library-discovery';
 
+const panelHistory = createPageHistory<boolean>('/library/', { scroll: false });
+
 export function LibraryFiltersForm({
   stories,
   filters,
+  facets,
 }: {
   stories: StorySummary[];
   filters: LibraryFilters;
+  facets?: CatalogFacets;
 }) {
   const t = useCopy(libraryCopy);
   const c = useCopy(commonCopy);
   const { locale } = useLocaleSettings();
   const { draft, changeSearch, changeFilters, flushSearch } =
     useLibraryFilters(filters);
-  const [expanded, setExpanded] = useState(false);
+  const source = libraryHref(filters);
+  const [panel, setPanel] = useState(() => ({
+    source,
+    expanded: panelHistory.read(source)?.data ?? false,
+  }));
+  const { expanded } = panel;
+  if (panel.source !== source) {
+    setPanel({ source, expanded: panelHistory.read(source)?.data ?? expanded });
+  }
+  panelHistory.useVisit(source, expanded);
   const controlsId = useId();
-  const fandoms = libraryOptions(stories, 'fandom', locale);
-  const tags = libraryOptions(stories, 'tags', locale);
+  const sortOptions = (options: CatalogFacets['tags']) =>
+    [...options].sort(
+      (a, b) => b.count - a.count || a.label.localeCompare(b.label, locale),
+    );
+  const fandoms = facets
+    ? sortOptions(facets.fandoms)
+    : libraryOptions(stories, 'fandom', locale);
+  const tags = facets
+    ? sortOptions(facets.tags)
+    : libraryOptions(stories, 'tags', locale);
   const languages = [
     ...new Set(
-      [...stories.map((story) => story.language), filters.language].filter(
-        Boolean,
-      ),
+      [
+        ...(facets?.languages ?? stories.map((story) => story.language)),
+        filters.language,
+      ].filter(Boolean),
     ),
   ].sort((a, b) =>
     languageLabel(a, locale).localeCompare(languageLabel(b, locale), locale),
@@ -72,6 +97,7 @@ export function LibraryFiltersForm({
           onValueChange={changeSearch}
           clearLabel={t('clearSearch')}
           placeholder={t('placeholder')}
+          maxLength={200}
           className="h-11 text-base"
           enterKeyHint="search"
           onKeyDown={(event) => {
@@ -90,7 +116,7 @@ export function LibraryFiltersForm({
           draft.tags.length ? `${controlsId} ${controlsId}-tags` : controlsId
         }
         className="col-start-1 row-start-2 max-w-full justify-self-start md:hidden"
-        onClick={() => setExpanded((current) => !current)}
+        onClick={() => setPanel({ source, expanded: !expanded })}
       >
         <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
         <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -162,7 +188,11 @@ export function LibraryFiltersForm({
               : 'col-span-full hidden min-w-0 md:col-span-3 md:row-start-2 md:block lg:col-span-full'
           }
         >
-          <LibraryActiveFilters filters={draft} onChange={changeFilters} />
+          <LibraryActiveFilters
+            options={tags}
+            filters={draft}
+            onChange={changeFilters}
+          />
         </div>
       )}
     </form>

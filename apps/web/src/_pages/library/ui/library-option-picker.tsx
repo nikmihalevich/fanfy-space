@@ -17,7 +17,10 @@ import { SearchInput } from '@/shared/ui/search-input';
 
 import { libraryCopy } from '../config/messages';
 import type { LibraryOption } from '../model/library-options';
-import { searchableLibraryOptions } from '../model/library-options';
+import {
+  searchableLibraryOptions,
+  optionLabel,
+} from '../model/library-options';
 
 type PickerProps = {
   options: LibraryOption[];
@@ -47,7 +50,7 @@ export function LibraryOptionPicker(props: PickerProps) {
     ? selected.length
       ? t('selectedTags', { count: selected.length })
       : t('allTags')
-    : props.value || t('allFandoms');
+    : optionLabel(props.options, props.value) || t('allFandoms');
 
   function remove(value: string) {
     if (props.kind === 'tags')
@@ -114,37 +117,39 @@ export function LibraryOptionPicker(props: PickerProps) {
               {t(multiple ? 'popularTags' : 'popularFandoms')}
             </h3>
             <ul className="flex flex-wrap gap-2">
-              {props.options.slice(0, 5).map(({ value, count }) => {
-                const active = selected.includes(value);
-                return (
-                  <li key={value} className="max-w-full min-w-0">
-                    <Button
-                      variant={active ? 'primary' : 'outline'}
-                      size="small"
-                      aria-pressed={active}
-                      aria-label={`${value}, ${t('globalOptionCount', { count })}`}
-                      className="max-w-full justify-start rounded-full text-left"
-                      onClick={() => {
-                        if (active) remove(value);
-                        else if (props.kind === 'tags')
-                          props.onChange([...props.value, value]);
-                        else props.onChange(value);
-                      }}
-                    >
-                      <span className="min-w-0 [overflow-wrap:anywhere]">
-                        {value}
-                      </span>
-                      <span
-                        className="shrink-0 text-xs tabular-nums"
-                        title={t('globalOptionCount', { count })}
-                        aria-hidden="true"
+              {props.options
+                .slice(0, 5)
+                .map(({ value, count, label = value }) => {
+                  const active = selected.includes(value);
+                  return (
+                    <li key={value} className="max-w-full min-w-0">
+                      <Button
+                        variant={active ? 'primary' : 'outline'}
+                        size="small"
+                        aria-pressed={active}
+                        aria-label={`${label}, ${t('globalOptionCount', { count })}`}
+                        className="max-w-full justify-start rounded-full text-left"
+                        onClick={() => {
+                          if (active) remove(value);
+                          else if (props.kind === 'tags')
+                            props.onChange([...props.value, value]);
+                          else props.onChange(value);
+                        }}
                       >
-                        {t('number', { count })}
-                      </span>
-                    </Button>
-                  </li>
-                );
-              })}
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          {label}
+                        </span>
+                        <span
+                          className="shrink-0 text-xs tabular-nums"
+                          title={t('globalOptionCount', { count })}
+                          aria-hidden="true"
+                        >
+                          {t('number', { count })}
+                        </span>
+                      </Button>
+                    </li>
+                  );
+                })}
             </ul>
           </section>
         )}
@@ -159,11 +164,15 @@ export function LibraryOptionPicker(props: PickerProps) {
                 key={value}
                 variant="outline"
                 size="small"
-                aria-label={t('removeFilter', { title: value })}
+                aria-label={t('removeFilter', {
+                  title: optionLabel(props.options, value),
+                })}
                 className="max-w-full text-left [overflow-wrap:anywhere]"
                 onClick={() => remove(value)}
               >
-                <span className="min-w-0">{value}</span>
+                <span className="min-w-0">
+                  {optionLabel(props.options, value)}
+                </span>
                 <X aria-hidden="true" className="size-3.5 shrink-0" />
               </Button>
             ))}
@@ -200,13 +209,13 @@ export function LibraryOptionPicker(props: PickerProps) {
               />
             </div>
           )}
-          {options.map(({ value, count }) => (
+          {options.map(({ value, count, label = value }) => (
             <div key={value} className="rounded-lg hover:bg-muted">
               {props.kind === 'tags' ? (
                 <label className="flex min-h-11 cursor-pointer items-center gap-3 p-2">
                   <Checkbox
                     checked={props.value.includes(value)}
-                    aria-label={value}
+                    aria-label={label}
                     onChange={(event) =>
                       props.onChange(
                         event.currentTarget.checked
@@ -216,7 +225,7 @@ export function LibraryOptionPicker(props: PickerProps) {
                     }
                   />
                   <span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
-                    {value}
+                    {label}
                   </span>
                   <span
                     className="shrink-0 text-xs text-muted-foreground tabular-nums"
@@ -229,7 +238,7 @@ export function LibraryOptionPicker(props: PickerProps) {
                 <div className="p-2">
                   <RadioItem
                     name={groupId}
-                    label={value}
+                    label={label}
                     description={t('optionCount', { count })}
                     checked={props.value === value}
                     onChange={() => props.onChange(value)}

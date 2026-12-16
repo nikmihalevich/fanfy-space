@@ -29,6 +29,7 @@ export async function createApi() {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('X-Robots-Tag', 'noindex, nofollow');
     next();
   });
   app.useGlobalFilters(new ApiErrorFilter());

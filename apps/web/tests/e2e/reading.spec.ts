@@ -2,17 +2,29 @@ import { expect, test } from '@playwright/test';
 
 import { story, summaries } from '../fixtures/stories';
 import {
+  catalogPattern,
+  fulfillCatalog,
+  publicCatalogResponse,
+  publicId,
+  publicStoryPath,
+  publicStoryPattern,
+  publicStoryResponse,
+  mockAnonymousReading,
+} from '../fixtures/public-reading';
+import {
   chooseLibraryLanguage,
   chooseLibraryTags,
   openLibraryFilters,
   resetLibraryFilters,
 } from '../helpers/library-controls';
 
+test.beforeEach(async ({ page }) => mockAnonymousReading(page));
+
 test('загрузка каталога сменяется пустым состоянием', async ({ page }) => {
   const ready = Promise.withResolvers<void>();
-  await page.route('**/api/stories/summaries/', async (route) => {
+  await page.route(catalogPattern, async (route) => {
     await ready.promise;
-    await route.fulfill({ json: [] });
+    await fulfillCatalog(route, []);
   });
   await page.goto('/library/');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
@@ -31,9 +43,9 @@ test('поиск и совмещённые фильтры сохраняются
   page,
 }) => {
   let requests = 0;
-  await page.route('**/api/stories/summaries/', (route) => {
+  await page.route(catalogPattern, (route) => {
     requests++;
-    return route.fulfill({ json: summaries });
+    return fulfillCatalog(route, summaries);
   });
   await page.goto('/library/?fandom=Остров');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
@@ -44,7 +56,7 @@ test('поиск и совмещённые фильтры сохраняются
   await expect(page.getByRole('button', { name: 'Выбрать фандом' })).toHaveText(
     'Остров',
   );
-  await page.getByRole('searchbox').fill('СМОТРИТЕЛЬНИЦА');
+  await page.getByRole('searchbox').fill('МАЯК');
   await chooseLibraryLanguage(page, 'Русский');
   await chooseLibraryTags(page, ['тайна']);
   await expect(page).toHaveURL(/search=/);
@@ -56,11 +68,11 @@ test('поиск и совмещённые фильтры сохраняются
     'Найдено: 2',
   );
   await page.goBack();
-  await expect(page.getByRole('searchbox')).toHaveValue('СМОТРИТЕЛЬНИЦА');
+  await expect(page.getByRole('searchbox')).toHaveValue('МАЯК');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Найдено: 1',
   );
-  expect(requests).toBe(initialRequests);
+  expect(requests).toBeGreaterThan(initialRequests);
   await page.reload();
   await openLibraryFilters(page);
   await expect(
@@ -74,9 +86,7 @@ test('поиск и совмещённые фильтры сохраняются
 test('несуществующий фильтр даёт пустую выдачу и возможность сброса', async ({
   page,
 }) => {
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: summaries }),
-  );
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
   await page.goto('/library/?tag=unknown');
   await expect(
     page.getByRole('heading', { name: 'Ничего не найдено' }),
@@ -96,10 +106,12 @@ test('ошибка каталога требует явного повтора, 
 }) => {
   let requests = 0;
   let failing = true;
-  await page.route('**/api/stories/summaries/', (route) => {
+  await page.route(catalogPattern, (route) => {
     requests++;
     return route.fulfill({
-      json: failing ? { unexpected: 'INTERNAL_SECRET' } : summaries,
+      json: failing
+        ? { unexpected: 'INTERNAL_SECRET' }
+        : publicCatalogResponse(summaries, route.request().url()),
     });
   });
   await page.goto('/library/');
@@ -121,13 +133,13 @@ test('глава выбирается по id, обновлению и back/forw
   page,
 }) => {
   let requests = 0;
-  await page.route('**/api/stories/1/', (route) => {
+  await page.route(publicStoryPattern, (route) => {
     requests++;
-    return route.fulfill({ json: story });
+    return route.fulfill({ json: publicStoryResponse(story) });
   });
-  await page.goto('/stories/1/?chapter=21');
+  await page.goto(`${publicStoryPath}?chapter=${publicId(21)}`);
   await expect(
-    page.getByRole('heading', { name: 'Огонь', exact: true }),
+    page.getByRole('heading', { name: 'Глава 2', exact: true }),
   ).toBeVisible();
   const initialRequests = requests;
   const navigation = page
@@ -137,72 +149,78 @@ test('глава выбирается по id, обновлению и back/forw
     navigation.getByRole('button', { name: 'Далее', exact: true }),
   ).toBeDisabled();
   await navigation.getByRole('link', { name: 'Назад', exact: true }).click();
-  await expect(page).toHaveURL(/chapter=8/);
+  await expect(page).toHaveURL(new RegExp(`chapter=${publicId(8)}`));
   await expect(
-    page.getByRole('heading', { name: 'Письмо', exact: true }),
+    page.getByRole('heading', { name: 'Глава 1', exact: true }),
   ).toBeFocused();
   await expect(
     navigation.getByRole('button', { name: 'Назад', exact: true }),
   ).toBeDisabled();
   await page.goBack();
   await expect(
-    page.getByRole('heading', { name: 'Огонь', exact: true }),
+    page.getByRole('heading', { name: 'Глава 2', exact: true }),
   ).toBeVisible();
   await page.goForward();
   await expect(
-    page.getByRole('heading', { name: 'Письмо', exact: true }),
+    page.getByRole('heading', { name: 'Глава 1', exact: true }),
   ).toBeVisible();
   expect(requests).toBe(initialRequests);
   await navigation.getByRole('button', { name: 'Содержание' }).click();
   const contents = page.getByRole('group', { name: 'Оглавление истории' });
   const summary = contents.locator('summary');
   await expect(summary).toBeFocused();
-  await page.getByRole('link', { name: '2. Огонь' }).click();
+  await page.getByRole('link', { name: '2. Глава 2' }).click();
   await expect(contents).toHaveJSProperty(
     'open',
     await page.evaluate(() => matchMedia('(min-width: 64rem)').matches),
   );
   await expect(
-    page.getByRole('heading', { name: 'Огонь', exact: true }),
+    page.getByRole('heading', { name: 'Глава 2', exact: true }),
   ).toBeFocused();
   await navigation.getByRole('button', { name: 'Содержание' }).click();
-  await page.getByRole('link', { name: '2. Огонь' }).click();
+  await page.getByRole('link', { name: '2. Глава 2' }).click();
   await expect(contents).toHaveJSProperty(
     'open',
     await page.evaluate(() => matchMedia('(min-width: 64rem)').matches),
   );
   await expect(
-    page.getByRole('heading', { name: 'Огонь', exact: true }),
+    page.getByRole('heading', { name: 'Глава 2', exact: true }),
   ).toBeFocused();
   await page.reload();
   await expect(
-    page.getByRole('heading', { name: 'Огонь', exact: true }),
+    page.getByRole('heading', { name: 'Глава 2', exact: true }),
   ).toBeVisible();
-  await page.goto('/stories/1/?chapter=999');
+  await page.goto(`${publicStoryPath}?chapter=${publicId(999)}`);
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Такой главы нет. Открыта первая глава.',
   );
   await expect(
-    page.getByRole('heading', { name: 'Письмо', exact: true }),
+    page.getByRole('heading', { name: 'Глава 1', exact: true }),
   ).toBeVisible();
 });
 
-test('читалка различает загрузку, временный отказ, отсутствие истории и отсутствие глав', async ({
+test('читалка различает загрузку, временный отказ и отсутствие истории; книга без глав отклоняется', async ({
   page,
 }) => {
   const ready = Promise.withResolvers<void>();
   let requests = 0;
   let failing = true;
-  await page.route('**/api/stories/1/', async (route) => {
+  let empty = true;
+  await page.route(publicStoryPattern, async (route) => {
     requests++;
     if (failing) {
       await ready.promise;
       await route.fulfill({ status: 503, json: { error: 'INTERNAL_SECRET' } });
     } else {
-      await route.fulfill({ json: { ...story, chapters: [] } });
+      await route.fulfill({
+        json: publicStoryResponse({
+          ...story,
+          chapters: empty ? [] : story.chapters,
+        }),
+      });
     }
   });
-  await page.goto('/stories/1/');
+  await page.goto(publicStoryPath);
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Загружаем историю…',
   );
@@ -212,17 +230,18 @@ test('читалка различает загрузку, временный о�
   expect(initialRequests).toBeGreaterThan(0);
   failing = false;
   await page.getByRole('button', { name: 'Попробовать снова' }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Пока нет глав' }),
-  ).toBeVisible();
+  await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
   expect(requests).toBe(initialRequests + 1);
   await expect(
     page.getByRole('navigation', { name: 'Навигация по главам' }),
   ).toHaveCount(0);
-  await page.route('**/api/stories/4/', (route) =>
+  empty = false;
+  await page.getByRole('button', { name: 'Попробовать снова' }).click();
+  await expect(page.getByRole('article')).toBeVisible();
+  await page.route(`**/api/stories/${publicId(4)}/`, (route) =>
     route.fulfill({ status: 404, json: { error: 'Not found' } }),
   );
-  await page.goto('/stories/4/');
+  await page.goto(`/stories/${publicId(4)}/`);
   await expect(
     page.getByRole('heading', { name: 'История недоступна' }),
   ).toBeVisible();
@@ -236,12 +255,12 @@ test('длинный текст не создаёт горизонтальный
   page,
 }) => {
   const title = 'ДлинноеНазвание'.repeat(30);
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: [{ ...summaries[0], title, tags: [title] }] }),
+  await page.route(catalogPattern, (route) =>
+    fulfillCatalog(route, [{ ...summaries[0], title, tags: [title] }]),
   );
-  await page.route('**/api/stories/1/', (route) =>
+  await page.route(publicStoryPattern, (route) =>
     route.fulfill({
-      json: {
+      json: publicStoryResponse({
         ...story,
         title,
         world: title,
@@ -253,7 +272,7 @@ test('длинный текст не создаёт горизонтальный
             body: `<script>window.XSS = true</script>\n\n${title}`,
           },
         ],
-      },
+      }),
     }),
   );
   await page.setViewportSize({ width: 375, height: 812 });
@@ -299,11 +318,9 @@ test('длинный текст не создаёт горизонтальный
 test('поиск, оглавление и переход главы доступны с клавиатуры', async ({
   page,
 }) => {
-  await page.route('**/api/stories/summaries/', (route) =>
-    route.fulfill({ json: summaries }),
-  );
-  await page.route('**/api/stories/1/', (route) =>
-    route.fulfill({ json: story }),
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
+  await page.route(publicStoryPattern, (route) =>
+    route.fulfill({ json: publicStoryResponse(story) }),
   );
   await page.goto('/library/');
   await page.keyboard.press('Tab');
@@ -320,7 +337,7 @@ test('поиск, оглавление и переход главы доступ
   const storyLink = page.getByRole('link', { name: story.title, exact: true });
   await storyLink.focus();
   await storyLink.press('Enter');
-  await expect(page).toHaveURL(/\/stories\/1\/$/);
+  await expect(page).toHaveURL(new RegExp(`${publicStoryPath}$`));
   await expect(page.getByRole('article')).toBeVisible();
   const contentsButton = page
     .getByRole('navigation', { name: 'Навигация по главам' })
@@ -330,12 +347,12 @@ test('поиск, оглавление и переход главы доступ
   await contentsButton.press('Enter');
   const contents = page.getByRole('group', { name: 'Оглавление истории' });
   await expect(contents.locator('summary')).toBeFocused();
-  const chapterLink = page.getByRole('link', { name: '2. Огонь' });
+  const chapterLink = page.getByRole('link', { name: '2. Глава 2' });
   await expect(chapterLink).toBeVisible();
   await chapterLink.focus();
   await chapterLink.press('Enter');
   await expect(
-    page.getByRole('heading', { name: 'Огонь', exact: true }),
+    page.getByRole('heading', { name: 'Глава 2', exact: true }),
   ).toBeFocused();
   await expect(contents).toHaveJSProperty(
     'open',
@@ -346,7 +363,7 @@ test('поиск, оглавление и переход главы доступ
 test('без настроенного backend каталог и читалка показывают управляемую ошибку', async ({
   page,
 }) => {
-  for (const path of ['/library/', '/stories/1/']) {
+  for (const path of ['/library/', publicStoryPath]) {
     await page.goto(path);
     await expect(page.getByRole('main').getByRole('alert')).toContainText(
       'Не удалось загрузить данные',

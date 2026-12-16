@@ -16,6 +16,8 @@ import {
   operationSchema,
   ownedStoriesSchema,
   readyCreationInputSchema,
+  saveTagsSchema,
+  suggestionQuerySchema,
   savedStorySchema,
   saveDraftSchema,
   saveContinuationDraftSchema,
@@ -28,6 +30,12 @@ import type {
   StartRewrite,
 } from '@fanfy/api-contracts/authoring';
 import { AccessError } from '../accounts/access-error.js';
+import { validSelection } from '../dictionary/classify.js';
+import {
+  currentTags,
+  saveTags,
+  suggestions,
+} from '../dictionary/author-tags.js';
 import { hashSecret, secretPattern } from '../accounts/session-secrets.js';
 import type {
   Account,
@@ -296,6 +304,8 @@ export class AuthoringService {
       if (!input.success) throw new AuthoringError('VALIDATION_FAILED', 422);
       if (!input.data.publish && !account.canCreatePrivateStories)
         throw new AuthoringError('ACTION_FORBIDDEN', 403);
+      if (!(await validSelection(transaction, input.data)))
+        throw new AuthoringError('VALIDATION_FAILED', 422);
       const operation = await transaction.generationOperation.create({
         data: {
           accountId: account.id,
@@ -668,10 +678,25 @@ export class AuthoringService {
     });
   }
 
+  suggestions(secret: string, query: unknown) {
+    const parsed = suggestionQuerySchema.safeParse(query);
+    if (!parsed.success) throw new AuthoringError('VALIDATION_FAILED', 422);
+    return this.authenticated(secret, (tx) => suggestions(tx, parsed.data));
+  }
+
+  saveTags(secret: string, id: string, body: unknown) {
+    const parsed = saveTagsSchema.safeParse(body);
+    if (!parsed.success) throw new AuthoringError('VALIDATION_FAILED', 422);
+    return this.authenticated(secret, (tx, account) =>
+      saveTags(tx, account.id, id, parsed.data),
+    );
+  }
+
   story(secret: string, id: string) {
     return this.authenticated(secret, async (transaction, account) => {
       const story = await this.ownedStory(transaction, account.id, id);
       return savedStorySchema.parse({
+        currentTags: (await currentTags(transaction, [id])).get(id),
         id: story.id,
         input: story.input,
         published: story.published,
@@ -721,6 +746,10 @@ export class AuthoringService {
         include: { operation: { include: { story: true } } },
       });
       const pending = draft?.operation;
+      const metadata = await currentTags(
+        transaction,
+        stories.map((s) => s.id),
+      );
       return ownedStoriesSchema.parse({
         accountId: account.id,
         items: stories.slice(0, 12).map((story) => {
@@ -731,7 +760,7 @@ export class AuthoringService {
             language: input.language,
             fandom: input.fandom,
             world: input.world,
-            tags: input.tags,
+            tags: metadata.get(story.id)?.tags.map((t) => t.name) ?? input.tags,
             published: story.published,
             createdAt: story.createdAt.toISOString(),
             continuation: story.continuationDraft?.operation
@@ -796,7 +825,10 @@ export async function grantChapters(
 }
 
 export type FirstChapterGenerator = (
-  input: CreationInput,
+  input: Pick<
+    CreationInput,
+    'title' | 'language' | 'fandom' | 'world' | 'characters'
+  >,
   continuation?: {
     instructions: string;
     chapterNumber: number;
