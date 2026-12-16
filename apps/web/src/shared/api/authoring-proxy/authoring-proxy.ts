@@ -38,6 +38,18 @@ const paths: Record<
     suffix: '/continuation',
   },
   stories: { method: 'GET', path: '/api/me/stories', query: 'cursor' },
+  'save-rewrite': {
+    method: 'PUT',
+    path: '/api/me/stories/',
+    query: 'id',
+    suffix: '/rewrite',
+  },
+  'decide-candidate': {
+    method: 'PUT',
+    path: '/api/me/stories/',
+    query: 'id',
+    suffix: '/rewrite/decision',
+  },
   balance: { method: 'GET', path: '/api/me/chapter-balance' },
   logout: { method: 'POST', path: '/api/logout' },
 };

@@ -23,14 +23,24 @@ type StoryCard = Pick<
   | 'chapterCount'
   | 'excerpt'
   | 'publicationStatus'
-> & { id: string | number; continuation?: GenerationOperation | null };
+> & {
+  id: string | number;
+  continuation?: GenerationOperation | null;
+  rewrite?: GenerationOperation | null;
+  pendingCandidate?: { id: string; chapterId: string } | null;
+};
 export function OwnedStoryCard({ story }: { story: StoryCard }) {
   const t = useCopy(myStoriesCopy);
   const c = useCopy(commonCopy);
   const p = useCopy(ownedCollectionCopy);
   const operation = story.continuation;
   const active = operation && ['queued', 'running'].includes(operation.status);
-  const href = `/stories/${story.id}/${active ? `?chapter=${operation.id}` : ''}`;
+  const rewriteActive =
+    story.rewrite && ['queued', 'running'].includes(story.rewrite.status);
+  const target =
+    story.pendingCandidate?.chapterId ??
+    (rewriteActive ? story.rewrite?.baseChapterId : null);
+  const href = `/stories/${story.id}/${active ? `?chapter=${operation.id}` : target ? `?chapter=${target}` : ''}`;
   const { locale } = useLocaleSettings();
   const title = story.title || c('untitled');
   const hasChapters = story.chapterCount > 0;
@@ -65,6 +75,11 @@ export function OwnedStoryCard({ story }: { story: StoryCard }) {
           {p('continuing', {
             number: operation.chapterNumber ?? story.chapterCount + 1,
           })}
+        </p>
+      )}
+      {(rewriteActive || story.pendingCandidate) && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {p(rewriteActive ? 'rewriting' : 'candidatePending')}
         </p>
       )}
       <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">

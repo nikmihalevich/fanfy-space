@@ -67,9 +67,13 @@ export const startContinuationSchema = z.strictObject({
   expectedStoryRevision: z.int().positive(),
   baseChapterId: z.uuid(),
 });
+export const startRewriteSchema = startContinuationSchema.extend({
+  kind: z.literal('rewrite'),
+});
 export const startGenerationSchema = z.discriminatedUnion('kind', [
   startFirstChapterSchema,
   startContinuationSchema,
+  startRewriteSchema,
 ]);
 export const continuationSnapshotSchema = z.strictObject({
   storyInput: readyCreationInputSchema,
@@ -77,6 +81,14 @@ export const continuationSnapshotSchema = z.strictObject({
   baseChapterId: z.uuid(),
   expectedStoryRevision: z.int().positive(),
   nextChapterNumber: z.int().min(2),
+});
+export const rewriteSnapshotSchema = z.strictObject({
+  storyInput: readyCreationInputSchema,
+  instructions: z.string().max(10_000),
+  baseChapterId: z.uuid(),
+  baseText: z.string().min(1),
+  expectedStoryRevision: z.int().positive(),
+  chapterNumber: z.int().positive(),
 });
 export const continuationDraftSchema = z.strictObject({
   id: z.uuid(),
@@ -100,13 +112,20 @@ export const operationSchema = z.strictObject({
   id: z.uuid(),
   requestKey: z.uuid(),
   draftId: z.uuid(),
-  kind: z.enum(['first_chapter', 'continuation']).default('first_chapter'),
+  kind: z
+    .enum(['first_chapter', 'continuation', 'rewrite'])
+    .default('first_chapter'),
   targetStoryId: z.uuid().nullable().default(null),
-  chapterNumber: z.int().min(2).nullable().default(null),
+  baseChapterId: z.uuid().nullable().default(null),
+  chapterNumber: z.int().positive().nullable().default(null),
   status: z.enum(['queued', 'running', 'succeeded', 'failed']),
   createdAt: z.iso.datetime(),
   result: z
-    .strictObject({ storyId: z.uuid(), chapterId: z.uuid().optional() })
+    .strictObject({
+      storyId: z.uuid(),
+      chapterId: z.uuid().optional(),
+      candidateId: z.uuid().optional(),
+    })
     .nullable(),
   failure: z
     .enum(['GENERATION_FAILED', 'WORKER_INTERRUPTED', 'ACCOUNT_BLOCKED'])
@@ -136,6 +155,24 @@ export const savedStorySchema = z.strictObject({
     )
     .default([]),
 });
+export const candidateChoiceSchema = z.enum(['accept', 'keep_current']);
+export const candidateSchema = z.strictObject({
+  id: z.uuid(),
+  chapterId: z.uuid(),
+  originalText: z.string().min(1),
+  text: z.string().min(1),
+  choice: candidateChoiceSchema.nullable(),
+});
+export const candidateDecisionSchema = z.strictObject({
+  candidateId: z.uuid(),
+  expectedStoryRevision: z.int().positive(),
+  choice: candidateChoiceSchema,
+});
+export const rewriteStateSchema = z.strictObject({
+  draft: continuationDraftSchema.nullable(),
+  operation: operationSchema.nullable(),
+  candidate: candidateSchema.nullable(),
+});
 export const continuationWorkspaceSchema = z.strictObject({
   accountId: z.uuid(),
   storyId: z.uuid(),
@@ -145,7 +182,11 @@ export const continuationWorkspaceSchema = z.strictObject({
   balance: balanceSchema,
   draft: continuationDraftSchema.nullable(),
   operation: operationSchema.nullable(),
+  rewrite: rewriteStateSchema.nullable().optional(),
 });
+export type ChapterCandidate = z.infer<typeof candidateSchema>;
+export type CandidateDecision = z.infer<typeof candidateDecisionSchema>;
+export type StartRewrite = z.infer<typeof startRewriteSchema>;
 export type ContinuationWorkspace = z.infer<typeof continuationWorkspaceSchema>;
 export type ContinuationDraft = z.infer<typeof continuationDraftSchema>;
 export type StartContinuation = z.infer<typeof startContinuationSchema>;
@@ -164,6 +205,11 @@ export const ownedStorySummarySchema = z.strictObject({
   published: z.boolean(),
   createdAt: z.iso.datetime(),
   continuation: operationSchema.nullable().default(null),
+  rewrite: operationSchema.nullable().default(null),
+  pendingCandidate: z
+    .strictObject({ id: z.uuid(), chapterId: z.uuid() })
+    .nullable()
+    .default(null),
   chapterCount: z.int().positive().default(1),
 });
 export const ownedStoriesSchema = z.strictObject({
@@ -190,6 +236,8 @@ export const authoringErrorSchema = z.strictObject({
       'DRAFT_LOCKED',
       'DRAFT_COMPLETED',
       'STORY_CONFLICT',
+      'CANDIDATE_PENDING',
+      'CANDIDATE_DECISION_CONFLICT',
       'IDEMPOTENCY_KEY_CONFLICT',
       'GENERATION_ACTIVE',
       'INSUFFICIENT_BALANCE',
@@ -311,6 +359,42 @@ export function authoringOpenApiPaths() {
           'saveContinuationDraft',
           continuationDraftSchema,
           saveContinuationDraftSchema,
+        ),
+        parameters: [
+          ...mutationParameters,
+          {
+            in: 'path',
+            name: 'storyId',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+      },
+    },
+    '/api/me/stories/{storyId}/rewrite': {
+      put: {
+        ...operation(
+          'saveRewriteDraft',
+          continuationDraftSchema,
+          saveContinuationDraftSchema,
+        ),
+        parameters: [
+          ...mutationParameters,
+          {
+            in: 'path',
+            name: 'storyId',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+      },
+    },
+    '/api/me/stories/{storyId}/rewrite/decision': {
+      put: {
+        ...operation(
+          'decideChapterCandidate',
+          candidateSchema,
+          candidateDecisionSchema,
         ),
         parameters: [
           ...mutationParameters,

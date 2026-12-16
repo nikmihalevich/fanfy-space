@@ -7,6 +7,9 @@ import {
   continuationInputSchema,
   continuationSnapshotSchema,
   continuationWorkspaceSchema,
+  candidateSchema,
+  candidateDecisionSchema,
+  rewriteSnapshotSchema,
   draftSchema,
   emptyCreationInput,
   newDraftSchema,
@@ -22,6 +25,7 @@ import {
 import type {
   CreationInput,
   StartContinuation,
+  StartRewrite,
 } from '@fanfy/api-contracts/authoring';
 import { AccessError } from '../accounts/access-error.js';
 import { hashSecret, secretPattern } from '../accounts/session-secrets.js';
@@ -36,7 +40,10 @@ import { AuthoringError } from './authoring-error.js';
 
 type Transaction = Prisma.TransactionClient;
 export function operationView(
-  operation: GenerationOperation & { story?: { id: string } | null },
+  operation: GenerationOperation & {
+    story?: { id: string } | null;
+    candidate?: { id: string; chapterId: string } | null;
+  },
 ) {
   return operationSchema.parse({
     id: operation.id,
@@ -44,23 +51,39 @@ export function operationView(
     draftId: operation.draftId,
     kind: operation.kind,
     targetStoryId: operation.targetStoryId,
+    baseChapterId:
+      operation.kind === 'rewrite'
+        ? rewriteSnapshotSchema.parse(operation.input).baseChapterId
+        : operation.kind === 'continuation'
+          ? continuationSnapshotSchema.parse(operation.input).baseChapterId
+          : null,
     chapterNumber:
       operation.kind === 'continuation'
         ? continuationSnapshotSchema.parse(operation.input).nextChapterNumber
-        : null,
+        : operation.kind === 'rewrite'
+          ? rewriteSnapshotSchema.parse(operation.input).chapterNumber
+          : null,
     status: operation.status,
     createdAt: operation.createdAt.toISOString(),
     result:
-      operation.kind === 'continuation'
-        ? operation.resultChapterId
+      operation.kind === 'rewrite'
+        ? operation.candidate
           ? {
               storyId: operation.targetStoryId,
-              chapterId: operation.resultChapterId,
+              chapterId: operation.candidate.chapterId,
+              candidateId: operation.candidate.id,
             }
           : null
-        : operation.story
-          ? { storyId: operation.story.id }
-          : null,
+        : operation.kind === 'continuation'
+          ? operation.resultChapterId
+            ? {
+                storyId: operation.targetStoryId,
+                chapterId: operation.resultChapterId,
+              }
+            : null
+          : operation.story
+            ? { storyId: operation.story.id }
+            : null,
     failure: operation.failure,
   });
 }
@@ -231,7 +254,7 @@ export class AuthoringService {
   start(secret: string, requestKey: string, body: unknown) {
     const parsed = startGenerationSchema.safeParse(body);
     if (!parsed.success) throw new AuthoringError('VALIDATION_FAILED', 422);
-    if (parsed.data.kind === 'continuation')
+    if (parsed.data.kind !== 'first_chapter')
       return this.startContinuation(secret, requestKey, parsed.data);
     requestKey = requestKey.toLowerCase();
     const draftId = parsed.data.draftId.toLowerCase();
@@ -315,7 +338,7 @@ export class AuthoringService {
   private startContinuation(
     secret: string,
     requestKey: string,
-    body: StartContinuation,
+    body: StartContinuation | StartRewrite,
   ) {
     requestKey = requestKey.toLowerCase();
     const storyId = body.storyId.toLowerCase();
@@ -324,11 +347,14 @@ export class AuthoringService {
     return this.authenticated(secret, async (transaction, account) => {
       const previous = await transaction.generationOperation.findUnique({
         where: { accountId_requestKey: { accountId: account.id, requestKey } },
+        include: { candidate: true },
       });
       if (previous) {
         const snapshot =
-          previous.kind === 'continuation'
-            ? continuationSnapshotSchema.parse(previous.input)
+          previous.kind === body.kind
+            ? body.kind === 'rewrite'
+              ? rewriteSnapshotSchema.parse(previous.input)
+              : continuationSnapshotSchema.parse(previous.input)
             : null;
         if (
           !snapshot ||
@@ -342,15 +368,24 @@ export class AuthoringService {
         return { accepted: false, operation: operationView(previous) };
       }
       const story = await this.ownedStory(transaction, account.id, storyId);
+      if (
+        await transaction.chapterCandidate.findFirst({
+          where: { storyId, choice: null },
+        })
+      )
+        throw new AuthoringError('CANDIDATE_PENDING', 409);
       const latest = story.chapters.at(-1);
       if (
         story.revision !== body.expectedStoryRevision ||
         latest?.id !== baseChapterId
       )
         throw new AuthoringError('STORY_CONFLICT', 409);
-      const draft = await transaction.continuationDraft.findUnique({
-        where: { storyId },
-      });
+      const draft =
+        body.kind === 'rewrite'
+          ? await transaction.rewriteDraft.findUnique({ where: { storyId } })
+          : await transaction.continuationDraft.findUnique({
+              where: { storyId },
+            });
       if (
         !draft ||
         draft.id !== draftId ||
@@ -361,18 +396,28 @@ export class AuthoringService {
         throw new AuthoringError('GENERATION_ACTIVE', 409);
       if (account.availableChapters < 1)
         throw new AuthoringError('INSUFFICIENT_BALANCE', 409);
-      const input = continuationSnapshotSchema.parse({
+      const common = {
         storyInput: story.input,
         ...continuationInputSchema.parse(draft.input),
         expectedStoryRevision: story.revision,
         baseChapterId,
-        nextChapterNumber: latest.number + 1,
-      });
+      };
+      const input =
+        body.kind === 'rewrite'
+          ? rewriteSnapshotSchema.parse({
+              ...common,
+              baseText: latest.text,
+              chapterNumber: latest.number,
+            })
+          : continuationSnapshotSchema.parse({
+              ...common,
+              nextChapterNumber: latest.number + 1,
+            });
       const operation = await transaction.generationOperation.create({
         data: {
           accountId: account.id,
           requestKey,
-          kind: 'continuation',
+          kind: body.kind,
           targetStoryId: storyId,
           draftId,
           draftRevision: draft.revision,
@@ -395,10 +440,13 @@ export class AuthoringService {
           reservedDelta: 1,
         },
       });
-      await transaction.continuationDraft.update({
+      const draftUpdate = {
         where: { storyId },
         data: { operationId: operation.id },
-      });
+      };
+      if (body.kind === 'rewrite')
+        await transaction.rewriteDraft.update(draftUpdate);
+      else await transaction.continuationDraft.update(draftUpdate);
       const job = await this.infrastructure.queue.send(
         generationQueue,
         { operationId: operation.id },
@@ -435,6 +483,10 @@ export class AuthoringService {
         where: { storyId },
         include: { operation: true },
       });
+      const rewrite = await transaction.rewriteDraft.findUnique({
+        where: { storyId },
+        include: { operation: { include: { candidate: true } } },
+      });
       const latest = story.chapters.at(-1)!;
       return continuationWorkspaceSchema.parse({
         accountId: account.id,
@@ -456,21 +508,53 @@ export class AuthoringService {
             })
           : null,
         operation: draft?.operation ? operationView(draft.operation) : null,
+        rewrite: {
+          draft: rewrite
+            ? continuationDraftSchema.parse({
+                id: rewrite.id,
+                revision: rewrite.revision,
+                saveKey: rewrite.saveKey,
+                input: rewrite.input,
+                operationId: rewrite.operationId,
+              })
+            : null,
+          operation: rewrite?.operation
+            ? operationView(rewrite.operation)
+            : null,
+          candidate: rewrite?.operation?.candidate
+            ? candidateSchema.parse({
+                id: rewrite.operation.candidate.id,
+                chapterId: rewrite.operation.candidate.chapterId,
+                originalText: rewrite.operation.candidate.originalText,
+                text: rewrite.operation.candidate.text,
+                choice: rewrite.operation.candidate.choice,
+              })
+            : null,
+        },
       });
     });
   }
 
-  saveContinuation(secret: string, storyId: string, body: unknown) {
+  saveContinuation(
+    secret: string,
+    storyId: string,
+    body: unknown,
+    kind: 'continuation' | 'rewrite' = 'continuation',
+  ) {
     const parsed = saveContinuationDraftSchema.safeParse(body);
     if (!parsed.success) throw new AuthoringError('VALIDATION_FAILED', 422);
     const { input, expectedRevision } = parsed.data;
     const saveKey = parsed.data.saveKey.toLowerCase();
     return this.authenticated(secret, async (transaction, account) => {
       await this.ownedStory(transaction, account.id, storyId);
-      const current = await transaction.continuationDraft.findUnique({
+      const lookup = {
         where: { storyId },
-        include: { operation: true },
-      });
+        include: { operation: true as const },
+      };
+      const current =
+        kind === 'rewrite'
+          ? await transaction.rewriteDraft.findUnique(lookup)
+          : await transaction.continuationDraft.findUnique(lookup);
       if (current?.saveKey === saveKey) {
         if (
           JSON.stringify(continuationInputSchema.parse(current.input)) !==
@@ -492,11 +576,21 @@ export class AuthoringService {
         ['queued', 'running'].includes(current.operation.status)
       )
         throw new AuthoringError('DRAFT_LOCKED', 409);
-      const saved = await transaction.continuationDraft.upsert({
+      if (
+        await transaction.chapterCandidate.findFirst({
+          where: { storyId, choice: null },
+        })
+      )
+        throw new AuthoringError('CANDIDATE_PENDING', 409);
+      const update = {
         where: { storyId },
         create: { storyId, accountId: account.id, saveKey, input },
         update: { saveKey, input, revision: { increment: 1 } },
-      });
+      };
+      const saved =
+        kind === 'rewrite'
+          ? await transaction.rewriteDraft.upsert(update)
+          : await transaction.continuationDraft.upsert(update);
       return continuationDraftSchema.parse({
         id: saved.id,
         revision: saved.revision,
@@ -507,6 +601,58 @@ export class AuthoringService {
     });
   }
 
+  decideCandidate(secret: string, storyId: string, body: unknown) {
+    const parsed = candidateDecisionSchema.safeParse(body);
+    if (!parsed.success) throw new AuthoringError('VALIDATION_FAILED', 422);
+    return this.authenticated(secret, async (transaction, account) => {
+      const story = await this.ownedStory(transaction, account.id, storyId);
+      const candidate = await transaction.chapterCandidate.findFirst({
+        where: {
+          id: parsed.data.candidateId.toLowerCase(),
+          storyId,
+          accountId: account.id,
+        },
+      });
+      if (!candidate) throw new AuthoringError('RESOURCE_NOT_FOUND', 404);
+      const view = (value: typeof candidate) =>
+        candidateSchema.parse({
+          id: value.id,
+          chapterId: value.chapterId,
+          originalText: value.originalText,
+          text: value.text,
+          choice: value.choice,
+        });
+      // Повтор известного решения не зависит от последующих глав и ревизий.
+      if (candidate.choice) {
+        if (candidate.choice !== parsed.data.choice)
+          throw new AuthoringError('CANDIDATE_DECISION_CONFLICT', 409);
+        return view(candidate);
+      }
+      const latest = story.chapters.at(-1)!;
+      if (
+        story.revision !== parsed.data.expectedStoryRevision ||
+        latest.id !== candidate.chapterId ||
+        latest.text !== candidate.originalText
+      )
+        throw new AuthoringError('STORY_CONFLICT', 409);
+      if (parsed.data.choice === 'accept')
+        await transaction.chapter.update({
+          where: { id: candidate.chapterId },
+          data: { text: candidate.text },
+        });
+      await transaction.story.update({
+        where: { id: storyId },
+        data: { revision: { increment: 1 } },
+      });
+      return view(
+        await transaction.chapterCandidate.update({
+          where: { id: candidate.id },
+          data: { choice: parsed.data.choice, decidedAt: new Date() },
+        }),
+      );
+    });
+  }
+
   findOperation(
     secret: string,
     query: { id: string } | { requestKey: string },
@@ -514,7 +660,7 @@ export class AuthoringService {
     return this.authenticated(secret, async (transaction, account) => {
       const operation = await transaction.generationOperation.findFirst({
         where: { accountId: account.id, ...query },
-        include: { story: true },
+        include: { story: true, candidate: true },
       });
       if (!operation && 'id' in query)
         throw new AuthoringError('RESOURCE_NOT_FOUND', 404);
@@ -559,6 +705,13 @@ export class AuthoringService {
         take: 13,
         include: {
           continuationDraft: { include: { operation: true } },
+          rewriteDraft: {
+            include: { operation: { include: { candidate: true } } },
+          },
+          candidates: {
+            where: { choice: null },
+            select: { id: true, chapterId: true },
+          },
           _count: { select: { chapters: true } },
         },
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -584,6 +737,10 @@ export class AuthoringService {
             continuation: story.continuationDraft?.operation
               ? operationView(story.continuationDraft.operation)
               : null,
+            rewrite: story.rewriteDraft?.operation
+              ? operationView(story.rewriteDraft.operation)
+              : null,
+            pendingCandidate: story.candidates[0] ?? null,
             chapterCount: story._count.chapters,
           };
         }),
@@ -640,5 +797,10 @@ export async function grantChapters(
 
 export type FirstChapterGenerator = (
   input: CreationInput,
-  continuation?: { instructions: string; chapterNumber: number },
+  continuation?: {
+    instructions: string;
+    chapterNumber: number;
+    kind?: 'continuation' | 'rewrite';
+    baseText?: string;
+  },
 ) => Promise<string>;

@@ -54,6 +54,7 @@ test('каждый ключ имеет четыре непустых перев�
               number: 2,
               current: 1,
               total: 3,
+              limit: 10_000,
               title: 'USER_TITLE',
               language: 'USER_LANGUAGE',
             }),

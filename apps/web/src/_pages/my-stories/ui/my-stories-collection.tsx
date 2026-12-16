@@ -23,8 +23,9 @@ const poll = (value: OwnedStories) =>
   ) ||
   value.items.some(
     (story) =>
-      story.continuation &&
-      ['queued', 'running'].includes(story.continuation.status),
+      (story.continuation &&
+        ['queued', 'running'].includes(story.continuation.status)) ||
+      (story.rewrite && ['queued', 'running'].includes(story.rewrite.status)),
   );
 
 export function MyStoriesCollection() {

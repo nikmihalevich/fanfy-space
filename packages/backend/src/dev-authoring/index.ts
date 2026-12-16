@@ -8,7 +8,12 @@ export function devFirstChapterEnabled() {
 
 export async function preparedFirstChapter(
   input: CreationInput,
-  continuation?: { instructions: string; chapterNumber: number },
+  continuation?: {
+    instructions: string;
+    chapterNumber: number;
+    kind?: 'continuation' | 'rewrite';
+    baseText?: string;
+  },
 ) {
   const paragraphs = {
     ru: 'Утром город проснулся непривычно тихим. На столе лежало письмо без подписи, а за окном начиналась дорога, которой вчера ещё не было.',
@@ -19,6 +24,16 @@ export async function preparedFirstChapter(
   };
   // Подготовленный текст, а не промпт или попытка имитировать вызов ИИ.
   if (!continuation) return paragraphs[input.language];
+  if (continuation.kind === 'rewrite') {
+    const rewritten = {
+      ru: 'Письмо нашлось не на столе, а под дверью. Оно было адресовано человеку, которого в городе никто не помнил. В тот же миг за окном погас свет старого маяка.',
+      en: 'The letter was found under the door, not on the table. It was addressed to someone nobody in town remembered. At that moment, the old lighthouse went dark.',
+      es: 'La carta apareció bajo la puerta, no sobre la mesa. Iba dirigida a alguien a quien nadie recordaba. En ese instante se apagó la luz del viejo faro.',
+      'pt-BR':
+        'A carta apareceu debaixo da porta, não sobre a mesa. Era dirigida a alguém de quem ninguém se lembrava. Naquele instante, o velho farol se apagou.',
+    };
+    return rewritten[input.language];
+  }
   const next = {
     ru: 'За поворотом дорога привела к старому маяку. В его окне мелькнул свет: кто-то уже ждал гостя и знал, что письмо наконец прочитано.',
     en: 'Beyond the bend, the road led to an old lighthouse. A light flashed in its window: someone was waiting and knew the letter had finally been read.',

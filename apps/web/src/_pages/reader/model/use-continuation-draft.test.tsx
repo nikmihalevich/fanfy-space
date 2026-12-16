@@ -31,6 +31,7 @@ const operation = {
   id,
   kind: 'continuation',
   targetStoryId: id,
+  baseChapterId: id,
   chapterNumber: 2,
   requestKey: id,
   draftId: id,
@@ -129,6 +130,41 @@ describe('черновик продолжения', () => {
     expect(result.current.instructions).toBe('Мой ввод');
     expect(request).toHaveBeenCalledTimes(1);
   });
+  it('местные правки после неизвестного сохранения не меняют снимок сверки; новый ввод сохраняется после неё', async () => {
+    request.mockRejectedValueOnce(
+      new AuthoringRequestError(503, 'SERVICE_UNAVAILABLE'),
+    );
+    const { result } = setup();
+    act(() => result.current.edit('Первый снимок'));
+    await act(() => result.current.save());
+    const pending = result.current.pendingSave;
+    act(() => result.current.edit('Новый местный ввод'));
+    expect(result.current.pendingSave).toEqual(pending);
+    expect(result.current.status).toBe('saveError');
+    await act(() => result.current.start());
+    expect(request).toHaveBeenCalledTimes(1);
+    request.mockResolvedValueOnce({
+      ...workspace.draft,
+      revision: 2,
+      input: { instructions: 'Первый снимок' },
+    });
+    await act(() => result.current.save());
+    expect(request.mock.calls[1]?.[2].body).toEqual(pending);
+    expect(result.current.instructions).toBe('Новый местный ввод');
+    expect(result.current.status).toBe('dirty');
+    request.mockResolvedValueOnce({
+      ...workspace.draft,
+      revision: 3,
+      input: { instructions: 'Новый местный ввод' },
+    });
+    await act(() => result.current.save());
+    expect(request.mock.calls[2]?.[2].body).toMatchObject({
+      expectedRevision: 2,
+      input: { instructions: 'Новый местный ввод' },
+    });
+    expect(request.mock.calls[2]?.[2].body.saveKey).not.toBe(pending?.saveKey);
+    expect(result.current.status).toBe('saved');
+  });
   it('не применяет отложенный старт после скрытия приватного экрана', async () => {
     const response = Promise.withResolvers<unknown>();
     request.mockReturnValueOnce(response.promise);
@@ -159,6 +195,24 @@ describe('черновик продолжения', () => {
     });
     await waitFor(() => expect(result.current.status).toBe('conflict'));
     expect(result.current.instructions).toBe('Мой ввод');
+  });
+  it('устаревший workspace не откатывает подтверждённое сохранение и не создаёт ложный конфликт', async () => {
+    request.mockResolvedValueOnce({
+      ...workspace.draft,
+      revision: 2,
+      input: { instructions: 'Новый сохранённый текст' },
+    });
+    const { result, rerender } = setup();
+    act(() => result.current.edit('Новый сохранённый текст'));
+    await act(() => result.current.save());
+    await act(async () => rerender({ value: structuredClone(workspace) }));
+    expect(result.current.instructions).toBe('Новый сохранённый текст');
+    expect(result.current.baseRevision).toBe(2);
+    act(() => result.current.edit('Ещё новее, только локально'));
+    await act(async () => rerender({ value: structuredClone(workspace) }));
+    expect(result.current.status).toBe('dirty');
+    expect(result.current.instructions).toBe('Ещё новее, только локально');
+    expect(result.current.baseRevision).toBe(2);
   });
   it('недоступное хранилище блокирует принятие новой операции', async () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -197,5 +251,43 @@ describe('черновик продолжения', () => {
     expect(second.result.current.instructions).toBe('');
     expect(second.result.current.backup).toBeNull();
     expect(second.result.current.pendingStart).toBeNull();
+  });
+  it('переписывание использует отдельные endpoint, вид запуска и ключ локальной копии', async () => {
+    localStorage.setItem(
+      continuationBackupKey(id, id),
+      JSON.stringify({
+        instructions: 'Чужой вид пожеланий',
+        baseRevision: 1,
+        pendingSave: null,
+        pendingStart: null,
+      }),
+    );
+    request.mockImplementationOnce(async (_action, _schema, options) => ({
+      ...workspace.draft,
+      revision: 2,
+      input: options.body.input,
+    }));
+    const hook = renderHook(() =>
+      useContinuationDraft(workspace, 'csrf', vi.fn(), vi.fn(), 'rewrite'),
+    );
+    expect(hook.result.current.backup).toBeNull();
+    act(() => hook.result.current.edit('Переписать финал'));
+    await act(() => hook.result.current.save());
+    expect(request.mock.calls[0]?.[0]).toBe(`save-rewrite/?id=${id}`);
+    request.mockRejectedValueOnce(
+      new AuthoringRequestError(503, 'SERVICE_UNAVAILABLE'),
+    );
+    await act(() => hook.result.current.start());
+    const pending = hook.result.current.pendingStart;
+    expect(pending?.body.kind).toBe('rewrite');
+    expect(
+      JSON.parse(
+        localStorage.getItem(continuationBackupKey(id, id, 'rewrite'))!,
+      ).pendingStart,
+    ).toEqual(pending);
+    expect(
+      JSON.parse(localStorage.getItem(continuationBackupKey(id, id))!)
+        .instructions,
+    ).toBe('Чужой вид пожеланий');
   });
 });

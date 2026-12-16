@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   continuationSnapshotSchema,
   readyCreationInputSchema,
+  rewriteSnapshotSchema,
 } from '@fanfy/api-contracts/authoring';
 import type { InfrastructureService } from '../infrastructure/infrastructure.service.js';
 import type {
@@ -89,7 +90,12 @@ export class FirstChapterProcessor {
           operation.kind === 'continuation'
             ? continuationSnapshotSchema.parse(operation.input)
             : null;
+        const rewrite =
+          operation.kind === 'rewrite'
+            ? rewriteSnapshotSchema.parse(operation.input)
+            : null;
         const parsed =
+          rewrite?.storyInput ??
           continuation?.storyInput ??
           readyCreationInputSchema.parse(operation.input);
         await transaction.generationOperation.update({
@@ -99,7 +105,7 @@ export class FirstChapterProcessor {
             leaseUntil: new Date(Date.now() + processingLeaseMs),
           },
         });
-        return { creation: parsed, continuation };
+        return { creation: parsed, continuation, rewrite };
       },
     );
     if (!input) return;
@@ -107,12 +113,19 @@ export class FirstChapterProcessor {
       // Здесь нет открытой транзакции и нет знания о синтетическом аккаунте.
       const text = await this.generate(
         input.creation,
-        input.continuation
+        input.rewrite
           ? {
-              instructions: input.continuation.instructions,
-              chapterNumber: input.continuation.nextChapterNumber,
+              kind: 'rewrite',
+              instructions: input.rewrite.instructions,
+              chapterNumber: input.rewrite.chapterNumber,
+              baseText: input.rewrite.baseText,
             }
-          : undefined,
+          : input.continuation
+            ? {
+                instructions: input.continuation.instructions,
+                chapterNumber: input.continuation.nextChapterNumber,
+              }
+            : undefined,
       );
       if (!text.trim()) throw new Error('Пустой результат.');
       await this.withOperation(id, async (transaction, operation, blocked) => {
@@ -131,37 +144,56 @@ export class FirstChapterProcessor {
           return;
         }
         let resultChapterId: string | null = null;
-        if (input.continuation && operation.targetStoryId) {
+        const target = input.rewrite ?? input.continuation;
+        if (target && operation.targetStoryId) {
           const story = await transaction.story.findUniqueOrThrow({
             where: { id: operation.targetStoryId },
             include: { chapters: { orderBy: { number: 'desc' }, take: 1 } },
           });
           if (
             story.accountId !== operation.accountId ||
-            story.revision !== input.continuation.expectedStoryRevision ||
-            story.chapters[0]?.id !== input.continuation.baseChapterId
+            story.revision !== target.expectedStoryRevision ||
+            story.chapters[0]?.id !== target.baseChapterId ||
+            (input.rewrite &&
+              story.chapters[0]?.text !== input.rewrite.baseText)
           )
             throw new Error('Цель продолжения изменилась.');
-          const chapter = await transaction.chapter.create({
-            data: {
-              storyId: story.id,
-              number: input.continuation.nextChapterNumber,
-              text,
-            },
-          });
-          resultChapterId = chapter.id;
+          if (input.rewrite) {
+            await transaction.chapterCandidate.create({
+              data: {
+                accountId: operation.accountId,
+                storyId: story.id,
+                chapterId: input.rewrite.baseChapterId,
+                operationId: id,
+                expectedStoryRevision: input.rewrite.expectedStoryRevision,
+                originalText: input.rewrite.baseText,
+                text,
+              },
+            });
+          } else {
+            const chapter = await transaction.chapter.create({
+              data: {
+                storyId: story.id,
+                number: input.continuation!.nextChapterNumber,
+                text,
+              },
+            });
+            resultChapterId = chapter.id;
+          }
           await transaction.story.update({
             where: { id: story.id },
             data: { revision: { increment: 1 } },
           });
-          await transaction.continuationDraft.update({
+          const draftUpdate = {
             where: { storyId: story.id },
             data: {
               input: { instructions: '' },
               revision: { increment: 1 },
               saveKey: randomUUID(),
             },
-          });
+          };
+          if (input.rewrite) await transaction.rewriteDraft.update(draftUpdate);
+          else await transaction.continuationDraft.update(draftUpdate);
         } else
           await transaction.story.create({
             data: {

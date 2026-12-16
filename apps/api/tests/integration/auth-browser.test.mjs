@@ -426,6 +426,70 @@ for (const viewport of [
         );
         await page.reload();
         await expect(instructions).toHaveValue('Несохранённый местный ввод');
+        const balanceBeforeRecovery = (
+          await authoring.continuation(signed.cookie.value, storyId)
+        ).balance;
+        const saves = [];
+        const recordSave = (request) => {
+          if (request.url().includes('/api/authoring/save-continuation/'))
+            saves.push(request.postDataJSON());
+        };
+        page.on('request', recordSave);
+        await page.route(
+          '**/api/authoring/save-continuation/**',
+          async (route) => {
+            const response = await route.fetch();
+            assert.equal(response.status(), 200);
+            await route.fulfill({
+              status: 503,
+              json: { error: { code: 'SERVICE_UNAVAILABLE' } },
+            });
+          },
+          { times: 1 },
+        );
+        await instructions.fill('Снимок с потерянным подтверждением');
+        await expect(page.locator('#continuation-save')).toContainText(
+          'Не удалось подтвердить сохранение',
+        );
+        await expect(instructions).toBeEnabled();
+        await instructions.fill('Последние местные пожелания после сбоя');
+        await page
+          .getByRole('button', { name: 'Переписать главу', exact: true })
+          .click();
+        await expect(page.getByLabel('Что изменить?')).toHaveValue('');
+        await page
+          .getByRole('button', { name: 'Вернуться к продолжению' })
+          .click();
+        await expect(instructions).toHaveValue(
+          'Последние местные пожелания после сбоя',
+        );
+        await expect(
+          page.getByRole('button', { name: 'Продолжить историю', exact: true }),
+        ).toBeDisabled();
+        await page.reload();
+        await expect(instructions).toHaveValue(
+          'Последние местные пожелания после сбоя',
+        );
+        await page
+          .getByRole('button', { name: 'Проверить сохранение', exact: true })
+          .click();
+        await expect(page.locator('#continuation-save')).toHaveText(
+          'Сохранено',
+        );
+        const recovered = await authoring.continuation(
+          signed.cookie.value,
+          storyId,
+        );
+        assert.equal(
+          recovered.draft.input.instructions,
+          'Последние местные пожелания после сбоя',
+        );
+        assert.equal(saves.length, 3);
+        assert.deepEqual(saves[0], saves[1]);
+        assert.notEqual(saves[1].saveKey, saves[2].saveKey);
+        assert.deepEqual(recovered.balance, balanceBeforeRecovery);
+        assert.equal(recovered.operation, null);
+        page.off('request', recordSave);
         let starts = 0;
         page.on('request', (request) => {
           if (request.url().includes('/api/authoring/start/')) starts++;
@@ -537,6 +601,152 @@ for (const viewport of [
           (await authoring.story(signed.cookie.value, storyId)).chapters.length,
           3,
         );
+        const third = await authoring.story(signed.cookie.value, storyId);
+        const latest = third.chapters.at(-1);
+        // Останавливаем именно QA-worker: успеваем проверить настоящее ожидание и старую главу.
+        const stopped = once(worker, 'exit');
+        worker.kill();
+        await stopped;
+        await page
+          .getByLabel('Что произойдёт дальше?')
+          .fill('Отдельное продолжение после выбора');
+        await expect(page.locator('#continuation-save')).toHaveText(
+          'Сохранено',
+        );
+        await page
+          .getByRole('button', { name: 'Переписать главу', exact: true })
+          .click();
+        await page.getByLabel('Что изменить?').fill('Пожелания переписывания');
+        await expect(page.locator('#rewrite-save')).toHaveText('Сохранено');
+        await page.reload();
+        await expect(page.getByLabel('Что изменить?')).toHaveValue(
+          'Пожелания переписывания',
+        );
+        await page
+          .getByRole('button', {
+            name: 'Подготовить другой вариант',
+            exact: true,
+          })
+          .click();
+        await expect(
+          page.getByText('Готовим другой вариант', { exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByText(latest.text, { exact: true }),
+        ).toBeVisible();
+        await page.goto(
+          `${webOrigin}/stories/${storyId}/?chapter=${saved.chapter.id}`,
+        );
+        worker = spawn(
+          process.execPath,
+          [
+            fileURLToPath(
+              new URL('../../../worker/dist/main.js', import.meta.url),
+            ),
+          ],
+          {
+            env: { ...process.env, FNF_DEV_FIRST_CHAPTER: '1' },
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        );
+        worker.stdout.resume();
+        worker.stderr.resume();
+        await expect(
+          page.getByText('Готовим другой вариант', { exact: true }),
+        ).toHaveCount(0, { timeout: 20000 });
+        await expect(
+          page.getByText(saved.chapter.text, { exact: true }),
+        ).toBeVisible();
+        assert.ok(page.url().includes(saved.chapter.id));
+        await expect(
+          page.getByRole('button', { name: 'Использовать новый вариант' }),
+        ).toHaveCount(0);
+        await page.goto(`${webOrigin}/my-stories/`);
+        await expect(card.getByText('Новый вариант ждёт выбора')).toBeVisible();
+        await card
+          .getByRole('link', {
+            name: `Продолжение ${viewport.name}`,
+            exact: true,
+          })
+          .click();
+        await expect(
+          page.getByRole('button', { name: 'Новый вариант', exact: true }),
+        ).toHaveAttribute('aria-pressed', 'true');
+        await page
+          .getByRole('button', { name: 'Текущий текст', exact: true })
+          .click();
+        await expect(
+          page.getByText(latest.text, { exact: true }),
+        ).toBeVisible();
+        await page.reload();
+        await expect(
+          page.getByRole('button', { name: 'Оставить прежний', exact: true }),
+        ).toBeVisible();
+        await second.page.goto(page.url());
+        await expect(
+          second.page.getByRole('button', {
+            name: 'Использовать новый вариант',
+          }),
+        ).toBeVisible();
+        const snapshot = await second.page.request.get(
+          `${webOrigin}/stories/${storyId}/?chapter=${latest.id}`,
+        );
+        const html = await snapshot.text();
+        const candidate = (
+          await authoring.continuation(signed.cookie.value, storyId)
+        ).rewrite.candidate;
+        assert.equal(
+          html.includes(candidate.text),
+          false,
+          'Кандидат не должен попадать в SSR',
+        );
+        if (process.env.FNF_UX_SCREENSHOTS_DIR)
+          await page.screenshot({
+            path: join(
+              process.env.FNF_UX_SCREENSHOTS_DIR,
+              `rewrite-candidate-${viewport.name}.png`,
+            ),
+            fullPage: true,
+          });
+        await page
+          .getByRole('button', { name: 'Оставить прежний', exact: true })
+          .click();
+        await expect(instructions).toHaveValue(
+          'Отдельное продолжение после выбора',
+        );
+        assert.equal(
+          (await authoring.story(signed.cookie.value, storyId)).chapters.at(-1)
+            .text,
+          latest.text,
+        );
+        await page
+          .getByRole('button', { name: 'Переписать главу', exact: true })
+          .click();
+        await expect(page.getByLabel('Что изменить?')).toHaveValue('');
+        await page
+          .getByRole('button', {
+            name: 'Подготовить другой вариант',
+            exact: true,
+          })
+          .click();
+        await expect(
+          page.getByRole('button', { name: 'Использовать новый вариант' }),
+        ).toBeVisible({ timeout: 20000 });
+        await page
+          .getByRole('button', { name: 'Использовать новый вариант' })
+          .click();
+        await expect(instructions).toHaveValue(
+          'Отдельное продолжение после выбора',
+        );
+        await page.reload();
+        const chosen = await authoring.story(signed.cookie.value, storyId);
+        assert.equal(chosen.chapters.length, 3);
+        assert.equal(chosen.chapters.at(-1).id, latest.id);
+        assert.notEqual(chosen.chapters.at(-1).text, latest.text);
+        await expect(
+          page.getByText(chosen.chapters.at(-1).text, { exact: true }),
+        ).toBeVisible();
+        assert.equal(starts, 4);
         await page.goto(chapterTwoUrl);
         await expect(
           page.getByRole('heading', { name: 'Глава 2', exact: true }),

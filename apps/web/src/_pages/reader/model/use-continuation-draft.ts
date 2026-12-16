@@ -27,12 +27,19 @@ type DraftState = ContinuationBackup & {
   backup: ContinuationBackup | null;
   message: '' | 'uncertain' | 'conflict' | 'error' | 'active' | 'insufficient';
 };
-function initialState(workspace: ContinuationWorkspace): DraftState {
+function initialState(
+  workspace: ContinuationWorkspace,
+  kind: 'continuation' | 'rewrite',
+): DraftState {
   const instructions = workspace.draft?.input.instructions ?? '';
   let backup: ContinuationBackup | null = null;
   let storage = true;
   try {
-    backup = readContinuationBackup(workspace.accountId, workspace.storyId);
+    backup = readContinuationBackup(
+      workspace.accountId,
+      workspace.storyId,
+      kind,
+    );
   } catch {
     storage = false;
   }
@@ -69,8 +76,9 @@ export function useContinuationDraft(
   csrf: string,
   refresh: () => void,
   onStarted: (operation: GenerationOperation) => void,
+  kind: 'continuation' | 'rewrite' = 'continuation',
 ) {
-  const [state, setState] = useState(() => initialState(workspace));
+  const [state, setState] = useState(() => initialState(workspace, kind));
   const current = useRef(state);
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -82,12 +90,17 @@ export function useContinuationDraft(
   function show(next: DraftState, persist = true) {
     if (persist) {
       try {
-        writeContinuationBackup(workspace.accountId, workspace.storyId, {
-          instructions: next.instructions,
-          baseRevision: next.baseRevision,
-          pendingSave: next.pendingSave,
-          pendingStart: next.pendingStart,
-        });
+        writeContinuationBackup(
+          workspace.accountId,
+          workspace.storyId,
+          {
+            instructions: next.instructions,
+            baseRevision: next.baseRevision,
+            pendingSave: next.pendingSave,
+            pendingStart: next.pendingStart,
+          },
+          kind,
+        );
       } catch {
         next = { ...next, storage: false };
       }
@@ -119,7 +132,7 @@ export function useContinuationDraft(
     const signal = lifetime.current!.signal;
     try {
       const saved = await authoringRequest(
-        `save-continuation/?id=${workspace.storyId}`,
+        `save-${kind}/?id=${workspace.storyId}`,
         continuationDraftSchema,
         {
           method: 'PUT',
@@ -178,7 +191,7 @@ export function useContinuationDraft(
     const pending = before.pendingStart ?? {
       key: crypto.randomUUID(),
       body: {
-        kind: 'continuation' as const,
+        kind,
         storyId: workspace.storyId,
         draftId: before.draftId!,
         expectedRevision: before.baseRevision,
@@ -224,7 +237,11 @@ export function useContinuationDraft(
           ? 'active'
           : code === 'INSUFFICIENT_BALANCE'
             ? 'insufficient'
-            : ['DRAFT_CONFLICT', 'STORY_CONFLICT'].includes(code)
+            : [
+                  'DRAFT_CONFLICT',
+                  'STORY_CONFLICT',
+                  'CANDIDATE_PENDING',
+                ].includes(code)
               ? 'conflict'
               : 'error';
       show({
@@ -237,14 +254,14 @@ export function useContinuationDraft(
       });
     }
   }
-  // Не перезаписываем набранное при фоновом polling; отличающаяся ревизия требует выбора.
+  // Запоздалое чтение не отменяет подтверждённую запись; конфликт возможен только с более новой ревизией.
   const syncWorkspace = useEffectEvent((workspace: ContinuationWorkspace) => {
     const value = current.current;
     if (
       value.busy ||
       value.pendingSave ||
       value.pendingStart ||
-      value.baseRevision === (workspace.draft?.revision ?? 0)
+      value.baseRevision >= (workspace.draft?.revision ?? 0)
     )
       return;
     if (value.instructions !== value.savedInstructions) {

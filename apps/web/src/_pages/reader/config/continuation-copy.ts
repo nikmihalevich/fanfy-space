@@ -1,6 +1,12 @@
 import type { Catalog } from '@/shared/lib/i18n';
 
 export const continuationCopy = {
+  title: [
+    'Продолжить историю · глава {number}',
+    'Continue story · chapter {number}',
+    'Continuar historia · capítulo {number}',
+    'Continuar história · capítulo {number}',
+  ],
   chapter: [
     'Глава {number}',
     'Chapter {number}',
@@ -14,10 +20,22 @@ export const continuationCopy = {
     'O que acontece depois?',
   ],
   optional: [
-    'Необязательно, до 10 000 символов. Успешная сохранённая глава стоит одну главу баланса.',
-    'Optional, up to 10,000 characters. A successfully saved chapter costs one balance chapter.',
-    'Opcional, hasta 10 000 caracteres. Un capítulo guardado cuesta un capítulo de saldo.',
-    'Opcional, até 10.000 caracteres. Um capítulo salvo custa um capítulo do saldo.',
+    'Необязательно. До 10 000 символов.',
+    'Optional. Up to 10,000 characters.',
+    'Opcional. Hasta 10 000 caracteres.',
+    'Opcional. Até 10.000 caracteres.',
+  ],
+  placeholder: [
+    'Например: герои отправляются к маяку и находят письмо.',
+    'For example: the characters head to the lighthouse and find a letter.',
+    'Por ejemplo: los personajes van al faro y encuentran una carta.',
+    'Por exemplo: os personagens vão ao farol e encontram uma carta.',
+  ],
+  count: [
+    '{count} / {limit} символов',
+    '{count} / {limit} characters',
+    '{count} / {limit} caracteres',
+    '{count} / {limit} caracteres',
   ],
   start: [
     'Продолжить историю',
@@ -25,7 +43,12 @@ export const continuationCopy = {
     'Continuar historia',
     'Continuar história',
   ],
-  starting: ['Создаём…', 'Creating…', 'Creando…', 'Criando…'],
+  starting: [
+    'Создаём главу…',
+    'Creating chapter…',
+    'Creando capítulo…',
+    'Criando capítulo…',
+  ],
   waiting: [
     'Создаётся глава {number}',
     'Creating chapter {number}',
@@ -65,10 +88,16 @@ export const continuationCopy = {
     'Alterações ainda não salvas',
   ],
   saveError: [
-    'Не удалось подтвердить сохранение. Проверьте прежнюю запись перед дальнейшими изменениями.',
-    'Could not confirm saving. Check the previous save before making further changes.',
-    'No se pudo confirmar el guardado. Comprueba el guardado anterior antes de seguir.',
-    'Não foi possível confirmar o salvamento. Verifique o salvamento anterior antes de continuar.',
+    'Не удалось подтвердить сохранение. Можно дописывать локально. Перед запуском проверьте сохранение, затем дождитесь отправки последних изменений.',
+    'Could not confirm saving. You can keep editing locally. Before generating, check the save and wait for your latest changes to be saved.',
+    'No se pudo confirmar el guardado. Puedes seguir escribiendo localmente. Antes de generar, comprueba el guardado y espera a que se guarden los últimos cambios.',
+    'Não foi possível confirmar o salvamento. Você pode continuar escrevendo localmente. Antes de gerar, verifique o salvamento e aguarde os últimos ajustes serem salvos.',
+  ],
+  checkSave: [
+    'Проверить сохранение',
+    'Check saving',
+    'Comprobar guardado',
+    'Verificar salvamento',
   ],
   conflict: [
     'Черновик или книга изменились в другой вкладке. Ваш ввод остался в локальной копии. Загрузите актуальную версию.',
@@ -89,10 +118,10 @@ export const continuationCopy = {
     'Verificar solicitação anterior',
   ],
   uncertain: [
-    'Уточняем результат запуска. Не запускайте новую попытку: проверьте прежний запрос с тем же ключом.',
-    'Checking the launch outcome. Do not start another attempt; check the previous request with the same key.',
-    'Comprobando el resultado. No inicies otro intento; comprueba la solicitud anterior con la misma clave.',
-    'Verificando o resultado. Não inicie outra tentativa; verifique a solicitação anterior com a mesma chave.',
+    'Уточняем результат запуска. Проверьте, началась ли работа, прежде чем запускать новую попытку.',
+    'Checking the launch outcome. Check whether work started before trying again.',
+    'Comprobando el resultado. Comprueba si el trabajo empezó antes de volver a intentarlo.',
+    'Verificando o resultado. Verifique se o trabalho começou antes de tentar novamente.',
   ],
   storage: [
     'Локальная копия недоступна. Для безопасного запуска нужно разрешить локальное хранение и обновить страницу.',
@@ -113,10 +142,10 @@ export const continuationCopy = {
     'Há uma cópia local diferente. Ela não substitui o rascunho do servidor automaticamente.',
   ],
   balance: [
-    'Доступно глав баланса: {count}',
-    'Available balance chapters: {count}',
-    'Capítulos de saldo disponibles: {count}',
-    'Capítulos do saldo disponíveis: {count}',
+    'Стоимость: 1 глава · Доступно: {count}',
+    'Cost: 1 chapter · Available: {count}',
+    'Coste: 1 capítulo · Disponibles: {count}',
+    'Custo: 1 capítulo · Disponíveis: {count}',
   ],
   active: [
     'На аккаунте уже есть активная генерация. Дождитесь её завершения.',

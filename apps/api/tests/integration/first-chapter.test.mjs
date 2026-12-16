@@ -837,6 +837,663 @@ async function continuationFixture(
   return { ...f, story, continuationDraft: draft, continuationBody: body };
 }
 
+async function rewriteFixture(chapters = 5) {
+  const f = await continuationFixture(chapters, 'Продолжение не менять');
+  const draft = await authoring.saveContinuation(
+    f.secret,
+    f.story.id,
+    {
+      expectedRevision: 0,
+      saveKey: randomUUID(),
+      input: { instructions: 'Больше диалогов' },
+    },
+    'rewrite',
+  );
+  return {
+    ...f,
+    rewriteDraft: draft,
+    rewriteBody: { ...f.continuationBody, kind: 'rewrite', draftId: draft.id },
+  };
+}
+async function candidateFor(f) {
+  const { operation } = await authoring.start(
+    f.secret,
+    randomUUID(),
+    f.rewriteBody,
+  );
+  await processor().process(operation.id);
+  const workspace = await authoring.continuation(f.secret, f.story.id);
+  assert.equal(workspace.rewrite.operation.status, 'succeeded');
+  return { operation, workspace, candidate: workspace.rewrite.candidate };
+}
+
+test('переписывание: отдельный черновик, неизменяемый снимок, один кандидат и одно списание', async () => {
+  const f = await rewriteFixture();
+  const firstOperation = (await authoring.workspace(f.secret)).operation;
+  await assert.rejects(
+    infrastructure.database.chapterCandidate.create({
+      data: {
+        accountId: f.account.id,
+        storyId: f.story.id,
+        chapterId: f.story.chapter.id,
+        operationId: firstOperation.id,
+        expectedStoryRevision: 1,
+        originalText: f.story.chapter.text,
+        text: 'Не результат переписывания',
+      },
+    }),
+  );
+  const key = randomUUID();
+  const { operation } = await authoring.start(f.secret, key, f.rewriteBody);
+  assert.equal(operation.kind, 'rewrite');
+  assert.equal(operation.chapterNumber, 1);
+  assert.equal(operation.baseChapterId, f.story.chapter.id);
+  await Promise.all([
+    processor().process(operation.id),
+    processor().process(operation.id),
+  ]);
+  assert.deepEqual(await authoring.story(f.secret, f.story.id), {
+    ...f.story,
+    revision: 2,
+  });
+  const workspace = await authoring.continuation(f.secret, f.story.id);
+  const candidate = workspace.rewrite.candidate;
+  assert.equal(candidate.originalText, f.story.chapter.text);
+  assert.notEqual(candidate.text, candidate.originalText);
+  assert.equal(candidate.choice, null);
+  assert.equal(workspace.rewrite.draft.input.instructions, '');
+  assert.equal(workspace.draft.input.instructions, 'Продолжение не менять');
+  assert.deepEqual(workspace.balance, {
+    availableChapters: 3,
+    reservedChapters: 0,
+  });
+  assert.equal(
+    (await authoring.start(f.secret, key, f.rewriteBody)).operation.result
+      .candidateId,
+    candidate.id,
+  );
+  for (const body of [f.rewriteBody, f.continuationBody])
+    await assert.rejects(
+      authoring.start(f.secret, randomUUID(), body),
+      failure('CANDIDATE_PENDING'),
+    );
+  const record =
+    await infrastructure.database.generationOperation.findUniqueOrThrow({
+      where: { id: operation.id },
+    });
+  assert.equal(record.input.baseText, candidate.originalText);
+  await assert.rejects(
+    infrastructure.database.chapterCandidate.update({
+      where: { id: candidate.id },
+      data: { text: 'Подмена' },
+    }),
+  );
+  await assert.rejects(
+    infrastructure.database.generationOperation.update({
+      where: { id: operation.id },
+      data: { input: { ...record.input, instructions: 'Подмена' } },
+    }),
+  );
+  const list = await authoring.stories(f.secret);
+  assert.equal(list.items[0].pendingCandidate.id, candidate.id);
+  assert.equal(list.items[0].chapterCount, 1);
+});
+
+test('переписывание: принятие/отказ сохраняют ID главы, выбор повторяется после следующих глав без нового расхода', async () => {
+  for (const choice of ['accept', 'keep_current']) {
+    const f = await rewriteFixture();
+    const { workspace, candidate } = await candidateFor(f);
+    const body = {
+      candidateId: candidate.id,
+      expectedStoryRevision: workspace.storyRevision,
+      choice,
+    };
+    const decision = await authoring.decideCandidate(
+      f.secret,
+      f.story.id,
+      body,
+    );
+    assert.equal(decision.choice, choice);
+    const story = await authoring.story(f.secret, f.story.id);
+    assert.equal(story.chapters.length, 1);
+    assert.equal(story.chapter.id, f.story.chapter.id);
+    assert.equal(
+      story.chapter.text,
+      choice === 'accept' ? candidate.text : candidate.originalText,
+    );
+    assert.equal(story.revision, 3);
+    const next = await authoring.start(f.secret, randomUUID(), {
+      ...f.continuationBody,
+      expectedStoryRevision: story.revision,
+    });
+    await processor().process(next.operation.id);
+    const after = await authoring.story(f.secret, f.story.id);
+    assert.deepEqual(
+      await authoring.decideCandidate(f.secret, f.story.id, body),
+      decision,
+    );
+    assert.deepEqual(await authoring.story(f.secret, f.story.id), after);
+    await assert.rejects(
+      authoring.decideCandidate(f.secret, f.story.id, {
+        ...body,
+        choice: choice === 'accept' ? 'keep_current' : 'accept',
+      }),
+      failure('CANDIDATE_DECISION_CONFLICT'),
+    );
+    assert.deepEqual(
+      (await authoring.continuation(f.secret, f.story.id)).balance,
+      { availableChapters: 2, reservedChapters: 0 },
+    );
+    assert.equal(
+      (await authoring.stories(f.secret)).items[0].pendingCandidate,
+      null,
+    );
+  }
+});
+
+test('переписывание: конкурентные противоположные решения не перезаписывают друг друга', async () => {
+  const f = await rewriteFixture();
+  const { workspace, candidate } = await candidateFor(f);
+  const another = new AuthoringService(infrastructure);
+  const outcomes = await Promise.allSettled(
+    ['accept', 'keep_current'].map((choice, index) =>
+      (index ? another : authoring).decideCandidate(f.secret, f.story.id, {
+        candidateId: candidate.id,
+        expectedStoryRevision: workspace.storyRevision,
+        choice,
+      }),
+    ),
+  );
+  assert.equal(
+    outcomes.filter((result) => result.status === 'fulfilled').length,
+    1,
+  );
+  assert.equal(
+    outcomes.find((result) => result.status === 'rejected').reason.code,
+    'CANDIDATE_DECISION_CONFLICT',
+  );
+  const winner = outcomes.find((result) => result.status === 'fulfilled').value;
+  const duplicates = await Promise.all(
+    [authoring, another].map((service) =>
+      service.decideCandidate(f.secret, f.story.id, {
+        candidateId: candidate.id,
+        expectedStoryRevision: 1,
+        choice: winner.choice,
+      }),
+    ),
+  );
+  assert.deepEqual(duplicates, [winner, winner]);
+});
+
+test('переписывание: гонка с продолжением, старые цель/ревизия и отдельный черновик', async () => {
+  const f = await rewriteFixture();
+  for (const body of [
+    { ...f.rewriteBody, baseChapterId: randomUUID() },
+    { ...f.rewriteBody, expectedStoryRevision: 2 },
+  ])
+    await assert.rejects(
+      authoring.start(f.secret, randomUUID(), body),
+      failure('STORY_CONFLICT'),
+    );
+  const save = {
+    expectedRevision: 1,
+    saveKey: randomUUID(),
+    input: { instructions: 'x'.repeat(10_000) },
+  };
+  const saved = await authoring.saveContinuation(
+    f.secret,
+    f.story.id,
+    save,
+    'rewrite',
+  );
+  assert.deepEqual(
+    await authoring.saveContinuation(f.secret, f.story.id, save, 'rewrite'),
+    saved,
+  );
+  await assert.rejects(
+    async () =>
+      authoring.saveContinuation(
+        f.secret,
+        f.story.id,
+        { ...save, input: { instructions: 'x'.repeat(10_001) } },
+        'rewrite',
+      ),
+    failure('VALIDATION_FAILED'),
+  );
+  const concurrent = await Promise.allSettled(
+    ['А', 'Б'].map((instructions) =>
+      authoring.saveContinuation(
+        f.secret,
+        f.story.id,
+        { expectedRevision: 2, saveKey: randomUUID(), input: { instructions } },
+        'rewrite',
+      ),
+    ),
+  );
+  assert.equal(
+    concurrent.filter((result) => result.status === 'fulfilled').length,
+    1,
+  );
+  const outcomes = await Promise.allSettled([
+    authoring.start(f.secret, randomUUID(), {
+      ...f.rewriteBody,
+      expectedRevision: 3,
+    }),
+    authoring.start(f.secret, randomUUID(), f.continuationBody),
+  ]);
+  assert.equal(
+    outcomes.filter((result) => result.status === 'fulfilled').length,
+    1,
+  );
+  assert.equal(
+    outcomes.find((result) => result.status === 'rejected').reason.code,
+    'GENERATION_ACTIVE',
+  );
+  await processor().process(
+    outcomes.find((result) => result.status === 'fulfilled').value.operation.id,
+  );
+});
+
+test('переписывание: технический сбой/пустой ответ/ошибка БД сохраняют текст, ввод и баланс', async () => {
+  for (const generate of [
+    async () => {
+      throw new Error('Сбой');
+    },
+    async () => ' ',
+    async () => 'Ошибка\u0000записи',
+  ]) {
+    const f = await rewriteFixture();
+    const { operation } = await authoring.start(
+      f.secret,
+      randomUUID(),
+      f.rewriteBody,
+    );
+    await new FirstChapterProcessor(infrastructure, generate).process(
+      operation.id,
+    );
+    assert.equal(
+      (await authoring.findOperation(f.secret, { id: operation.id })).status,
+      'failed',
+    );
+    assert.deepEqual(await authoring.story(f.secret, f.story.id), f.story);
+    const workspace = await authoring.continuation(f.secret, f.story.id);
+    assert.equal(workspace.rewrite.candidate, null);
+    assert.equal(workspace.rewrite.draft.input.instructions, 'Больше диалогов');
+    assert.deepEqual(workspace.balance, {
+      availableChapters: 4,
+      reservedChapters: 0,
+    });
+  }
+});
+
+test('переписывание: ошибка enqueue откатывает всё, неизвестный commit успеха не возвращает резерв', async () => {
+  const f = await rewriteFixture();
+  await infrastructure.queue.deleteQueue(generationQueue);
+  try {
+    await assert.rejects(
+      authoring.start(f.secret, randomUUID(), f.rewriteBody),
+    );
+    const workspace = await authoring.continuation(f.secret, f.story.id);
+    assert.equal(workspace.rewrite.operation, null);
+    assert.deepEqual(workspace.balance, {
+      availableChapters: 4,
+      reservedChapters: 0,
+    });
+  } finally {
+    await infrastructure.queue.createQueue(generationQueue, {
+      retryLimit: 0,
+      expireInSeconds: 60,
+    });
+  }
+  const { operation } = await authoring.start(
+    f.secret,
+    randomUUID(),
+    f.rewriteBody,
+  );
+  let transactions = 0;
+  const database = new Proxy(infrastructure.database, {
+    get(target, key) {
+      if (key === '$transaction')
+        return async (action) => {
+          const result = await target.$transaction(action);
+          if (++transactions === 2) throw new Error('Ответ commit потерян');
+          return result;
+        };
+      return Reflect.get(target, key);
+    },
+  });
+  await new FirstChapterProcessor({ database }, preparedFirstChapter).process(
+    operation.id,
+  );
+  const workspace = await authoring.continuation(f.secret, f.story.id);
+  assert.equal(workspace.rewrite.operation.status, 'succeeded');
+  assert.deepEqual(workspace.balance, {
+    availableChapters: 3,
+    reservedChapters: 0,
+  });
+  assert.equal(
+    await infrastructure.database.chapterCandidate.count({
+      where: { operationId: operation.id },
+    }),
+    1,
+  );
+});
+
+test('переписывание HTTP: чужой кандидат/книга, CSRF, ревизии и возврат после повторного входа', async () => {
+  const f = await rewriteFixture();
+  const other = await fixture();
+  const { workspace, candidate } = await candidateFor(f);
+  const path = `${origin}/api/me/stories/${f.story.id}/rewrite/decision`;
+  const body = {
+    candidateId: candidate.id,
+    expectedStoryRevision: workspace.storyRevision,
+    choice: 'accept',
+  };
+  assert.equal(
+    (await fetch(path, { method: 'PUT', headers, body: JSON.stringify(body) }))
+      .status,
+    401,
+  );
+  const current = await sessions.current(f.secret);
+  const auth = {
+    ...headers,
+    cookie: `fnf_session=${f.secret}`,
+    'x-csrf-token': current.csrfToken,
+  };
+  assert.equal(
+    (
+      await fetch(path, {
+        method: 'PUT',
+        headers: { ...auth, 'x-csrf-token': '' },
+        body: JSON.stringify(body),
+      })
+    ).status,
+    403,
+  );
+  await assert.rejects(
+    authoring.decideCandidate(other.secret, f.story.id, body),
+    failure('RESOURCE_NOT_FOUND'),
+  );
+  await assert.rejects(
+    authoring.decideCandidate(f.secret, f.story.id, {
+      ...body,
+      candidateId: randomUUID(),
+    }),
+    failure('RESOURCE_NOT_FOUND'),
+  );
+  await assert.rejects(
+    authoring.decideCandidate(f.secret, f.story.id, {
+      ...body,
+      expectedStoryRevision: 1,
+    }),
+    failure('STORY_CONFLICT'),
+  );
+  assert.equal(
+    (
+      await fetch(`${origin}/api/me/stories/${f.story.id}/continuation`, {
+        headers: { cookie: `fnf_session=${other.secret}` },
+      })
+    ).status,
+    404,
+  );
+  await sessions.revoke(f.secret);
+  const { secret } = await infrastructure.database.$transaction((transaction) =>
+    sessions.issue(transaction, f.account.id),
+  );
+  assert.equal(
+    (await authoring.continuation(secret, f.story.id)).rewrite.candidate.id,
+    candidate.id,
+  );
+  const signed = await sessions.current(secret);
+  const response = await fetch(path, {
+    method: 'PUT',
+    headers: {
+      ...auth,
+      cookie: `fnf_session=${secret}`,
+      'x-csrf-token': signed.csrfToken,
+    },
+    body: JSON.stringify(body),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal((await response.json()).choice, 'accept');
+});
+
+test('переписывание: готовый кандидат не блокирует другую книгу и выбор во время её генерации', async () => {
+  const f = await rewriteFixture();
+  const { workspace, candidate } = await candidateFor(f);
+  let draft = await authoring.newDraft(f.secret, {
+    expectedRevision: f.draft.revision,
+    saveKey: randomUUID(),
+    language: 'ru',
+  });
+  draft = await authoring.saveDraft(f.secret, {
+    expectedRevision: draft.revision,
+    saveKey: randomUUID(),
+    input: f.input,
+  });
+  const next = await authoring.start(f.secret, randomUUID(), {
+    kind: 'first_chapter',
+    draftId: draft.id,
+    expectedRevision: draft.revision,
+  });
+  await authoring.decideCandidate(f.secret, f.story.id, {
+    candidateId: candidate.id,
+    expectedStoryRevision: workspace.storyRevision,
+    choice: 'keep_current',
+  });
+  assert.equal(
+    (await authoring.workspace(f.secret)).balance.reservedChapters,
+    1,
+  );
+  await processor().process(next.operation.id);
+});
+
+test('переписывание: поздний ответ после lease не создаёт кандидата и не списывается', async () => {
+  const f = await rewriteFixture();
+  const { operation } = await authoring.start(
+    f.secret,
+    randomUUID(),
+    f.rewriteBody,
+  );
+  const entered = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const processing = new FirstChapterProcessor(infrastructure, async () => {
+    entered.resolve();
+    await finish.promise;
+    return 'Поздний вариант';
+  }).process(operation.id);
+  await entered.promise;
+  await infrastructure.database.generationOperation.update({
+    where: { id: operation.id },
+    data: { leaseUntil: new Date(0) },
+  });
+  await processor().recover();
+  finish.resolve();
+  await processing;
+  assert.deepEqual(await authoring.story(f.secret, f.story.id), f.story);
+  assert.equal(
+    (await authoring.continuation(f.secret, f.story.id)).rewrite.candidate,
+    null,
+  );
+});
+
+test('переписывание: ошибка БД при выборе откатывает текст/решение; потерянный commit сверяется', async () => {
+  const f = await rewriteFixture();
+  const { workspace, candidate } = await candidateFor(f);
+  const body = {
+    candidateId: candidate.id,
+    expectedStoryRevision: workspace.storyRevision,
+    choice: 'accept',
+  };
+  const client = new Client({
+    connectionString: readLocalConfiguration().databaseUrl,
+  });
+  await client.connect();
+  try {
+    await client.query(`CREATE FUNCTION qa_checks.reject_rewrite_choice() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'QA rejected chapter update'; END; $$`);
+    await client.query(
+      `CREATE TRIGGER qa_reject_rewrite_choice BEFORE UPDATE ON "Chapter" FOR EACH ROW EXECUTE FUNCTION qa_checks.reject_rewrite_choice()`,
+    );
+    await assert.rejects(authoring.decideCandidate(f.secret, f.story.id, body));
+    assert.equal(
+      (await authoring.continuation(f.secret, f.story.id)).rewrite.candidate
+        .choice,
+      null,
+    );
+    assert.equal(
+      (await authoring.story(f.secret, f.story.id)).chapter.text,
+      f.story.chapter.text,
+    );
+  } finally {
+    await client.query(
+      'DROP TRIGGER IF EXISTS qa_reject_rewrite_choice ON "Chapter"',
+    );
+    await client.query(
+      'DROP FUNCTION IF EXISTS qa_checks.reject_rewrite_choice()',
+    );
+    await client.end();
+  }
+  const database = new Proxy(infrastructure.database, {
+    get(target, key) {
+      if (key === '$transaction')
+        return async (action) => {
+          await target.$transaction(action);
+          throw new Error('Ответ commit выбора потерян');
+        };
+      return Reflect.get(target, key);
+    },
+  });
+  await assert.rejects(
+    new AuthoringService({ database }).decideCandidate(
+      f.secret,
+      f.story.id,
+      body,
+    ),
+  );
+  const decision = await authoring.decideCandidate(f.secret, f.story.id, body);
+  assert.equal(decision.choice, 'accept');
+  assert.equal((await authoring.story(f.secret, f.story.id)).revision, 3);
+  assert.deepEqual(
+    (await authoring.continuation(f.secret, f.story.id)).balance,
+    workspace.balance,
+  );
+  const migration = spawnSync(
+    process.execPath,
+    ['packages/backend/dist/infrastructure/migrate-accounts.js'],
+    { env: process.env, encoding: 'utf8', timeout: 15000 },
+  );
+  assert.equal(migration.status, 0);
+  assert.deepEqual(
+    await authoring.decideCandidate(f.secret, f.story.id, body),
+    decision,
+  );
+});
+
+test(
+  'переписывание: падение настоящего worker во время INSERT кандидата откатывает результат',
+  { timeout: 30000 },
+  async () => {
+    const f = await rewriteFixture();
+    const client = new Client({
+      connectionString: readLocalConfiguration().databaseUrl,
+    });
+    const workers = [];
+    function start() {
+      const worker = spawn(
+        process.execPath,
+        [
+          fileURLToPath(
+            new URL('../../../worker/dist/main.js', import.meta.url),
+          ),
+        ],
+        {
+          env: { ...process.env, FNF_DEV_FIRST_CHAPTER: '1' },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      worker.stdout.resume();
+      worker.stderr.resume();
+      workers.push(worker);
+      return worker;
+    }
+    async function stop(worker) {
+      if (worker.exitCode === null && worker.signalCode === null) {
+        const exit = once(worker, 'exit');
+        worker.kill('SIGKILL');
+        await exit;
+      }
+    }
+    await client.connect();
+    try {
+      await client.query('SELECT pg_advisory_lock(76141079)');
+      await client.query(`CREATE FUNCTION qa_checks.hold_candidate() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN PERFORM pg_advisory_xact_lock(76141079); RETURN NEW; END; $$`);
+      await client.query(
+        'CREATE TRIGGER qa_hold_candidate BEFORE INSERT ON "ChapterCandidate" FOR EACH ROW EXECUTE FUNCTION qa_checks.hold_candidate()',
+      );
+      const { operation } = await authoring.start(
+        f.secret,
+        randomUUID(),
+        f.rewriteBody,
+      );
+      const first = start();
+      let blocked = false;
+      const deadline = Date.now() + 10000;
+      while (Date.now() < deadline) {
+        const locks = await client.query(
+          "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = 76141079 AND NOT granted",
+        );
+        if (locks.rowCount) {
+          blocked = true;
+          break;
+        }
+        await setTimeout(25);
+      }
+      assert.ok(blocked, 'Worker должен дойти до настоящего INSERT кандидата');
+      await stop(first);
+      await client.query('SELECT pg_advisory_unlock(76141079)');
+      assert.equal(
+        await infrastructure.database.chapterCandidate.count({
+          where: { operationId: operation.id },
+        }),
+        0,
+      );
+      assert.deepEqual(await authoring.story(f.secret, f.story.id), f.story);
+      await infrastructure.database.generationOperation.update({
+        where: { id: operation.id },
+        data: { leaseUntil: new Date(0) },
+      });
+      start();
+      const recovered = Date.now() + 10000;
+      while (Date.now() < recovered) {
+        const current = await authoring.findOperation(f.secret, {
+          id: operation.id,
+        });
+        if (current.status === 'failed') break;
+        await setTimeout(25);
+      }
+      assert.equal(
+        (await authoring.findOperation(f.secret, { id: operation.id })).failure,
+        'WORKER_INTERRUPTED',
+      );
+      assert.deepEqual(
+        (await authoring.continuation(f.secret, f.story.id)).balance,
+        { availableChapters: 4, reservedChapters: 0 },
+      );
+    } finally {
+      for (const worker of workers) await stop(worker);
+      await client.query('SELECT pg_advisory_unlock_all()');
+      await client.query(
+        'DROP TRIGGER IF EXISTS qa_hold_candidate ON "ChapterCandidate"',
+      );
+      await client.query('DROP FUNCTION IF EXISTS qa_checks.hold_candidate()');
+      await client.end();
+    }
+  },
+);
+
 test('продолжение: несколько последовательных глав, очистка черновика и replay после успеха', async () => {
   const f = await continuationFixture(4, '');
   let body = f.continuationBody;

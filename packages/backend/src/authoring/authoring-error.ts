@@ -3,6 +3,8 @@ export class AuthoringError extends Error {
     readonly code:
       | 'DRAFT_CONFLICT'
       | 'STORY_CONFLICT'
+      | 'CANDIDATE_PENDING'
+      | 'CANDIDATE_DECISION_CONFLICT'
       | 'DRAFT_LOCKED'
       | 'DRAFT_COMPLETED'
       | 'IDEMPOTENCY_KEY_CONFLICT'

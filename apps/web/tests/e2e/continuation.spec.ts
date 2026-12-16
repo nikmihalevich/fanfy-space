@@ -136,7 +136,6 @@ test('продолжение: результат появляется на ме�
   ).toBeVisible();
   const waiting = await page.getByRole('article').boundingBox();
   api.finish();
-  await page.getByRole('button', { name: 'Проверить состояние' }).click();
   await expect(
     page.getByText('Вторая сохранённая глава у маяка.'),
   ).toBeVisible();
@@ -231,7 +230,6 @@ test('продолжение: технический неуспех сохран
     page.getByText('Создаётся глава 2', { exact: true }),
   ).toBeVisible();
   api.finish(true);
-  await page.getByRole('button', { name: 'Проверить состояние' }).click();
   await expect(page.getByLabel('Что произойдёт дальше?')).toHaveValue(
     'Дойти до маяка.',
   );
@@ -260,10 +258,10 @@ test('продолжение: потерянное подтверждение а
     'Новая сохранённая версия',
   );
   await expect(
-    page.getByRole('button', { name: 'Проверить прежний запрос' }),
+    page.getByRole('button', { name: 'Проверить сохранение' }),
   ).toBeVisible();
   expect(api.saves).toHaveLength(1);
-  await page.getByRole('button', { name: 'Проверить прежний запрос' }).click();
+  await page.getByRole('button', { name: 'Проверить сохранение' }).click();
   await expect(page.locator('#continuation-save')).toHaveText('Сохранено');
   expect(api.saves).toHaveLength(2);
   expect(api.saves[0]).toEqual(api.saves[1]);

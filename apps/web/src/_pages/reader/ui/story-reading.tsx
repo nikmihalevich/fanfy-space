@@ -20,6 +20,7 @@ export function StoryReading({
   story,
   chapterAlias,
   renderChapter,
+  afterChapter,
 }: {
   story: ReadingStory;
   chapterAlias?: { from: string; to: string };
@@ -28,6 +29,7 @@ export function StoryReading({
     navigation: ReactNode,
     heading: Ref<HTMLHeadingElement>,
   ) => ReactNode;
+  afterChapter?: ReactNode;
 }) {
   const params = useSearchParams();
   const requested = params.get('chapter');
@@ -48,6 +50,17 @@ export function StoryReading({
       openContents={openContents}
     />
   );
+  const content =
+    chapter &&
+    (renderChapter?.(String(chapter.id), navigation, heading) ?? (
+      <ReaderChapter
+        chapter={chapter}
+        index={index}
+        count={story.chapters.length}
+        headingRef={heading}
+        navigation={navigation}
+      />
+    ));
 
   return chapter ? (
     <ReadingLayout
@@ -71,14 +84,13 @@ export function StoryReading({
         />
       }
     >
-      {renderChapter?.(String(chapter.id), navigation, heading) ?? (
-        <ReaderChapter
-          chapter={chapter}
-          index={index}
-          count={story.chapters.length}
-          headingRef={heading}
-          navigation={navigation}
-        />
+      {afterChapter ? (
+        <div className="min-w-0 space-y-6">
+          {content}
+          {afterChapter}
+        </div>
+      ) : (
+        content
       )}
     </ReadingLayout>
   ) : (

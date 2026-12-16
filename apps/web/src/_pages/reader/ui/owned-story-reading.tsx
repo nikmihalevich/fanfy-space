@@ -11,12 +11,16 @@ import type {
 import { useCopy } from '@/shared/lib/i18n';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
-import { Skeleton } from '@/shared/ui/skeleton';
 import { continuationCopy } from '../config/continuation-copy';
+import { rewriteCopy } from '../config/rewrite-copy';
 import { ownedReaderCopy } from '../config/owned-reader-copy';
 import { useContinuationDraft } from '../model/use-continuation-draft';
+import { useCandidateDecision } from '../model/use-candidate-decision';
+import { useAuthoringMode } from '../model/use-authoring-mode';
+import { ChapterCandidate } from './chapter-candidate';
 import { StoryReading } from './story-reading';
 import { ContinuationForm } from './continuation-form';
+import { ContinuationPendingChapter } from './continuation-pending-chapter';
 
 export function OwnedStoryReading({
   story,
@@ -33,12 +37,54 @@ export function OwnedStoryReading({
 }) {
   const t = useCopy(continuationCopy);
   const first = useCopy(ownedReaderCopy);
+  const r = useCopy(rewriteCopy);
   const router = useRouter();
   const params = useSearchParams();
   const [accepted, setAccepted] = useState<{
     operation: GenerationOperation;
     previousId: string | null;
   } | null>(null);
+  const { rewriting, chooseRewrite } = useAuthoringMode(
+    workspace.accountId,
+    story.id,
+    workspace.rewrite?.operation?.status === 'failed',
+  );
+  const [acceptedRewrite, setAcceptedRewrite] = useState<{
+    operation: GenerationOperation;
+    previousId: string | null;
+  } | null>(null);
+  const rewriteOperation =
+    acceptedRewrite &&
+    (workspace.rewrite?.operation?.id ?? null) === acceptedRewrite.previousId
+      ? acceptedRewrite.operation
+      : workspace.rewrite?.operation;
+  const rewriteActive = Boolean(
+    rewriteOperation && ['queued', 'running'].includes(rewriteOperation.status),
+  );
+  const rewriteFailed = rewriteOperation?.status === 'failed';
+  const candidate = workspace.rewrite?.candidate ?? null;
+  const decision = useCandidateDecision(
+    workspace.accountId,
+    story.id,
+    workspace.storyRevision,
+    candidate,
+    csrf,
+    () => {
+      chooseRewrite(false);
+      refresh();
+    },
+    reload,
+  );
+  const pendingCandidate =
+    candidate && !candidate.choice && decision.settled?.id !== candidate.id
+      ? candidate
+      : null;
+  // После commit выбора текст уже известен, но запуску нужна обновлённая серверная ревизия.
+  const settling = Boolean(
+    decision.settled &&
+    candidate?.id === decision.settled.id &&
+    candidate.choice !== decision.settled.choice,
+  );
   const operation =
     accepted && (workspace.operation?.id ?? null) === accepted.previousId
       ? accepted.operation
@@ -54,9 +100,42 @@ export function OwnedStoryReading({
     });
     refresh();
   });
-  const chapters = story.chapters.length
+  const rewriteModel = useContinuationDraft(
+    {
+      ...workspace,
+      draft: workspace.rewrite?.draft ?? null,
+      operation: workspace.rewrite?.operation ?? null,
+    },
+    csrf,
+    reload,
+    (operation) => {
+      setAcceptedRewrite({
+        operation,
+        previousId: workspace.rewrite?.operation?.id ?? null,
+      });
+      router.push(
+        `/stories/${story.id}/?chapter=${workspace.latestChapterId}`,
+        { scroll: false },
+      );
+      refresh();
+    },
+    'rewrite',
+  );
+  const rewriteMode = rewriteModel.pendingStart
+    ? true
+    : model.pendingStart
+      ? false
+      : rewriting;
+  const savedChapters = story.chapters.length
     ? story.chapters
     : [{ ...story.chapter, number: 1, operationId: null }];
+  const chapters = savedChapters.map((chapter) =>
+    decision.settled?.choice === 'accept' &&
+    decision.settled.id === candidate?.id &&
+    decision.settled.chapterId === chapter.id
+      ? { ...chapter, text: decision.settled.text }
+      : chapter,
+  );
   const latest = chapters.at(-1)!;
   const resultId = operation?.result?.chapterId;
   const requested = params.get('chapter');
@@ -82,101 +161,141 @@ export function OwnedStoryReading({
         ]
       : [];
   return (
-    <>
-      <StoryReading
-        story={{
-          id: story.id,
-          ...story.input,
-          chapters: [
-            ...chapters.map((chapter) => ({
-              id: chapter.id,
-              title:
-                chapter.number === 1
-                  ? first('chapter')
-                  : t('chapter', { number: chapter.number }),
-              body: chapter.text,
-            })),
-            ...future,
-          ],
-        }}
-        chapterAlias={
-          historicalResult && requested
-            ? { from: requested, to: historicalResult.id }
-            : operation && resultId
-              ? { from: operation.id, to: resultId }
-              : undefined
-        }
-        renderChapter={(id, navigation, heading) =>
-          id === operation?.id ? (
-            <article
-              className="space-y-6 rounded-2xl border border-border bg-background p-4 sm:p-8"
-              aria-busy={active}
-              aria-labelledby="chapter-heading"
+    <StoryReading
+      story={{
+        id: story.id,
+        ...story.input,
+        chapters: [
+          ...chapters.map((chapter) => ({
+            id: chapter.id,
+            title:
+              chapter.number === 1
+                ? first('chapter')
+                : t('chapter', { number: chapter.number }),
+            body: chapter.text,
+          })),
+          ...future,
+        ],
+      }}
+      chapterAlias={
+        historicalResult && requested
+          ? { from: requested, to: historicalResult.id }
+          : operation && resultId
+            ? { from: operation.id, to: resultId }
+            : undefined
+      }
+      renderChapter={(id, navigation, heading) =>
+        pendingCandidate && id === pendingCandidate.chapterId ? (
+          <ChapterCandidate
+            key={pendingCandidate.id}
+            candidate={pendingCandidate}
+            title={t('chapter', { number: latest.number })}
+            navigation={navigation}
+            heading={heading}
+            decision={decision}
+          />
+        ) : operation && id === operation.id ? (
+          <ContinuationPendingChapter
+            operation={operation}
+            nextNumber={workspace.nextChapterNumber}
+            navigation={navigation}
+            heading={heading}
+            refresh={refresh}
+          />
+        ) : undefined
+      }
+      afterChapter={
+        <>
+          {(decision.status !== 'idle' || settling) && (
+            <Notice
+              role={decision.status === 'busy' || settling ? 'status' : 'alert'}
             >
-              <div className="mx-auto max-w-[68ch] space-y-6">
-                {navigation}
-                <h2
-                  id="chapter-heading"
-                  ref={heading}
-                  tabIndex={-1}
-                  className="text-2xl font-medium"
-                >
-                  {t('chapter', {
-                    number:
-                      operation.chapterNumber ?? workspace.nextChapterNumber,
-                  })}
-                </h2>
-                {failed ? (
-                  <Notice role="status">{t('failed')}</Notice>
-                ) : (
-                  <>
-                    <p role="status">
-                      {t('waiting', {
-                        number:
-                          operation.chapterNumber ??
-                          workspace.nextChapterNumber,
-                      })}
-                    </p>
-                    <p className="text-muted-foreground">{t('leave')}</p>
-                    <div aria-hidden="true" className="space-y-3">
-                      <Skeleton className="h-4 w-full" />
-                      <Skeleton className="h-4 w-4/5" />
-                    </div>
-                    <Button variant="outline" onClick={refresh}>
-                      {first('refresh')}
-                    </Button>
-                  </>
+              <p>
+                {r(
+                  decision.status === 'busy' || settling
+                    ? 'deciding'
+                    : decision.status === 'storage'
+                      ? 'storage'
+                      : decision.status === 'conflict'
+                        ? 'decisionConflict'
+                        : 'decisionUnknown',
                 )}
-              </div>
-            </article>
-          ) : undefined
-        }
-      />
-      {active ? (
-        !waiting && (
-          <Notice role="status">
-            <p>
-              {t('waiting', {
-                number: operation?.chapterNumber ?? workspace.nextChapterNumber,
-              })}
-            </p>
-            <Link
-              href={`/stories/${story.id}/?chapter=${operation?.id}`}
-              className={buttonVariants({ variant: 'outline' })}
-            >
-              {t('openWaiting')}
-            </Link>
-          </Notice>
-        )
-      ) : onLatest || (waiting && failed) ? (
-        <ContinuationForm
-          model={model}
-          available={workspace.balance.availableChapters}
-          reserved={workspace.balance.reservedChapters}
-          failed={failed}
-          reload={reload}
-        />
-      ) : null}
-    </>
+              </p>
+              {decision.status === 'uncertain' && (
+                <Button
+                  variant="outline"
+                  onClick={() => void decision.decide()}
+                >
+                  {r('check')}
+                </Button>
+              )}
+              {decision.status === 'conflict' && (
+                <Button variant="outline" onClick={reload}>
+                  {r('reload')}
+                </Button>
+              )}
+            </Notice>
+          )}
+          {rewriteActive ? (
+            <Notice role="status">
+              <p>{r('waiting')}</p>
+              <p className="text-sm text-muted-foreground">{t('leave')}</p>
+              {!onLatest && (
+                <Link
+                  href={`/stories/${story.id}/?chapter=${latest.id}`}
+                  className={buttonVariants({ variant: 'outline' })}
+                >
+                  {t('openWaiting')}
+                </Link>
+              )}
+              <Button variant="outline" onClick={refresh}>
+                {first('refresh')}
+              </Button>
+            </Notice>
+          ) : pendingCandidate ||
+            settling ||
+            decision.status !== 'idle' ? null : active ? (
+            !waiting && (
+              <Notice role="status">
+                <p>
+                  {t('waiting', {
+                    number:
+                      operation?.chapterNumber ?? workspace.nextChapterNumber,
+                  })}
+                </p>
+                <Link
+                  href={`/stories/${story.id}/?chapter=${operation?.id}`}
+                  className={buttonVariants({ variant: 'outline' })}
+                >
+                  {t('openWaiting')}
+                </Link>
+              </Notice>
+            )
+          ) : onLatest || (waiting && failed) ? (
+            <ContinuationForm
+              model={rewriteMode ? rewriteModel : model}
+              available={workspace.balance.availableChapters}
+              reserved={workspace.balance.reservedChapters}
+              failed={rewriteMode ? rewriteFailed : failed}
+              reload={reload}
+              kind={rewriteMode ? 'rewrite' : 'continuation'}
+              chapterNumber={
+                rewriteMode ? latest.number : workspace.nextChapterNumber
+              }
+              switchDisabled={
+                model.launching ||
+                rewriteModel.launching ||
+                Boolean(model.pendingStart || rewriteModel.pendingStart)
+              }
+              onSwitch={
+                workspace.rewrite
+                  ? () => chooseRewrite(!rewriteMode)
+                  : undefined
+              }
+            />
+          ) : null}
+        </>
+      }
+    />
   );
 }

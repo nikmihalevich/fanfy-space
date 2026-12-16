@@ -1,5 +1,17 @@
 import type { Catalog } from '@/shared/lib/i18n';
 export const ownedCollectionCopy = {
+  rewriting: [
+    'Готовим другой вариант',
+    'Preparing another version',
+    'Preparando otra versión',
+    'Preparando outra versão',
+  ],
+  candidatePending: [
+    'Новый вариант ждёт выбора',
+    'New version awaits your choice',
+    'La nueva versión espera tu elección',
+    'A nova versão aguarda sua escolha',
+  ],
   continuing: [
     'Создаётся глава {number}',
     'Creating chapter {number}',

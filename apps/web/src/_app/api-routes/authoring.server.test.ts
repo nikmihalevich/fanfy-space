@@ -133,3 +133,32 @@ test('продолжение передаёт только проверенны�
   expect(invalid.status).toBe(400);
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+test('переписывание и выбор проходят только по фиксированным защищённым PUT-путям', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => Response.json({}));
+  vi.stubGlobal('fetch', fetcher);
+  const id = '00000000-0000-4000-8000-000000000001';
+  for (const [action, suffix] of [
+    ['save-rewrite', '/rewrite'],
+    ['decide-candidate', '/rewrite/decision'],
+  ]) {
+    const response = await authoringBridge(
+      request(`${action}/?id=${id}`, {
+        method: 'PUT',
+        headers: {
+          Origin: 'http://127.0.0.1:3000',
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      }),
+      context(action!),
+    );
+    expect(response.status).toBe(200);
+    expect(fetcher.mock.lastCall?.[0]).toBe(
+      `http://127.0.0.1:3400/api/me/stories/${id}${suffix}`,
+    );
+    expect(
+      (await authoringBridge(request(`${action}/?id=${id}`), context(action!)))
+        .status,
+    ).toBe(404);
+  }
+});

@@ -34,7 +34,11 @@ const poll = (value: ReadingResult) =>
     (value.operation &&
       ['queued', 'running'].includes(value.operation.status)) ||
     (value.continuation?.operation &&
-      ['queued', 'running'].includes(value.continuation.operation.status)),
+      ['queued', 'running'].includes(value.continuation.operation.status)) ||
+    (value.continuation?.rewrite?.operation &&
+      ['queued', 'running'].includes(
+        value.continuation.rewrite.operation.status,
+      )),
   );
 
 export function OwnedReader({

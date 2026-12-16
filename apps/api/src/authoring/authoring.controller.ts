@@ -116,4 +116,29 @@ export class AuthoringController {
       cursor === undefined ? undefined : uuid(cursor),
     );
   }
+  @Put('/me/stories/:id/rewrite')
+  saveRewrite(
+    @Req() request: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.authoring.saveContinuation(
+      this.secret(request, true),
+      uuid(id),
+      body,
+      'rewrite',
+    );
+  }
+  @Put('/me/stories/:id/rewrite/decision')
+  decideCandidate(
+    @Req() request: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.authoring.decideCandidate(
+      this.secret(request, true),
+      uuid(id),
+      body,
+    );
+  }
 }

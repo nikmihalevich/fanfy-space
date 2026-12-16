@@ -60,6 +60,8 @@ model GenerationOperation {
   targetStory       Story?             @relation("ContinuationTarget", fields: [targetStoryId, accountId], references: [id, accountId], onDelete: Restrict)
   resultChapter     Chapter?           @relation(fields: [resultChapterId, targetStoryId], references: [id, storyId], onDelete: Restrict)
   continuationDraft ContinuationDraft?
+  rewriteDraft      RewriteDraft?
+  candidate         ChapterCandidate?
 
   @@unique([accountId, requestKey])
   @@unique([resultChapterId, targetStoryId])
@@ -95,6 +97,8 @@ model Story {
   operation         GenerationOperation   @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
   chapters          Chapter[]
   continuationDraft ContinuationDraft?
+  rewriteDraft      RewriteDraft?
+  candidates        ChapterCandidate[]
   continuations     GenerationOperation[] @relation("ContinuationTarget")
 
   @@unique([operationId, accountId])
@@ -123,9 +127,44 @@ model Chapter {
   text            String
   story           Story                @relation(fields: [storyId], references: [id], onDelete: Restrict)
   resultOperation GenerationOperation?
+  candidates      ChapterCandidate[]
 
   @@unique([storyId, number])
   @@unique([id, storyId])
+}
+
+model RewriteDraft {
+  storyId     String               @id @db.Uuid
+  accountId   String               @db.Uuid
+  id          String               @unique @default(uuid()) @db.Uuid
+  revision    Int                  @default(1)
+  saveKey     String               @db.Uuid
+  input       Json
+  operationId String?              @unique @db.Uuid
+  story       Story                @relation(fields: [storyId, accountId], references: [id, accountId], onDelete: Restrict)
+  operation   GenerationOperation? @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
+
+  @@unique([storyId, accountId])
+  @@unique([operationId, accountId])
+}
+
+model ChapterCandidate {
+  id                    String              @id @default(uuid()) @db.Uuid
+  accountId             String              @db.Uuid
+  storyId               String              @db.Uuid
+  chapterId             String              @db.Uuid
+  operationId           String              @unique @db.Uuid
+  expectedStoryRevision Int
+  originalText          String
+  text                  String
+  choice                String?
+  createdAt             DateTime            @default(now()) @db.Timestamptz(3)
+  decidedAt             DateTime?           @db.Timestamptz(3)
+  story                 Story               @relation(fields: [storyId, accountId], references: [id, accountId], onDelete: Restrict)
+  chapter               Chapter             @relation(fields: [chapterId, storyId], references: [id, storyId], onDelete: Restrict)
+  operation             GenerationOperation @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
+
+  @@unique([operationId, accountId])
 }
 
 model Session {
