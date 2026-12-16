@@ -2,6 +2,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { health } from './health';
+vi.mock('server-only', () => ({}));
 
 afterEach(() => vi.unstubAllEnvs());
 

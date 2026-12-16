@@ -13,7 +13,7 @@ import { notifySessionChange } from '@/shared/lib/session-events';
 
 const bridge = '/api/dev/auth/';
 
-export function DevLoginPanel() {
+export function DevLoginPanel({ stage = false }: { stage?: boolean }) {
   const token = useRef('');
   const [hasToken, setHasToken] = useState(false);
   const [session, setSession] = useState<AuthenticatedSession | null>(null);
@@ -46,7 +46,9 @@ export function DevLoginPanel() {
           setMessage('Сессия активна. Можно перейти к своим историям.');
         } else {
           setMessage(
-            'Вход выполняется только после нажатия кнопки. Если ссылки нет, создайте новую командой npm run server:dev:login.',
+            stage
+              ? 'Подтвердите вход кнопкой. Если ссылки нет, запросите её у администратора стенда.'
+              : 'Вход выполняется только после нажатия кнопки. Если ссылки нет, создайте новую командой npm run server:dev:login.',
           );
         }
       } catch {
@@ -65,7 +67,7 @@ export function DevLoginPanel() {
       active = false;
       window.removeEventListener('hashchange', captureLink);
     };
-  }, []);
+  }, [stage]);
 
   async function login() {
     if (busy || !token.current) return;
@@ -134,7 +136,14 @@ export function DevLoginPanel() {
   }
 
   return (
-    <section className="space-y-4" aria-label="Подтверждение локального входа">
+    <section
+      className="space-y-4"
+      aria-label={
+        stage
+          ? 'Подтверждение тестового входа'
+          : 'Подтверждение локального входа'
+      }
+    >
       <Notice
         tone={failed ? 'danger' : 'neutral'}
         role={failed ? 'alert' : 'status'}

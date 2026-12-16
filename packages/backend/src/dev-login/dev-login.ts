@@ -9,14 +9,20 @@ import type { createDatabase } from '../infrastructure/database.js';
 
 type Database = ReturnType<typeof createDatabase>;
 
-export async function issueDevLogin(database: Database, webOrigin: string) {
+export async function issueDevLogin(
+  database: Database,
+  webOrigin: string,
+  identityId = 'local',
+) {
   return database.$transaction(async (transaction) => {
     // Сериализуем только создание фиксированной локальной личности.
     await transaction.$executeRaw`SELECT pg_advisory_xact_lock(76141001)`;
     let identity = await transaction.devLoginIdentity.findUnique({
-      where: { id: 'local' },
+      where: { id: identityId },
     });
     if (!identity) {
+      if (identityId !== 'local')
+        throw new Error('Тестовый аккаунт не подготовлен.');
       const account = await transaction.account.create({ data: {} });
       identity = await transaction.devLoginIdentity.create({
         data: { id: 'local', accountId: account.id },

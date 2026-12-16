@@ -1,52 +1,19 @@
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   createDatabase,
-  readLocalConfiguration,
+  readServerConfiguration,
 } from '../infrastructure/index.js';
-import { hashSecret } from '../accounts/session-secrets.js';
+import { changeRole } from './change-role.js';
 
 async function run() {
   const [action, accountId] = z
     .tuple([z.enum(['grant', 'revoke']), z.uuid().toLowerCase()])
     .parse(process.argv.slice(2));
-  const role = action === 'grant' ? 'admin' : 'user';
-  const db = createDatabase(readLocalConfiguration().databaseUrl);
+  const db = createDatabase(readServerConfiguration().databaseUrl);
   try {
-    const changed = await db.$transaction(async (tx) => {
-      const accounts = await tx.$queryRaw<
-        { id: string }[]
-      >`SELECT id FROM "Account" WHERE id=${accountId}::uuid FOR UPDATE`;
-      if (!accounts.length) throw new Error();
-      const current = await tx.accountAccess.findUnique({
-        where: { accountId },
-      });
-      if ((current?.role ?? 'user') === role) return false;
-      await tx.accountAccess.upsert({
-        where: { accountId },
-        create: { accountId, role },
-        update: { role },
-      });
-      await tx.session.updateMany({
-        where: { accountId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
-      const revision =
-        1 +
-        (await tx.adminAction.count({
-          where: { targetId: accountId, actorId: null },
-        }));
-      await tx.adminAction.create({
-        data: {
-          action,
-          targetId: accountId,
-          revision,
-          requestKey: randomUUID(),
-          fingerprint: hashSecret(`${accountId}:${role}:${revision}`),
-        },
-      });
-      return true;
-    });
+    const changed = await db.$transaction((tx) =>
+      changeRole(tx, action, accountId),
+    );
     console.log(
       changed ? 'Роль изменена, сессии завершены.' : 'Роль уже установлена.',
     );
@@ -56,7 +23,7 @@ async function run() {
 }
 run().catch(() => {
   console.error(
-    'Не удалось изменить роль. Проверьте UUID существующего аккаунта и локальную БД.',
+    'Не удалось изменить роль. Проверьте UUID существующего аккаунта и БД.',
   );
   process.exitCode = 1;
 });

@@ -1,6 +1,6 @@
 import {
   createDatabase,
-  readLocalConfiguration,
+  readServerConfiguration,
 } from '../infrastructure/index.js';
 import { checkCounters, rebuildCounters } from './counters.js';
 import { populateDictionary } from './populate.js';
@@ -9,7 +9,7 @@ async function run() {
   const mode = process.argv[2];
   if (mode !== 'check' && mode !== 'rebuild' && mode !== 'seed')
     throw new Error('Неизвестный режим');
-  const db = createDatabase(readLocalConfiguration().databaseUrl);
+  const db = createDatabase(readServerConfiguration().databaseUrl);
   try {
     if (mode === 'seed') {
       console.log(JSON.stringify(await db.$transaction(populateDictionary)));
@@ -30,6 +30,6 @@ async function run() {
 }
 
 run().catch(() => {
-  console.error('Не удалось выполнить обслуживание локального каталога.');
+  console.error('Не удалось выполнить обслуживание каталога.');
   process.exitCode = 1;
 });

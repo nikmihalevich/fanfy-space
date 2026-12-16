@@ -10,7 +10,11 @@ import type { Request, Response } from 'express';
 
 export function protectLocalRequest(request: Request) {
   // Не доверяем Host/Forwarded из DNS rebinding и не включаем trust proxy.
-  if (request.headers.host !== `127.0.0.1:${request.socket.localPort}`) {
+  const expected =
+    process.env.FNF_SERVER_MODE === 'stage'
+      ? new URL(readSessionConfiguration().apiOrigin).host
+      : `127.0.0.1:${request.socket.localPort}`;
+  if (request.headers.host !== expected) {
     throw new AccessError('CSRF_REJECTED', 403);
   }
 }
@@ -18,7 +22,11 @@ export function protectLocalRequest(request: Request) {
 export function protectOrigin(request: Request) {
   protectLocalRequest(request);
   const { webOrigin, apiOrigin } = readSessionConfiguration();
-  if (![webOrigin, apiOrigin].includes(request.get('origin') ?? '')) {
+  const origin = request.get('origin');
+  if (
+    origin !== webOrigin &&
+    (process.env.FNF_SERVER_MODE === 'stage' || origin !== apiOrigin)
+  ) {
     throw new AccessError('CSRF_REJECTED', 403);
   }
   if (request.get('sec-fetch-site') === 'cross-site') {
@@ -43,7 +51,9 @@ const cookieOptions = {
   httpOnly: true,
   sameSite: 'lax' as const,
   path: '/',
-  secure: false,
+  get secure() {
+    return process.env.FNF_SERVER_MODE === 'stage';
+  },
 };
 export function setSessionCookie(response: Response, secret: string) {
   response.cookie(sessionCookieName, secret, {

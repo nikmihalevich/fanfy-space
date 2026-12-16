@@ -1,20 +1,19 @@
-import { readLocalConfiguration } from '@fanfy/backend/infrastructure';
+import { readServerConfiguration } from '@fanfy/backend/infrastructure';
 import { createApi } from './bootstrap.js';
 
 try {
-  const configuration = readLocalConfiguration();
+  const configuration = readServerConfiguration();
   const app = await createApi();
   app.enableShutdownHooks();
   try {
-    await app.listen(configuration.apiPort, '127.0.0.1');
-    console.log(`API готов: http://127.0.0.1:${configuration.apiPort}`);
+    const host = configuration.stage ? '0.0.0.0' : '127.0.0.1';
+    await app.listen(configuration.apiPort, host);
+    console.log(`API готов: http://${host}:${configuration.apiPort}`);
   } catch {
     await app.close();
     throw new Error('Ошибка запуска API.');
   }
 } catch {
-  console.error(
-    'API не запущен. Проверьте локальный режим, БД, миграции и порт.',
-  );
+  console.error('API не запущен. Проверьте режим, БД, миграции и порт.');
   process.exitCode = 1;
 }

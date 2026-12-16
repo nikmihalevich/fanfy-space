@@ -1,6 +1,47 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readLocalConfiguration } from '@fanfy/backend/infrastructure';
+import {
+  readLocalConfiguration,
+  readServerConfiguration,
+} from '@fanfy/backend/infrastructure';
+import { readSessionConfiguration } from '@fanfy/backend/accounts';
+
+test('stage изолирует БД, требует production и точную пару origin', () => {
+  const stage = {
+    NODE_ENV: 'production',
+    FNF_SERVER_MODE: 'stage',
+    FNF_DATABASE_URL: 'postgresql://test:synthetic@db-stage:5432/fanfy_stage',
+    FNF_AUTH_WEB_ORIGIN: 'https://stage.example',
+    FNF_INTERNAL_API_ORIGIN: 'http://api-test:3400',
+  };
+  assert.throws(() => readLocalConfiguration(stage));
+  assert.equal(readServerConfiguration(stage).stage, true);
+  assert.equal(
+    readSessionConfiguration(stage).apiOrigin,
+    stage.FNF_INTERNAL_API_ORIGIN,
+  );
+  for (const override of [
+    { NODE_ENV: 'development' },
+    { FNF_SERVER_MODE: 'production' },
+    { FNF_DEV_LOGIN: '1' },
+    { FNF_SERVER_QA: '1' },
+    { FNF_AUTH_WEB_ORIGIN: 'http://stage.example' },
+    { FNF_INTERNAL_API_ORIGIN: 'http://127.0.0.1:3400' },
+    { FNF_INTERNAL_API_ORIGIN: 'http://service:3400/path' },
+    ...[
+      'fanfy_next_dev',
+      'fanfy_next_qa',
+      'fanfy_stage?host=x',
+      'production',
+    ].map((db) => ({
+      FNF_DATABASE_URL: stage.FNF_DATABASE_URL.replace('fanfy_stage', db),
+    })),
+  ])
+    assert.throws(
+      () => readSessionConfiguration({ ...stage, ...override }),
+      (error) => !error.message.includes('synthetic'),
+    );
+});
 
 const valid = {
   FNF_SERVER_MODE: 'local',

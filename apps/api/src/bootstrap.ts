@@ -1,5 +1,4 @@
 import 'reflect-metadata';
-import { readLocalConfiguration } from '@fanfy/backend/infrastructure';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
@@ -10,7 +9,6 @@ import { ApiErrorFilter } from './access/api-error.filter.js';
 import type { Request, Response, NextFunction } from 'express';
 
 export async function createApi() {
-  readLocalConfiguration();
   readSessionConfiguration();
   const app = await NestFactory.create<NestExpressApplication>(
     {

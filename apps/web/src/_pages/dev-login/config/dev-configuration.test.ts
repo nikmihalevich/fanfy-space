@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { readDevWebConfiguration } from './dev-configuration';
+vi.mock('server-only', () => ({}));
 
 afterEach(() => vi.unstubAllEnvs());
 

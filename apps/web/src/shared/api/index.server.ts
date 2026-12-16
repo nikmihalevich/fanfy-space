@@ -1,4 +1,5 @@
 import 'server-only';
+export { readStageConfiguration } from './stage-configuration';
 
 import { cache } from 'react';
 import * as client from './server-story-client';

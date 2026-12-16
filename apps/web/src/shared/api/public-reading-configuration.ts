@@ -1,4 +1,8 @@
+import { readStageConfiguration } from './stage-configuration';
+
 export function publicReadingOrigin() {
+  if (process.env.FNF_SERVER_MODE === 'stage')
+    return readStageConfiguration()?.apiOrigin ?? null;
   if (
     process.env.NODE_ENV === 'production' ||
     process.env.FNF_SERVER_MODE !== 'local'

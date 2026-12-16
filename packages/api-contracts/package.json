@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./stage": {
+      "types": "./dist/stage.d.ts",
+      "default": "./dist/stage.js"
+    },
     "./admin": {
       "types": "./dist/admin.d.ts",
       "default": "./dist/admin.js"

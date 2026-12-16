@@ -21,9 +21,7 @@ export function createQueue(
     console.error('Ошибка соединения или обработки очереди Fanfy.');
   });
   queue.on('warning', () => {
-    console.warn(
-      'Предупреждение очереди Fanfy; проверьте состояние локальной БД.',
-    );
+    console.warn('Предупреждение очереди Fanfy; проверьте состояние БД.');
   });
   return queue;
 }

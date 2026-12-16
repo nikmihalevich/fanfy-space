@@ -20,3 +20,11 @@ test-results
 **/.env*
 **/dist
 packages/backend/src/generated
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.log
+**/*.dump
+**/*.tsbuildinfo
+**/.npmrc
+**/*.db

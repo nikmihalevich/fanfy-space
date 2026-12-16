@@ -5,6 +5,8 @@
 
 ## Текущее состояние
 
+- Закрытый [Stage в Dokploy](docs/dokploy-stage.md): Web, API и Worker из одного Dockerfile, отдельная постоянная PostgreSQL 17. Запуск вручную.
+
 - Готовы frontend-каркас, библиотека, читалка, «Мои истории», UI kit Tabula,
   четыре языка интерфейса и изолированный авторский dev-просмотр.
 - Реализована техническая основа NestJS/Express API и отдельного worker:
@@ -113,7 +115,8 @@ packages/api-contracts/    браузерно-безопасные Zod-конт�
 scripts/                  инструменты и проверки
 docs/                     принятые правила, ADR и оставшиеся вопросы
 compose.server.yaml       изолированная PostgreSQL dev/QA
-Dockerfile, compose.yaml  только frontend, не полный production-продукт
+Dockerfile                цели production (Web), api, worker и development
+compose.yaml              только frontend, не полный production-продукт
 package.json              единственный номер продукта и общие команды
 package-lock.json         единственный lockfile
 ```
@@ -134,7 +137,7 @@ Frontend использует FSD Pages First; общие UI-компонент�
 - [UI kit](docs/ui-kit.md), [языки](docs/localization.md), [SEO](docs/seo.md).
 - [CI](docs/ci.md), [Docker frontend](docs/deployment.md), [версии](docs/versioning.md).
 
-Индексация выключена по умолчанию. Настройка нового stage, публикация образов,
+Индексация выключена по умолчанию. Публикация образов,
 доставка на VPS, OAuth и платный провайдер требуют отдельных задач.
 
 Репозиторий: <https://github.com/nikmihalevich/fanfy-space>.

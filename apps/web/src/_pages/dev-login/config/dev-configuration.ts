@@ -1,5 +1,8 @@
 // Только серверный config. Никаких ключей БД и произвольного upstream из браузера.
+import { readStageConfiguration } from '@/shared/api/index.server';
+
 export function readDevWebConfiguration() {
+  if (process.env.FNF_SERVER_MODE === 'stage') return readStageConfiguration();
   if (
     process.env.NODE_ENV !== 'development' ||
     process.env.FNF_DEV_LOGIN !== '1' ||

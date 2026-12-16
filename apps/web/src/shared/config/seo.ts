@@ -24,6 +24,7 @@ export function seoSettings() {
     origin,
     indexing:
       Boolean(origin) &&
+      process.env.FNF_SERVER_MODE !== 'stage' &&
       process.env.NODE_ENV === 'production' &&
       process.env.FNF_SEO_INDEXING === '1',
   };

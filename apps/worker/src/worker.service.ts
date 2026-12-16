@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import {
   InfrastructureService,
   infrastructureQueue,
@@ -50,6 +51,13 @@ export class WorkerService implements OnModuleInit, OnModuleDestroy {
           if (this.recovering) return;
           this.recovering = processor
             .recover()
+            .then(async () => {
+              if (
+                this.infrastructure.configuration.stage &&
+                (await this.infrastructure.isReady())
+              )
+                await writeFile('/tmp/worker-ready', '');
+            })
             .catch(() => {
               console.error('Не удалось сверить операции первой главы.');
             })

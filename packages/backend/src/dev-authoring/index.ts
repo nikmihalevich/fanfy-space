@@ -1,9 +1,10 @@
-import { readLocalConfiguration } from '../infrastructure/local-configuration.js';
+import { readServerConfiguration } from '../infrastructure/server-configuration.js';
 import type { CreationInput } from '@fanfy/api-contracts/authoring';
 
 export function devFirstChapterEnabled() {
-  readLocalConfiguration();
-  return process.env.FNF_DEV_FIRST_CHAPTER === '1';
+  return (
+    readServerConfiguration().stage || process.env.FNF_DEV_FIRST_CHAPTER === '1'
+  );
 }
 
 export async function preparedFirstChapter(

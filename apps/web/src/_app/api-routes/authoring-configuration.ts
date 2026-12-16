@@ -1,4 +1,7 @@
+import { readStageConfiguration } from '@/shared/api/index.server';
+
 export function readAuthoringConfiguration() {
+  if (process.env.FNF_SERVER_MODE === 'stage') return readStageConfiguration();
   if (
     process.env.NODE_ENV !== 'development' ||
     process.env.FNF_SERVER_MODE !== 'local'

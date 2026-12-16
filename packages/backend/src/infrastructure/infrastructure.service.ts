@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createDatabase } from './database.js';
-import { readLocalConfiguration } from './local-configuration.js';
+import { readServerConfiguration } from './server-configuration.js';
 import { createQueue, infrastructureQueue } from './queue.js';
+import { generationQueue } from '../authoring/generation-queue.js';
 
 @Injectable()
 export class InfrastructureService implements OnModuleInit, OnModuleDestroy {
-  readonly configuration = readLocalConfiguration();
+  readonly configuration = readServerConfiguration();
   readonly database = createDatabase(this.configuration.databaseUrl);
   readonly queue = createQueue(this.configuration.databaseUrl);
 
@@ -20,21 +21,29 @@ export class InfrastructureService implements OnModuleInit, OnModuleDestroy {
       });
       if (kinds.length !== 2) throw new Error('Справочники не загружены.');
       await this.queue.start();
-      if (!(await this.queue.getQueue(infrastructureQueue))) {
+      if (!(await this.queuesReady())) {
         throw new Error('Отсутствует техническая очередь.');
       }
     } catch {
       await this.onModuleDestroy();
       throw new Error(
-        'Проверьте локальную БД, миграции, загрузку справочников и схему очереди.',
+        'Проверьте БД, миграции, загрузку справочников и схему очереди.',
       );
     }
+  }
+
+  private async queuesReady() {
+    return (
+      Boolean(await this.queue.getQueue(infrastructureQueue)) &&
+      (!this.configuration.stage ||
+        Boolean(await this.queue.getQueue(generationQueue)))
+    );
   }
 
   async isReady() {
     try {
       await this.database.$queryRaw`SELECT 1`;
-      return (await this.queue.getQueue(infrastructureQueue)) !== null;
+      return await this.queuesReady();
     } catch {
       return false;
     }

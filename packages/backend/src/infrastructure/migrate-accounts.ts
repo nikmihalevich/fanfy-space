@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { readLocalConfiguration } from './local-configuration.js';
+import { readServerConfiguration } from './server-configuration.js';
 
 try {
-  readLocalConfiguration();
+  readServerConfiguration();
   const result = spawnSync(
     process.execPath,
     [
@@ -21,10 +21,10 @@ try {
   );
   // Вывод CLI при ошибке может включать строку подключения.
   if (result.error || result.status !== 0) throw new Error('Migration failed');
-  console.log('Прикладные миграции локальной БД применены без сброса данных.');
+  console.log('Прикладные миграции БД применены без сброса данных.');
 } catch {
   console.error(
-    'Не удалось применить прикладные миграции. Проверьте локальную БД и конфигурацию.',
+    'Не удалось применить прикладные миграции. Проверьте БД и конфигурацию.',
   );
   process.exitCode = 1;
 }

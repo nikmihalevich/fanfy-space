@@ -1,8 +1,8 @@
-import { readLocalConfiguration } from './local-configuration.js';
+import { readServerConfiguration } from './server-configuration.js';
 import { createQueue, infrastructureQueue } from './queue.js';
 import { generationQueue } from '../authoring/generation-queue.js';
 
-const configuration = readLocalConfiguration();
+const configuration = readServerConfiguration();
 const queue = createQueue(configuration.databaseUrl, { migrate: true });
 
 try {
@@ -19,7 +19,7 @@ try {
   });
   console.log('Схема pg-boss и техническая очередь подготовлены.');
 } catch {
-  console.error('Не удалось подготовить локальную схему pg-boss.');
+  console.error('Не удалось подготовить схему pg-boss.');
   process.exitCode = 1;
 } finally {
   await queue.stop();
