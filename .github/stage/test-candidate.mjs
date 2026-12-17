@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { gzipSync } from 'node:zlib';
+import { diffId } from './smoke.mjs';
 import { buildScope, verifyBase, base, services } from './scope.mjs';
 import {
   verifyLoaded,
@@ -7,9 +10,31 @@ import {
   digest,
   candidate,
   ociJson,
+  verifyLabels,
 } from './bundle.mjs';
 
 const sha = 'a'.repeat(40);
+test('лимиты распакованного слоя и суммы действуют независимо', async () => {
+  const input = () => Readable.from([gzipSync(Buffer.alloc(10000))]);
+  const remaining = { bytes: 19999 };
+  assert.equal(await diffId(input(), remaining), digest(Buffer.alloc(10000)));
+  await assert.rejects(diffId(input(), remaining));
+  await assert.rejects(diffId(input(), { bytes: 20000 }, 9999));
+});
+
+test('метка источника Fanfy обязательна, привязка GHCR запрещена', () => {
+  const labels = {
+    'io.fanfy.source': 'https://github.com/nikmihalevich/fanfy-space',
+    'org.opencontainers.image.version': '0.16.0',
+    'org.opencontainers.image.revision': sha,
+  };
+  const check = (values) => verifyLabels(values, { sha, version: '0.16.0' });
+  check(labels);
+  assert.throws(() =>
+    check({ ...labels, 'org.opencontainers.image.source': '' }),
+  );
+  assert.throws(() => check({ ...labels, 'io.fanfy.source': 'other' }));
+});
 const previous = Object.fromEntries(
   services.map((name, i) => [
     name,

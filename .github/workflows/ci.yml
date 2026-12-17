@@ -77,14 +77,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Получить дерево кандидата
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - name: Настроить Node.js кандидата
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .nvmrc
-      - run: bash .github/stage/install-age.sh
-      - run: node --test .github/stage/test-age.mjs
+      - name: Проверить и установить age
+        run: bash .github/stage/install-age.sh
+      - name: Проверить транспорт age
+        run: node --test .github/stage/test-age.mjs
       - name: Проверить OCI и зашифровать на одноразовом runner
         run: node .github/stage/candidate.mjs
         env:

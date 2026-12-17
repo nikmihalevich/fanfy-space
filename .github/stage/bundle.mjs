@@ -15,6 +15,8 @@ const media = 'application/vnd.oci.image.';
 const maxJson = 1024 ** 2;
 const maxBlob = 512 * maxJson;
 export const maxBundle = 2 * 1024 ** 3;
+export const maxCipher = maxBundle + maxJson;
+export const sourceUrl = 'https://github.com/nikmihalevich/fanfy-space';
 export const digest = (bytes) =>
   'sha256:' + createHash('sha256').update(bytes).digest('hex');
 export const json = (value) => Buffer.from(JSON.stringify(value));
@@ -46,6 +48,21 @@ export function verifyBlob(bytes, descriptor) {
   assert.equal(digest(bytes), descriptor.digest);
 }
 
+export function verifyLabels(labels, context) {
+  assert.equal(labels['io.fanfy.source'], sourceUrl);
+  assert.equal(labels['org.opencontainers.image.revision'], context.sha);
+  assert.equal(labels['org.opencontainers.image.version'], context.version);
+  rejectLink(labels);
+}
+
+function rejectLink(fields = {}) {
+  assert(
+    !Object.keys(fields).some(
+      (k) => k.toLowerCase() === 'org.opencontainers.image.source',
+    ),
+  );
+}
+
 export function verifyLoaded(image, expected) {
   assert.equal(image.Id, expected.config_digest);
   assert.equal(`${image.Os}/${image.Architecture}`, platform);
@@ -53,6 +70,7 @@ export function verifyLoaded(image, expected) {
 }
 
 function descriptor(d, type, limit) {
+  rejectLink(d.annotations);
   assert.equal(d.mediaType, media + type);
   assert.match(d.digest, hash);
   assert(Number.isSafeInteger(d.size) && d.size > 0 && d.size <= limit);
@@ -84,12 +102,14 @@ export function ociJson(bytes) {
 // Издатель читает только последовательные диапазоны байтов. В формате нет путей.
 function inspect(name, context, read) {
   const index = ociJson(read(null, maxJson));
+  rejectLink(index.annotations);
   assert.equal(index.schemaVersion, 2);
   assert(Array.isArray(index.manifests));
   assert.equal(index.manifests.length, 1);
   const root = index.manifests[0];
   descriptor(root, 'manifest.v1+json', maxJson);
   const manifest = ociJson(read(root, maxJson));
+  rejectLink(manifest.annotations);
   assert.equal(manifest.schemaVersion, 2);
   assert.equal(manifest.mediaType, root.mediaType);
   assert(!manifest.subject && !manifest.artifactType);
@@ -103,12 +123,7 @@ function inspect(name, context, read) {
     'node',
     name === 'web' ? 'server.js' : `apps/${name}/dist/main.js`,
   ]);
-  assert.equal(
-    Labels['org.opencontainers.image.source'],
-    'https://github.com/nikmihalevich/fanfy-space',
-  );
-  assert.equal(Labels['org.opencontainers.image.revision'], context.sha);
-  assert.equal(Labels['org.opencontainers.image.version'], context.version);
+  verifyLabels(Labels, context);
   const layers = manifest.layers;
   assert(Array.isArray(layers) && layers.length > 0 && layers.length <= 64);
   assert.equal(config.rootfs.type, 'layers');
@@ -157,6 +172,8 @@ function report(checked) {
     web_commit: true,
     ssr: true,
     nonroot: true,
+    restricted_runtime: true,
+    schema_unchanged: true,
   };
 }
 

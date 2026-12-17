@@ -6,20 +6,40 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createGunzip } from 'node:zlib';
-import { docker } from './build.mjs';
-import { verifyLoaded, images } from './bundle.mjs';
+import { budget, docker } from './build.mjs';
+import { verifyLoaded, images, verifyLabels, digest } from './bundle.mjs';
 
 const pg =
   'postgres@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85';
 const blob = (d) => `blobs/sha256/${d.slice(7)}`;
 
-async function load(dir, image, cleanup) {
+export async function diffId(stream, remaining, limit = 1024 ** 3) {
+  const hash = createHash('sha256');
+  let size = 0;
+  await pipeline(
+    stream,
+    createGunzip(),
+    async (chunks) => {
+      for await (const chunk of chunks) {
+        size += chunk.length;
+        remaining.bytes -= chunk.length;
+        assert(size <= limit && remaining.bytes >= 0);
+        hash.update(chunk);
+      }
+    },
+    { signal: AbortSignal.timeout(120000) },
+  );
+  return 'sha256:' + hash.digest('hex');
+}
+
+async function load(dir, image, cleanup, remaining, context) {
   const Config = blob(image.config_digest);
   const Layers = image.layers.map(blob);
   for (const [i, path] of Layers.entries()) {
-    const hash = createHash('sha256');
-    await pipeline(createReadStream(join(dir, path)), createGunzip(), hash);
-    assert.equal('sha256:' + hash.digest('hex'), image.diff_ids[i]);
+    assert.equal(
+      await diffId(createReadStream(join(dir, path)), remaining),
+      image.diff_ids[i],
+    );
   }
   // Адаптер docker load для классического Docker. OCI manifest не изменяется.
   writeFileSync(
@@ -29,7 +49,7 @@ async function load(dir, image, cleanup) {
   execFileSync(
     'tar',
     ['-cf', 'load.tar', 'manifest.json', Config, ...new Set(Layers)],
-    { cwd: dir, stdio: 'ignore' },
+    { cwd: dir, stdio: 'ignore', timeout: 120000 },
   );
   const id = image.config_digest;
   const existed = docker('image', 'ls', '--quiet', '--no-trunc')
@@ -38,7 +58,9 @@ async function load(dir, image, cleanup) {
   docker('load', '-i', join(dir, 'load.tar'));
   if (!existed) cleanup.unshift(['image', 'rm', id]);
   rmSync(join(dir, 'load.tar'));
-  verifyLoaded(JSON.parse(docker('image', 'inspect', id))[0], image);
+  const loaded = JSON.parse(docker('image', 'inspect', id))[0];
+  verifyLoaded(loaded, image);
+  verifyLabels(loaded.Config.Labels, context);
 }
 
 async function wait(label, probe) {
@@ -65,9 +87,10 @@ export async function smoke(dir, context) {
     '-e',
     'FNF_INTERNAL_API_ORIGIN=http://api:3400',
   ];
-  const db = [
+  const credentials = { migrator: randomUUID(), runtime: randomUUID() };
+  const db = (role) => [
     '-e',
-    `FNF_DATABASE_URL=postgresql://postgres:${password}@db:5432/fanfy_stage`,
+    `FNF_DATABASE_URL=postgresql://${role}:${credentials[role]}@db:5432/fanfy_stage`,
   ];
   const run = ['run', '--network', net];
   function start(name, ...args) {
@@ -83,8 +106,11 @@ export async function smoke(dir, context) {
     return id;
   }
   try {
-    for (const [name, image] of Object.entries(checked))
-      await load(join(dir, name), image, cleanup);
+    const remaining = { bytes: 4 * 1024 ** 3 };
+    for (const [name, image] of Object.entries(checked)) {
+      budget(dir, `load-${name}`, 2 * 1024 ** 3);
+      await load(join(dir, name), image, cleanup, remaining, context);
+    }
     docker('network', 'create', '--internal', net);
     cleanup.unshift(['network', 'rm', net]);
     const postgres = start(
@@ -110,20 +136,71 @@ export async function smoke(dir, context) {
         'fanfy_stage',
       ),
     );
-    const api = [...common, ...db, ...origins, checked.api.config_digest];
+    const sql = (query) =>
+      docker(
+        'exec',
+        postgres,
+        'psql',
+        '-XAtq',
+        '-v',
+        'ON_ERROR_STOP=1',
+        '-U',
+        'postgres',
+        '-d',
+        'fanfy_stage',
+        '-c',
+        query,
+      );
+    sql(`CREATE ROLE migrator LOGIN PASSWORD '${credentials.migrator}';
+      CREATE ROLE runtime LOGIN PASSWORD '${credentials.runtime}';
+      ALTER DATABASE fanfy_stage OWNER TO migrator;
+      REVOKE CREATE,TEMPORARY ON DATABASE fanfy_stage FROM PUBLIC;
+      REVOKE CREATE ON SCHEMA public FROM PUBLIC;`);
+    const api = (role) => [
+      ...common,
+      ...db(role),
+      ...origins,
+      checked.api.config_digest,
+    ];
     for (const script of [
       'server:db:migrate',
       'server:dictionary:seed',
       'stage:seed',
       'server:counters:check',
     ]) {
-      docker(...run, '--rm', ...api, 'npm', 'run', script);
+      docker(...run, '--rm', ...api('migrator'), 'npm', 'run', script);
     }
-    start('api', ...api);
+    sql(`GRANT USAGE ON SCHEMA public,fanfy_jobs TO runtime;
+      GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public,fanfy_jobs TO runtime;
+      GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public,fanfy_jobs TO runtime;
+      REVOKE ALL ON public."_prisma_migrations",fanfy_jobs.version FROM runtime;
+      GRANT SELECT ON fanfy_jobs.version TO runtime;
+      SET ROLE runtime;
+      DO $$ BEGIN
+        BEGIN CREATE TABLE public.deny_ddl(i int); RAISE EXCEPTION 'DDL';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN CREATE TABLE fanfy_jobs.deny_ddl(i int); RAISE EXCEPTION 'DDL';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      END $$;`);
+    // pg_dump генерирует случайную пару команд restrict/unrestrict.
+    const schema = () =>
+      digest(
+        docker(
+          'exec',
+          postgres,
+          'pg_dump',
+          '-U',
+          'postgres',
+          '--schema-only',
+          'fanfy_stage',
+        ).replace(/^\\(?:un)?restrict .*$/gm, ''),
+      );
+    const before = schema();
+    start('api', ...api('runtime'));
     const worker = start(
       'worker',
       ...common,
-      ...db,
+      ...db('runtime'),
       checked.worker.config_digest,
     );
     const web = start(
@@ -169,6 +246,7 @@ export async function smoke(dir, context) {
     `,
       ),
     );
+    assert.equal(schema(), before);
     return checked;
   } finally {
     let failed = false;

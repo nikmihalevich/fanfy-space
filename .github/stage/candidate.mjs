@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { recipient, seal } from './age.mjs';
-import { candidate, digest, pack } from './bundle.mjs';
-import { build, version } from './build.mjs';
+import { candidate, digest, pack, maxBundle, maxCipher } from './bundle.mjs';
+import { build, version, budget } from './build.mjs';
 import { base } from './scope.mjs';
 import { smoke } from './smoke.mjs';
 
@@ -31,13 +31,16 @@ async function prepare(env) {
     build(dir, context.sha);
     const checked = await smoke(dir, context);
     const file = join(dir, 'bundle');
+    budget(dir, 'pack', maxBundle);
     pack(dir, file, context, checked);
+    budget(dir, 'seal', maxCipher);
     seal(
       file,
       join(env.RUNNER_TEMP, `fanfy-${context.id}-${context.attempt}.age`),
       key,
       env.FNF_AGE_PIN,
     );
+    budget(dir, 'sealed', 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

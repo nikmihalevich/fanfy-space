@@ -14,7 +14,7 @@ import { digest } from './bundle.mjs';
 import { seal, openSealed } from './age.mjs';
 
 function pair() {
-  const key = execFileSync('age-keygen', {
+  const key = execFileSync(`${process.env.FNF_AGE_BIN}-keygen`, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
   });
