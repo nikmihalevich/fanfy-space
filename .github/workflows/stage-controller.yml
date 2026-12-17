@@ -33,3 +33,4 @@ jobs:
         run: node .github/stage/check-run.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+          FNF_B2_REVIEW: ${{ vars.FNF_B2_REVIEW }}

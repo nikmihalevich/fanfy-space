@@ -34,4 +34,4 @@ jobs:
         run: node --check .github/stage/check-run.mjs
 
       - name: Проверить правила допуска источника CI
-        run: node --test .github/stage/source.test.mjs
+        run: node --test .github/stage/*.test.mjs
