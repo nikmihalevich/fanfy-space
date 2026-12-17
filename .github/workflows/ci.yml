@@ -63,3 +63,42 @@ jobs:
       - name: Production-сборка и закрытые dev-маршруты
         if: steps.scope.outputs.e2e == 'true'
         run: npm run test:production
+
+  deploy-stage:
+    name: Deploy Stage
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Проверить SHA dev и запустить деплой Dokploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEB_WEBHOOK: ${{ secrets.DOKPLOY_WEB_WEBHOOK }}
+          API_WEBHOOK: ${{ secrets.DOKPLOY_API_WEBHOOK }}
+          WORKER_WEBHOOK: ${{ secrets.DOKPLOY_WORKER_WEBHOOK }}
+        run: |
+          set -euo pipefail
+
+          dev_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq '.object.sha')
+          if [[ "$dev_sha" != "$GITHUB_SHA" ]]; then
+            echo "Ветка dev уже обновилась. Пропускаем деплой."
+            exit 0
+          fi
+
+          payload=$(printf '{"ref":"refs/heads/dev","head_commit":{"id":"%s","message":"GitHub Actions: Deploy Stage"}}' "$GITHUB_SHA")
+          for webhook in "$WEB_WEBHOOK" "$API_WEBHOOK" "$WORKER_WEBHOOK"; do
+            status=$(curl --silent \
+              --max-time 60 \
+              --request POST \
+              --url "$webhook" \
+              --header "Content-Type: application/json" \
+              --header "X-GitHub-Event: push" \
+              --data "$payload" \
+              --output /dev/null \
+              --write-out '%{http_code}')
+            if [[ "$status" != "200" ]]; then
+              echo "Dokploy: ожидался HTTP 200, получен $status."
+              exit 1
+            fi
+          done
