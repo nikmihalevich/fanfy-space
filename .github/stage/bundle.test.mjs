@@ -19,7 +19,7 @@ import {
   unpack,
   ociJson,
 } from './bundle.mjs';
-import { inspectArtifact } from './publisher.mjs';
+import { inspectArtifact, stageBytes } from './publisher.mjs';
 
 const context = candidate({
   sha: 'a'.repeat(40),
@@ -30,7 +30,7 @@ const context = candidate({
   version: '0.16.0',
 });
 
-function fixture(dir, name) {
+function fixture(dir, name, extra = {}) {
   const root = join(dir, name);
   const blobs = join(root, 'blobs', 'sha256');
   mkdirSync(blobs, { recursive: true });
@@ -58,10 +58,10 @@ function fixture(dir, name) {
           name === 'web' ? 'server.js' : `apps/${name}/dist/main.js`,
         ],
         Labels: {
-          'org.opencontainers.image.source':
-            'https://github.com/nikmihalevich/fanfy-space',
+          'io.fanfy.source': 'https://github.com/nikmihalevich/fanfy-space',
           'org.opencontainers.image.version': context.version,
           'org.opencontainers.image.revision': context.sha,
+          ...extra,
         },
       },
     }),
@@ -89,6 +89,8 @@ test('синтетический OCI: проверка границ, повто�
     const checked = images(dir, context);
     pack(dir, file, context, checked);
     const { ranges } = unpack(file, context);
+    fixture(dir, 'api', { 'org.opencontainers.image.source': '' });
+    assert.throws(() => images(dir, context));
     assert.throws(() => unpack(file, { ...context, attempt: 2 }));
     assert.throws(() => unpack(file, { ...context, sha: 'f'.repeat(40) }));
     assert.throws(() => ociJson(Buffer.from('{"name":1,"name":2}')));
@@ -110,6 +112,95 @@ test('синтетический OCI: проверка границ, повто�
     assert.throws(() => unpack(file, context));
     writeFileSync(file, bytes.subarray(0, -1));
     assert.throws(() => unpack(file, context));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('атомарная заявка, отказ после сбоя и только чтение после принятия', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'registry-'));
+  try {
+    for (const name of ['web', 'api', 'worker']) fixture(dir, name);
+    const file = join(dir, 'input');
+    pack(dir, file, context, images(dir, context));
+    const bundle = {
+      ...unpack(file, context),
+      artifact_digest: digest('transport'),
+    };
+    const bytes = readFileSync(file);
+    const original = (d) => {
+      const { start, size } = bundle.ranges.get(d);
+      return bytes.subarray(start, start + size);
+    };
+    const publisher = { sha: 'b'.repeat(40), id: 20, attempt: 1 };
+    const attempt = (registry, run = publisher) =>
+      stageBytes(context, run, bundle, original, registry, Date.now() + 10000);
+    function store() {
+      const data = new Map();
+      return {
+        puts: 0,
+        releases: 0,
+        claim(key, subject) {
+          if (this.record) return this.record;
+          this.record = { state: 'claimed', subject };
+          return { state: 'created', subject };
+        },
+        putImmutable(pkg, kind, d, bytes) {
+          this.puts++;
+          if (pkg.endsWith('release') && kind === 'manifests') this.releases++;
+          data.set(pkg + kind + d.digest, { mediaType: d.mediaType, bytes });
+        },
+        read(pkg, kind, d) {
+          return data.get(pkg + kind + d.digest);
+        },
+      };
+    }
+    const broken = store();
+    const read = broken.read;
+    broken.read = (pkg, ...rest) =>
+      pkg.endsWith('worker') ? { mediaType: 'bad' } : read(pkg, ...rest);
+    await assert.rejects(attempt(broken));
+    assert.equal(broken.releases, 0);
+    const count = broken.puts;
+    await assert.rejects(attempt(broken));
+    assert.equal(broken.puts, count);
+    const registry = store();
+    const readForAccepted = registry.read;
+    const results = await Promise.allSettled([
+      attempt(registry),
+      attempt(registry),
+    ]);
+    assert.deepEqual(
+      results.map((r) => r.status),
+      ['fulfilled', 'rejected'],
+    );
+    const { unsigned } = results[0].value;
+    assert.equal(registry.releases, 1);
+    const puts = registry.puts;
+    registry.record = {
+      state: 'accepted',
+      subject: unsigned.subject,
+      oci: unsigned.release_oci_digest,
+    };
+    assert(
+      (await attempt(registry, { ...publisher, attempt: 2 })).verifiedExisting,
+    );
+    for (const type of [undefined, 'other']) {
+      registry.read = (pkg, kind, d) => {
+        const response = readForAccepted(pkg, kind, d);
+        if (pkg.endsWith('release') && kind === 'manifests')
+          return {
+            ...response,
+            bytes: json({ ...JSON.parse(response.bytes), artifactType: type }),
+          };
+        return response;
+      };
+      await assert.rejects(attempt(registry));
+    }
+    registry.record.subject = digest('other');
+    registry.read = readForAccepted;
+    await assert.rejects(attempt(registry));
+    assert.equal(registry.puts, puts);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { createPublicKey } from 'node:crypto';
 import { digest, json } from './bundle.mjs';
-import { stageBytes, releaseWrapper } from './publisher.mjs';
+import { releaseWrapper } from './publisher.mjs';
 import {
   release,
   confirmImages,
   publication,
   verifyEvidence,
+  verifySignature,
+  checkFields,
   transition,
 } from './release.mjs';
 
@@ -64,9 +66,25 @@ test('только три подтверждённых образа; нельз�
   );
 });
 
-test('подпись связана с issuer, workflow, SHA, обеими попытками и точным subject', () => {
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-  const proof = publication(manifest, publisher, digest('oci-manifest'));
+test('RFC 8032 §7.1 TEST 2: подпись верна только для исходного байта', () => {
+  const publicKey = createPublicKey({
+    type: 'spki',
+    format: 'der',
+    key: Buffer.from(
+      '302a300506032b6570032100' +
+        '3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c',
+      'hex',
+    ),
+  });
+  const signature = Buffer.from(
+    '92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da' +
+      '085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00',
+    'hex',
+  );
+  verifySignature(Buffer.from([0x72]), signature, publicKey);
+  assert.throws(() =>
+    verifySignature(Buffer.from([0x73]), signature, publicKey),
+  );
   const trust = {
     publicKey,
     sha: publisher.sha,
@@ -74,9 +92,26 @@ test('подпись связана с issuer, workflow, SHA, обеими по�
     manifest,
     oci: digest('oci-manifest'),
   };
-  function verify(value, key = privateKey) {
-    const bytes = json(value);
-    return verifyEvidence(bytes, sign(null, bytes, key), trust);
+  assert.throws(() =>
+    verifyEvidence(
+      json(publication(manifest, publisher, trust.oci)),
+      signature,
+      trust,
+    ),
+  );
+  assert.throws(() => verifyEvidence(Buffer.from([0x72]), signature, trust));
+});
+
+test('проверка issuer, workflow, SHA, обеих попыток и точного subject', () => {
+  const proof = publication(manifest, publisher, digest('oci-manifest'));
+  const trust = {
+    sha: publisher.sha,
+    run: publisher,
+    manifest,
+    oci: digest('oci-manifest'),
+  };
+  function verify(value) {
+    return checkFields(json(value), trust);
   }
   verify(proof);
   for (const delta of [
@@ -91,7 +126,6 @@ test('подпись связана с issuer, workflow, SHA, обеими по�
     { digest: 'self' },
   ])
     assert.throws(() => verify({ ...proof, ...delta }));
-  assert.throws(() => verify(proof, generateKeyPairSync('ed25519').privateKey));
   assert.throws(() => publication(manifest, publisher, digest(json(manifest))));
 });
 
@@ -125,41 +159,11 @@ test('В2 не допускает переход, в том числе при п
   assert.throws(() => transition({ ...denied, decision: 'allow' }));
 });
 
-test('локальный адаптер: сбой чтения Worker блокирует release, повтор не перезаписывает принятое', async () => {
-  const data = new Map();
-  for (const s of [
-    'web',
-    'api',
-    'worker',
-    'webconfig',
-    'apiconfig',
-    'workerconfig',
-    'blob',
-  ])
-    data.set(digest(s), Buffer.from(s));
-  let releases = 0;
-  const registry = {
-    accepted: () => undefined,
-    putImmutable: () => {},
-    read: (pkg, d) =>
-      pkg.endsWith('worker') ? Buffer.from('bad') : data.get(d),
-    putReleaseImmutable: (pkg, key, subject, bytes) => {
-      releases++;
-      const wrapper = json(releaseWrapper(subject, bytes.length));
-      data.set(digest(wrapper), wrapper);
-      data.set(subject, bytes);
-      data.set(digest('{}'), Buffer.from('{}'));
-      return digest(wrapper);
-    },
-  };
-  const attempt = () =>
-    stageBytes(ci, publisher, bundle, (d) => data.get(d), registry);
-  await assert.rejects(attempt());
-  assert.equal(releases, 0);
-  registry.read = (_, d) => data.get(d);
-  const result = await attempt();
-  assert.equal(result.unsigned.subject, digest(json(manifest)));
-  registry.accepted = () => digest('another');
-  await assert.rejects(attempt());
-  assert.equal(releases, 1);
+test('эталонные байты OCI 1.1.1: empty config требует artifactType', () => {
+  const expected =
+    '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","artifactType":"application/vnd.fanfy.release.v1+json","config":{"mediaType":"application/vnd.oci.empty.v1+json","digest":"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a","size":2},"layers":[{"mediaType":"application/vnd.fanfy.release.v1+json","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","size":123}]}';
+  assert.equal(
+    json(releaseWrapper('sha256:' + 'b'.repeat(64), 123)).toString(),
+    expected,
+  );
 });

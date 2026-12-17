@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { verify } from 'node:crypto';
-import { candidate, digest, json } from './bundle.mjs';
+import { candidate, digest, json, sourceUrl } from './bundle.mjs';
 
 const services = ['web', 'api', 'worker'];
 const prefix = 'ghcr.io/nikmihalevich/fanfy-';
@@ -56,13 +56,14 @@ export function release(input, run, bundle) {
     release_id: `${ci.sha}-${ci.id}-${ci.attempt}`,
     product_version: ci.version,
     source_ref: 'refs/heads/dev',
+    source_url: sourceUrl,
     source_sha: ci.sha,
     platform,
     run_id: ci.id,
     run_attempt: ci.attempt,
     workflow_id: ci.workflow,
     ci_url: `https://github.com/nikmihalevich/fanfy-space/actions/runs/${ci.id}/attempts/${ci.attempt}`,
-    publication_id: `${publisher.id}-${publisher.attempt}`,
+    publication_id: `full-${ci.id}-${ci.attempt}`,
     requirements: { transition_required: true },
     artifact_digest: bundle.artifact_digest,
     report_digest: bundle.report_digest,
@@ -84,7 +85,11 @@ export function confirmImages(manifest, remote, accepted) {
 
 export function publication(manifest, run, oci) {
   const publisher = publisherRun(run);
-  assert.equal(manifest.publication_id, `${publisher.id}-${publisher.attempt}`);
+  assert.equal(
+    manifest.publication_id,
+    `full-${manifest.run_id}-${manifest.run_attempt}`,
+  );
+  assert.notEqual(publisher.id, manifest.run_id);
   const subject = digest(json(manifest));
   assert.match(oci, hash);
   assert.notEqual(oci, subject);
@@ -99,6 +104,7 @@ export function publication(manifest, run, oci) {
     publisher,
     ci: { id: manifest.run_id, attempt: manifest.run_attempt },
     candidate_sha: manifest.source_sha,
+    source_url: manifest.source_url,
     subject,
     release_oci_digest: oci,
     artifact_digest: manifest.artifact_digest,
@@ -110,8 +116,14 @@ export function publication(manifest, run, oci) {
 // Локальный контракт с закреплённым ключом. Не заменяет проверку OIDC/Sigstore.
 // В production нет источника trust и вызова этого верификатора.
 export function verifyEvidence(bytes, signature, trust) {
-  assert.equal(trust.publicKey.asymmetricKeyType, 'ed25519');
-  assert(verify(null, bytes, trust.publicKey, signature));
+  verifySignature(bytes, signature, trust.publicKey);
+  return checkFields(bytes, trust);
+}
+export function verifySignature(bytes, signature, publicKey) {
+  assert.equal(publicKey.asymmetricKeyType, 'ed25519');
+  assert(verify(null, bytes, publicKey, signature));
+}
+export function checkFields(bytes, trust) {
   assert.equal(trust.run.sha, trust.sha);
   const expected = publication(trust.manifest, trust.run, trust.oci);
   assert(json(expected).equals(bytes));
