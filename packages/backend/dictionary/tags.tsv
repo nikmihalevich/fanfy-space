@@ -1,0 +1,101 @@
+slug	ru	en	es	pt-BR	aliases
+romance	Романтика	Romance	Romance	Romance	Любовная история
+fantasy	Фэнтези	Fantasy	Fantasía	Fantasia
+scifi	Научная фантастика	Science fiction	Ciencia ficción	Ficção científica	Sci-Fi|НФ
+mystery	Детектив	Mystery	Misterio	Mistério	Detective fiction
+drama	Драма	Drama	Drama	Drama
+horror	Ужасы	Horror	Terror	Terror	Хоррор
+adventure	Приключения	Adventure	Aventura	Aventura
+comedy	Комедия	Comedy	Comedia	Comédia
+thriller	Триллер	Thriller	Thriller	Thriller
+action	Экшен	Action	Acción	Ação	Боевик
+humor	Юмор	Humor	Humor	Humor
+angst	Ангст	Angst	Angustia	Angústia
+fluff	Флафф	Fluff	Ternura	Fofura
+tragedy	Трагедия	Tragedy	Tragedia	Tragédia
+satire	Сатира	Satire	Sátira	Sátira
+parody	Пародия	Parody	Parodia	Paródia
+slice-of-life	Повседневность	Slice of life	Vida cotidiana	Cotidiano
+supernatural	Сверхъестественное	Supernatural	Sobrenatural	Sobrenatural
+psychology	Психология	Psychological fiction	Ficción psicológica	Ficção psicológica
+historical	Историческая проза	Historical fiction	Ficción histórica	Ficção histórica
+friendship	Дружба	Friendship	Amistad	Amizade
+family	Семья	Family	Familia	Família
+found-family	Обретённая семья	Found family	Familia elegida	Família escolhida
+rivalry	Соперничество	Rivalry	Rivalidad	Rivalidade
+enemies-lovers	От врагов к любви	Enemies to lovers	De enemigos a amantes	De inimigos a amantes	От ненависти до любви
+friends-lovers	От друзей к любви	Friends to lovers	De amigos a amantes	De amigos a amantes
+slow-burn	Медленное развитие отношений	Slow burn	Romance a fuego lento	Romance lento	Слоубёрн
+first-love	Первая любовь	First love	Primer amor	Primeiro amor
+unrequited	Безответная любовь	Unrequited love	Amor no correspondido	Amor não correspondido
+forbidden	Запретная любовь	Forbidden love	Amor prohibido	Amor proibido
+triangle	Любовный треугольник	Love triangle	Triángulo amoroso	Triângulo amoroso
+fake-dating	Фиктивные отношения	Fake dating	Noviazgo falso	Namoro de mentira
+second-chance	Второй шанс	Second chance	Segunda oportunidad	Segunda chance
+soulmates	Родственные души	Soulmates	Almas gemelas	Almas gêmeas	Соулмейты
+childhood-friends	Друзья детства	Childhood friends	Amigos de la infancia	Amigos de infância
+mentorship	Наставничество	Mentorship	Mentoría	Mentoria
+siblings	Братья и сёстры	Siblings	Hermanos y hermanas	Irmãos e irmãs
+parents	Родители и дети	Parents and children	Padres e hijos	Pais e filhos
+reunion	Воссоединение	Reunion	Reencuentro	Reencontro
+breakup	Расставание	Breakup	Ruptura	Término de relacionamento
+time-travel	Путешествия во времени	Time travel	Viajes en el tiempo	Viagem no tempo	Перемещение во времени
+time-loop	Временная петля	Time loop	Bucle temporal	Loop temporal
+reincarnation	Реинкарнация	Reincarnation	Reencarnación	Reencarnação	Перерождение
+isekai	Попаданцы	Isekai	Isekai	Isekai	Исекай
+body-swap	Обмен телами	Body swap	Intercambio de cuerpos	Troca de corpos
+amnesia	Потеря памяти	Amnesia	Amnesia	Amnésia	Амнезия
+secret-identity	Тайная личность	Secret identity	Identidad secreta	Identidade secreta
+prophecy	Пророчество	Prophecy	Profecía	Profecia
+chosen	Избранный герой	Chosen one	El elegido	O escolhido
+quest	Квест	Quest	Misión	Missão
+revenge	Месть	Revenge	Venganza	Vingança
+betrayal	Предательство	Betrayal	Traición	Traição
+redemption	Искупление	Redemption	Redención	Redenção
+survival	Выживание	Survival	Supervivencia	Sobrevivência
+escape	Побег	Escape	Huida	Fuga
+rescue	Спасение	Rescue	Rescate	Resgate
+investigation	Расследование	Investigation	Investigación	Investigação
+politics	Политические интриги	Political intrigue	Intriga política	Intriga política
+tournament	Турнир	Tournament	Torneo	Torneio
+coming-of-age	Взросление	Coming of age	Maduración	Amadurecimento
+magic	Магия	Magic	Magia	Magia
+academy	Магическая академия	Magic academy	Academia de magia	Academia de magia
+school	Школа	School	Escuela	Escola
+university	Университет	University	Universidad	Universidade
+space	Космос	Outer space	Espacio exterior	Espaço sideral
+cyberpunk	Киберпанк	Cyberpunk	Cyberpunk	Cyberpunk
+steampunk	Стимпанк	Steampunk	Steampunk	Steampunk
+apocalypse	Апокалипсис	Apocalypse	Apocalipsis	Apocalipse
+post-apocalypse	Постапокалипсис	Post-apocalypse	Posapocalipsis	Pós-apocalipse
+dystopia	Антиутопия	Dystopia	Distopía	Distopia
+medieval	Средневековье	Middle Ages	Edad Media	Idade Média
+modern	Современность	Modern setting	Época actual	Época atual
+future	Будущее	Future	Futuro	Futuro
+parallel	Параллельные миры	Parallel worlds	Mundos paralelos	Mundos paralelos
+urban-fantasy	Городское фэнтези	Urban fantasy	Fantasía urbana	Fantasia urbana
+dark-fantasy	Тёмное фэнтези	Dark fantasy	Fantasía oscura	Fantasia sombria
+mythology	Мифология	Mythology	Mitología	Mitologia
+royalty	Королевская семья	Royal family	Familia real	Família real
+pirates	Пираты	Pirates	Piratas	Piratas
+superheroes	Супергерои	Superheroes	Superhéroes	Super-heróis
+dragons	Драконы	Dragons	Dragones	Dragões
+vampires	Вампиры	Vampires	Vampiros	Vampiros
+werewolves	Оборотни	Werewolves	Hombres lobo	Lobisomens
+ghosts	Призраки	Ghosts	Fantasmas	Fantasmas
+demons	Демоны	Demons	Demonios	Demônios
+angels	Ангелы	Angels	Ángeles	Anjos
+robots	Роботы	Robots	Robots	Robôs
+ai	Искусственный интеллект	Artificial intelligence	Inteligencia artificial	Inteligência artificial	ИИ|AI
+aliens	Инопланетяне	Aliens	Extraterrestres	Extraterrestres
+zombies	Зомби	Zombies	Zombis	Zumbis
+alternate-universe	Альтернативная вселенная	Alternate universe	Universo alternativo	Universo alternativo	AU
+canon	Канон	Canon	Canon	Cânone
+canon-divergence	Отклонение от канона	Canon divergence	Desviación del canon	Desvio do cânone
+crossover	Кроссовер	Crossover	Crossover	Crossover
+original-characters	Оригинальные персонажи	Original characters	Personajes originales	Personagens originais	OC
+fix-it	Исправление канона	Fix-it	Corrección del canon	Correção do cânone
+comfort	Боль и утешение	Hurt/Comfort	Dolor y consuelo	Dor e conforto	H/C
+happy	Счастливый финал	Happy ending	Final feliz	Final feliz	Хэппи-энд
+open	Открытый финал	Open ending	Final abierto	Final aberto
+sad	Печальный финал	Sad ending	Final triste	Final triste

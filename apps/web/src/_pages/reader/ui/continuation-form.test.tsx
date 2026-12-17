@@ -1,0 +1,133 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import type { ContinuationDraftModel } from '../model/use-continuation-draft';
+import { ContinuationForm } from './continuation-form';
+
+const id = '00000000-0000-4000-8000-000000000001';
+const pendingStart = {
+  key: id,
+  body: {
+    kind: 'continuation' as const,
+    storyId: id,
+    draftId: id,
+    expectedRevision: 1,
+    expectedStoryRevision: 1,
+    baseChapterId: id,
+  },
+};
+function model(
+  overrides: Partial<ContinuationDraftModel> = {},
+): ContinuationDraftModel {
+  return {
+    instructions: '',
+    savedInstructions: '',
+    draftId: id,
+    status: 'saved',
+    busy: false,
+    launching: false,
+    storage: true,
+    backup: null,
+    message: '',
+    baseRevision: 1,
+    pendingStart: null,
+    pendingSave: null,
+    edit: vi.fn(),
+    restore: vi.fn(),
+    save: vi.fn(async () => null),
+    start: vi.fn(async () => undefined),
+    ...overrides,
+  };
+}
+const props = {
+  available: 7,
+  reserved: 0,
+  failed: false,
+  reload: vi.fn(),
+  chapterNumber: 3,
+};
+
+it('автосохранение меняет только статус: кнопка запуска не изображает генерацию', () => {
+  render(
+    <ContinuationForm
+      {...props}
+      model={model({ busy: true, status: 'saving' })}
+    />,
+  );
+  expect(
+    screen.getByRole('button', { name: 'Продолжить историю' }),
+  ).toBeDisabled();
+  expect(screen.getByRole('status')).toHaveTextContent('Сохраняем…');
+  expect(screen.queryByText('Создаём главу…')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Что произойдёт дальше?')).toBeEnabled();
+});
+
+it('показывает создание только после явного запуска', () => {
+  render(
+    <ContinuationForm
+      {...props}
+      model={model({ launching: true, busy: true, pendingStart })}
+    />,
+  );
+  expect(screen.getByRole('button', { name: 'Создаём главу…' })).toBeDisabled();
+  expect(screen.getByLabelText('Что произойдёт дальше?')).toBeDisabled();
+});
+
+it('неизвестное сохранение допускает местные правки и явную сверку, но не новый запуск', () => {
+  const draft = model({
+    status: 'saveError',
+    pendingSave: {
+      expectedRevision: 1,
+      saveKey: id,
+      input: { instructions: 'Прежний снимок' },
+    },
+  });
+  render(<ContinuationForm {...props} model={draft} />);
+  fireEvent.change(screen.getByLabelText('Что произойдёт дальше?'), {
+    target: { value: 'Новый местный ввод' },
+  });
+  expect(draft.edit).toHaveBeenCalledWith('Новый местный ввод');
+  expect(
+    screen.getByRole('button', { name: 'Продолжить историю' }),
+  ).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить сохранение' }));
+  expect(draft.save).toHaveBeenCalledOnce();
+  expect(draft.start).not.toHaveBeenCalled();
+});
+
+it('неизвестный запуск по-прежнему блокирует правки и сверяется отдельным действием', () => {
+  const draft = model({
+    pendingStart,
+  });
+  render(<ContinuationForm {...props} model={draft} />);
+  expect(screen.getByLabelText('Что произойдёт дальше?')).toBeDisabled();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Проверить прежний запрос' }),
+  );
+  expect(draft.start).toHaveBeenCalledOnce();
+});
+
+it('при переключении переводит фокус в новое поле, показывает цель, лимит и стоимость', () => {
+  const { rerender } = render(<ContinuationForm {...props} model={model()} />);
+  expect(screen.getByLabelText('Что произойдёт дальше?')).not.toHaveFocus();
+  rerender(
+    <ContinuationForm
+      {...props}
+      kind="rewrite"
+      model={model({ instructions: 'Финал' })}
+    />,
+  );
+  const field = screen.getByLabelText('Что изменить?');
+  expect(field).toHaveFocus();
+  expect(field).toHaveAttribute('maxlength', '10000');
+  expect(field).toHaveAttribute(
+    'placeholder',
+    expect.stringContaining('больше диалогов'),
+  );
+  expect(
+    screen.getByRole('region', { name: 'Переписать главу 3' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText('Стоимость: 1 глава · Доступно: 7'),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/5 \/ 10/)).toBeInTheDocument();
+});

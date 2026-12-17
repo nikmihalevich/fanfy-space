@@ -5,7 +5,7 @@ import { getCiScope } from './lib/ci-scope.mjs';
 
 const base = process.env.CI_BASE_SHA;
 const head = process.env.CI_HEAD_SHA;
-let scope = { e2e: true, backend: true };
+let scope = { e2e: true };
 
 if (base && head) {
   if (![base, head].every((sha) => /^[0-9a-f]{40}$/.test(sha))) {
@@ -21,7 +21,7 @@ if (base && head) {
   scope = getCiScope(paths);
 }
 
-const output = `e2e=${scope.e2e}\nbackend=${scope.backend}\n`;
+const output = `e2e=${scope.e2e}\n`;
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, output);
 }

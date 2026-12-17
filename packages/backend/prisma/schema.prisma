@@ -1,0 +1,313 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Account {
+  id                      String                @id @default(uuid()) @db.Uuid
+  createdAt               DateTime              @default(now()) @db.Timestamptz(3)
+  blockedAt               DateTime?             @db.Timestamptz(3)
+  sessions                Session[]
+  devIdentity             DevLoginIdentity?
+  devTickets              DevLoginTicket[]
+  availableChapters       Int                   @default(0)
+  reservedChapters        Int                   @default(0)
+  canCreatePrivateStories Boolean               @default(false)
+  creationDraft           CreationDraft?
+  operations              GenerationOperation[]
+  ledger                  ChapterLedger[]
+  stories                 Story[]
+  access                  AccountAccess?
+  actions                 AdminAction[]
+}
+
+model AccountAccess {
+  accountId String  @id @db.Uuid
+  role      String  @default("user")
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+}
+
+model AdminAction {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String?  @db.Uuid
+  actor       Account? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action      String
+  targetId    String   @db.Uuid
+  revision    Int
+  requestKey  String   @unique @db.Uuid
+  fingerprint String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model CreationDraft {
+  accountId   String               @id @db.Uuid
+  id          String               @unique @default(uuid()) @db.Uuid
+  revision    Int                  @default(1)
+  saveKey     String               @db.Uuid
+  input       Json
+  operationId String?              @unique @db.Uuid
+  account     Account              @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  operation   GenerationOperation? @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
+
+  @@unique([operationId, accountId])
+}
+
+model GenerationOperation {
+  id                String             @id @default(uuid()) @db.Uuid
+  accountId         String             @db.Uuid
+  requestKey        String             @db.Uuid
+  draftId           String             @db.Uuid
+  draftRevision     Int
+  kind              String             @default("first_chapter")
+  targetStoryId     String?            @db.Uuid
+  resultChapterId   String?            @unique @db.Uuid
+  input             Json
+  status            String             @default("queued")
+  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
+  leaseUntil        DateTime?          @db.Timestamptz(3)
+  completedAt       DateTime?          @db.Timestamptz(3)
+  failure           String?
+  account           Account            @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  currentDraft      CreationDraft?
+  story             Story?
+  ledger            ChapterLedger[]
+  targetStory       Story?             @relation("ContinuationTarget", fields: [targetStoryId, accountId], references: [id, accountId], onDelete: Restrict)
+  resultChapter     Chapter?           @relation(fields: [resultChapterId, targetStoryId], references: [id, storyId], onDelete: Restrict)
+  continuationDraft ContinuationDraft?
+  rewriteDraft      RewriteDraft?
+  candidate         ChapterCandidate?
+
+  @@unique([accountId, requestKey])
+  @@unique([resultChapterId, targetStoryId])
+  @@unique([id, accountId])
+  @@index([status, leaseUntil])
+}
+
+model ChapterLedger {
+  id             String               @id @default(uuid()) @db.Uuid
+  accountId      String               @db.Uuid
+  grantKey       String?
+  operationId    String?              @db.Uuid
+  kind           String
+  availableDelta Int
+  reservedDelta  Int
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  account        Account              @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  operation      GenerationOperation? @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
+
+  @@unique([accountId, grantKey])
+  @@unique([operationId, kind])
+}
+
+model Story {
+  id                String                @id @default(uuid()) @db.Uuid
+  accountId         String                @db.Uuid
+  operationId       String                @unique @db.Uuid
+  input             Json
+  published         Boolean
+  revision          Int                   @default(1)
+  createdAt         DateTime              @default(now()) @db.Timestamptz(3)
+  account           Account               @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  operation         GenerationOperation   @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
+  chapters          Chapter[]
+  continuationDraft ContinuationDraft?
+  rewriteDraft      RewriteDraft?
+  candidates        ChapterCandidate[]
+  continuations     GenerationOperation[] @relation("ContinuationTarget")
+  classification    StoryClassification?
+
+  @@unique([operationId, accountId])
+  @@unique([id, accountId])
+}
+
+enum DictionaryKind {
+  fandom
+  tag
+}
+
+model DictionaryEntry {
+  id           String            @id @default(uuid()) @db.Uuid
+  kind         DictionaryKind
+  slug         String
+  revision     Int               @default(1)
+  publicCount  Int               @default(0)
+  mergedIntoId String?           @db.Uuid
+  mergedInto   DictionaryEntry?  @relation("Merge", fields: [mergedIntoId, kind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  mergedFrom   DictionaryEntry[] @relation("Merge")
+  names        DictionaryName[]
+  stories      StoryEntry[]
+  proposals    TagProposal[]
+
+  @@unique([kind, slug])
+  @@unique([id, kind])
+}
+
+model DictionaryName {
+  id        String          @id @default(uuid()) @db.Uuid
+  entryId   String          @db.Uuid
+  kind      DictionaryKind
+  role      String
+  locale    String?
+  text      String
+  exactKey  String
+  searchKey String
+  entry     DictionaryEntry @relation(fields: [entryId, kind], references: [id, kind], onDelete: Restrict)
+
+  @@unique([entryId, locale])
+  @@index([kind, exactKey])
+}
+
+model TagProposal {
+  id       String           @id @default(uuid()) @db.Uuid
+  exactKey String           @unique
+  text     String
+  status   String           @default("pending")
+  revision Int              @default(1)
+  kind     DictionaryKind   @default(tag)
+  entryId  String?          @db.Uuid
+  entry    DictionaryEntry? @relation(fields: [entryId, kind], references: [id, kind], onDelete: Restrict)
+  stories  StoryProposal[]
+}
+
+model StoryClassification {
+  saves       TagSave[]
+  storyId     String          @id @db.Uuid
+  tagRevision Int             @default(1)
+  story       Story           @relation(fields: [storyId], references: [id], onDelete: Restrict)
+  entries     StoryEntry[]
+  proposals   StoryProposal[]
+}
+
+model TagSave {
+  storyId        String              @db.Uuid
+  requestKey     String              @db.Uuid
+  fingerprint    String
+  classification StoryClassification @relation(fields: [storyId], references: [storyId], onDelete: Restrict)
+
+  @@id([storyId, requestKey])
+}
+
+model StoryEntry {
+  storyId        String              @db.Uuid
+  entryId        String              @db.Uuid
+  kind           DictionaryKind
+  classification StoryClassification @relation(fields: [storyId], references: [storyId], onDelete: Restrict)
+  entry          DictionaryEntry     @relation(fields: [entryId, kind], references: [id, kind], onDelete: Restrict)
+
+  @@id([storyId, entryId])
+  @@index([entryId, storyId])
+}
+
+model StoryProposal {
+  storyId        String              @db.Uuid
+  proposalId     String              @db.Uuid
+  classification StoryClassification @relation(fields: [storyId], references: [storyId], onDelete: Restrict)
+  proposal       TagProposal         @relation(fields: [proposalId], references: [id], onDelete: Restrict)
+
+  @@id([storyId, proposalId])
+  @@index([proposalId, storyId])
+}
+
+model LanguageCount {
+  language    String @id
+  publicCount Int    @default(0)
+}
+
+model ContinuationDraft {
+  storyId     String               @id @db.Uuid
+  accountId   String               @db.Uuid
+  id          String               @unique @default(uuid()) @db.Uuid
+  revision    Int                  @default(1)
+  saveKey     String               @db.Uuid
+  input       Json
+  operationId String?              @unique @db.Uuid
+  story       Story                @relation(fields: [storyId, accountId], references: [id, accountId], onDelete: Restrict)
+  operation   GenerationOperation? @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
+
+  @@unique([storyId, accountId])
+  @@unique([operationId, accountId])
+}
+
+model Chapter {
+  id              String               @id @default(uuid()) @db.Uuid
+  storyId         String               @db.Uuid
+  number          Int
+  text            String
+  story           Story                @relation(fields: [storyId], references: [id], onDelete: Restrict)
+  resultOperation GenerationOperation?
+  candidates      ChapterCandidate[]
+
+  @@unique([storyId, number])
+  @@unique([id, storyId])
+}
+
+model RewriteDraft {
+  storyId     String               @id @db.Uuid
+  accountId   String               @db.Uuid
+  id          String               @unique @default(uuid()) @db.Uuid
+  revision    Int                  @default(1)
+  saveKey     String               @db.Uuid
+  input       Json
+  operationId String?              @unique @db.Uuid
+  story       Story                @relation(fields: [storyId, accountId], references: [id, accountId], onDelete: Restrict)
+  operation   GenerationOperation? @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
+
+  @@unique([storyId, accountId])
+  @@unique([operationId, accountId])
+}
+
+model ChapterCandidate {
+  id                    String              @id @default(uuid()) @db.Uuid
+  accountId             String              @db.Uuid
+  storyId               String              @db.Uuid
+  chapterId             String              @db.Uuid
+  operationId           String              @unique @db.Uuid
+  expectedStoryRevision Int
+  originalText          String
+  text                  String
+  choice                String?
+  createdAt             DateTime            @default(now()) @db.Timestamptz(3)
+  decidedAt             DateTime?           @db.Timestamptz(3)
+  story                 Story               @relation(fields: [storyId, accountId], references: [id, accountId], onDelete: Restrict)
+  chapter               Chapter             @relation(fields: [chapterId, storyId], references: [id, storyId], onDelete: Restrict)
+  operation             GenerationOperation @relation(fields: [operationId, accountId], references: [id, accountId], onDelete: Restrict)
+
+  @@unique([operationId, accountId])
+}
+
+model Session {
+  id        String    @id @default(uuid()) @db.Uuid
+  accountId String    @db.Uuid
+  tokenHash String    @unique @db.Char(64)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+// Эти две таблицы принадлежат удаляемому dev-адаптеру, не механизму сессий.
+model DevLoginIdentity {
+  id        String  @id
+  accountId String  @unique @db.Uuid
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+}
+
+model DevLoginTicket {
+  tokenHash  String    @id @db.Char(64)
+  accountId  String    @db.Uuid
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  consumedAt DateTime? @db.Timestamptz(3)
+  account    Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([expiresAt])
+}

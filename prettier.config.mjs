@@ -2,7 +2,7 @@ const config = {
   singleQuote: true,
   trailingComma: 'all',
   plugins: ['prettier-plugin-tailwindcss'],
-  tailwindStylesheet: './src/_app/styles/globals.css',
+  tailwindStylesheet: './apps/web/src/_app/styles/globals.css',
   tailwindFunctions: ['cn'],
 };
 

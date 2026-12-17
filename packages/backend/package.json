@@ -1,0 +1,59 @@
+{
+  "name": "@fanfy/backend",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "default": "./dist/admin/index.js"
+    },
+    "./reading": {
+      "types": "./dist/reading/index.d.ts",
+      "default": "./dist/reading/index.js"
+    },
+    "./authoring": {
+      "types": "./dist/authoring/index.d.ts",
+      "default": "./dist/authoring/index.js"
+    },
+    "./dev-authoring": {
+      "types": "./dist/dev-authoring/index.d.ts",
+      "default": "./dist/dev-authoring/index.js"
+    },
+    "./infrastructure": {
+      "types": "./dist/infrastructure/index.d.ts",
+      "default": "./dist/infrastructure/index.js"
+    },
+    "./accounts": {
+      "types": "./dist/accounts/index.d.ts",
+      "default": "./dist/accounts/index.js"
+    },
+    "./dev-login": {
+      "types": "./dist/dev-login/index.d.ts",
+      "default": "./dist/dev-login/index.js"
+    }
+  },
+  "scripts": {
+    "generate": "prisma generate",
+    "build": "tsc -p tsconfig.json",
+    "migrate:queue": "node --env-file-if-exists=../../.env.server.local dist/infrastructure/migrate-queue.js",
+    "migrate:accounts": "node --env-file-if-exists=../../.env.server.local dist/infrastructure/migrate-accounts.js",
+    "dev:login": "node --env-file-if-exists=../../.env.server.local dist/dev-login/issue-link.js",
+    "dev:grant": "node --env-file-if-exists=../../.env.server.local dist/dev-authoring/grant-command.js"
+  },
+  "dependencies": {
+    "@fanfy/api-contracts": "*",
+    "@nestjs/common": "12.6.3",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "pg": "8.23.1",
+    "pg-boss": "12.42.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "typescript": "6.0.3"
+  }
+}

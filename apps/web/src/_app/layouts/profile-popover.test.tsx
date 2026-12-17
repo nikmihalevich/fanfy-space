@@ -1,0 +1,108 @@
+import { render, screen, within, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, test, vi } from 'vitest';
+import { LoginAvailabilityProvider } from '@/shared/lib/session-events';
+import { ProfilePopover } from './profile-popover';
+
+const session = {
+  account: { id: '00000000-0000-4000-8000-000000000001' },
+  csrfToken: 'a'.repeat(43),
+  expiresAt: '2026-12-22T00:00:00.000Z',
+};
+const workspace = {
+  accountId: session.account.id,
+  balance: { availableChapters: 7, reservedChapters: 1 },
+  canCreatePrivateStories: false,
+  draft: null,
+  operation: null,
+};
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+async function open() {
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Открыть профиль' }),
+  );
+  return within(await screen.findByRole('dialog', { name: 'Профиль' }));
+}
+test('гостевая панель не выдумывает сессию и не предлагает неработающие покупки', async () => {
+  const fetcher = vi.fn(async () =>
+    Response.json({ account: null, csrfToken: null, expiresAt: null }),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(<ProfilePopover />);
+  expect(fetcher).not.toHaveBeenCalled();
+  const panel = await open();
+  await panel.findByText('Вы ещё не вошли');
+  expect(panel.getByRole('button', { name: 'Войти' })).toBeDisabled();
+  expect(panel.queryByRole('combobox')).toBeNull();
+  expect(panel.queryByText('Пополнить')).toBeNull();
+});
+test('при доступном локальном входе панель ведёт на подтверждение, без автоматического входа', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({ account: null, csrfToken: null, expiresAt: null }),
+    ),
+  );
+  render(
+    <LoginAvailabilityProvider enabled>
+      <ProfilePopover />
+    </LoginAvailabilityProvider>,
+  );
+  const panel = await open();
+  expect(await panel.findByRole('link', { name: 'Войти' })).toHaveAttribute(
+    'href',
+    '/dev/login',
+  );
+});
+test('настоящий баланс и выход текущей сессии с CSRF, без демонстрационного пользователя', async () => {
+  let signedIn = true;
+  const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.includes('/logout/')) {
+      signedIn = false;
+      expect(new Headers(options?.headers).get('x-csrf-token')).toBe(
+        session.csrfToken,
+      );
+      return new Response(null, { status: 204 });
+    }
+    return Response.json(
+      url.includes('/session/')
+        ? signedIn
+          ? session
+          : { account: null, csrfToken: null, expiresAt: null }
+        : workspace,
+    );
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(<ProfilePopover />);
+  const panel = await open();
+  expect(await panel.findByText('7', { exact: true })).toBeVisible();
+  expect(panel.queryByText('1', { exact: true })).toBeNull();
+  expect(panel.queryByText('Тестовый автор')).toBeNull();
+  await userEvent.click(panel.getByRole('button', { name: 'Выйти' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const guest = await open();
+  await guest.findByText('Вы ещё не вошли');
+  expect(guest.queryByText('7', { exact: true })).toBeNull();
+});
+test.each(['', '1'])(
+  'production не содержит тестовый профиль, даже при stage=%s',
+  async (stage) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('FNF_STAGE_DEMOS', stage);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ account: null, csrfToken: null, expiresAt: null }),
+      ),
+    );
+    render(<ProfilePopover />);
+    const panel = await open();
+    await panel.findByText('Вы ещё не вошли');
+    expect(panel.queryByRole('combobox')).toBeNull();
+    expect(panel.queryByText('Тестовые данные')).toBeNull();
+    expect(panel.queryByText('12', { exact: true })).toBeNull();
+  },
+);

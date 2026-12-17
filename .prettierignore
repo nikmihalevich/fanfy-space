@@ -7,4 +7,5 @@ playwright-report
 test-results
 .runtime
 *.tsbuildinfo
-vendor/
+**/dist/
+packages/backend/src/generated/
