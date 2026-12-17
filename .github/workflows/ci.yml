@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # При объединении с dev перенести шаги контроллера в checks приложения
+  # без условия e2e. Обязательное имя должно остаться у одного job.
+  checks:
+    name: Проверки проекта
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Получить исходники
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/stage
+
+      - name: Настроить Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Проверить синтаксис точки входа контроллера
+        run: node --check .github/stage/check-run.mjs
+
+      - name: Проверить правила допуска источника CI
+        run: node --test .github/stage/source.test.mjs
