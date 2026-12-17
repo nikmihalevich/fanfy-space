@@ -45,6 +45,9 @@ jobs:
       - name: Установить зависимости
         run: npm ci
 
+      - name: Проверить правила сборки кандидата
+        run: node --test .github/stage/test-candidate.mjs
+
       - name: Формат, линтеры, типы и тесты
         run: npm run check
 
@@ -63,3 +66,29 @@ jobs:
       - name: Production-сборка и закрытые dev-маршруты
         if: steps.scope.outputs.e2e == 'true'
         run: npm run test:production
+
+  candidate:
+    needs: checks
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/dev' &&
+      github.repository_id == '1488514017' &&
+      vars.FNF_B2_BUILD == 'enabled' && vars.FNF_AGE_RECIPIENT != '' &&
+      vars.FNF_AGE_PIN != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - run: bash .github/stage/install-age.sh
+      - run: node --test .github/stage/test-age.mjs
+      - name: Проверить OCI и зашифровать на одноразовом runner
+        run: node .github/stage/candidate.mjs
+        env:
+          FNF_B2_BUILD: ${{ vars.FNF_B2_BUILD }}
+          FNF_AGE_RECIPIENT: ${{ vars.FNF_AGE_RECIPIENT }}
+          FNF_AGE_PIN: ${{ vars.FNF_AGE_PIN }}
+      # До согласования транспорта нет шага upload даже при наличии переменных.

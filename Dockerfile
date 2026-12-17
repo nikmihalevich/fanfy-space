@@ -1,4 +1,4 @@
-FROM node:24.17.0-bookworm-slim AS dependencies
+FROM node:24.17.0-bookworm-slim@sha256:862263c612aa437e3037674b85419622a9d93bff80aa1eee5398dfe686375532 AS dependencies
 WORKDIR /app
 RUN chown node:node /app
 COPY --chown=node:node package.json package-lock.json ./
@@ -31,7 +31,7 @@ COPY apps/worker/src apps/worker/src
 COPY apps/worker/tsconfig.json apps/worker/
 RUN npm run server:build:worker
 
-FROM node:24.17.0-bookworm-slim AS server
+FROM node:24.17.0-bookworm-slim@sha256:862263c612aa437e3037674b85419622a9d93bff80aa1eee5398dfe686375532 AS server
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
@@ -86,7 +86,7 @@ ENV FNF_STANDALONE=1
 COPY apps/web apps/web
 RUN npm run build
 
-FROM node:24.17.0-bookworm-slim AS production
+FROM node:24.17.0-bookworm-slim@sha256:862263c612aa437e3037674b85419622a9d93bff80aa1eee5398dfe686375532 AS production
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
