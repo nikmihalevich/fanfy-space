@@ -3,6 +3,8 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  # Для полной проверки приложения выберите ветку dev в Run workflow.
+  workflow_dispatch:
 
 permissions:
   contents: read
