@@ -480,10 +480,23 @@ test('популярные варианты применяются сразу; �
   expect(params.get('fandom')).toBe('Остров');
   expect(params.get('language')).toBe('ru');
   expect(params.getAll('tag')).toEqual(['тайна']);
+  // Фандом уже выбран: URL останется прежним даже до завершения перехода.
+  const navigation = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === '/library/' &&
+      url.searchParams.get('fandom') === 'Остров' &&
+      url.searchParams.get('tag') === 'тайна' &&
+      response.request().headers().rsc === '1'
+    );
+  });
   await page
     .getByRole('article')
     .getByRole('link', { name: 'Остров', exact: true })
     .click();
+  const response = await navigation;
+  expect(response.ok()).toBe(true);
+  expect(await response.finished()).toBeNull();
   expect(new URL(page.url()).searchParams.getAll('tag')).toEqual(['тайна']);
 });
 

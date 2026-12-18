@@ -25,6 +25,37 @@ const page = (
 });
 const facets = vi.fn();
 
+test('во время поиска заголовок относится к видимым книгам, а ссылки учитывают новые фильтры', async () => {
+  const ready = Promise.withResolvers<CatalogPage>();
+  vi.mocked(listCatalog).mockReturnValueOnce(ready.promise);
+  const initial = page(1);
+  initial.items = [{ ...summaries[0], tags: ['Полёт'], tagSlugs: ['flight'] }];
+  const view = render(
+    <LibraryResults
+      initialCatalog={initial}
+      filters={{ ...emptyLibraryFilters, fandom: 'forest', tags: ['flight'] }}
+      onFacets={facets}
+    />,
+  );
+  view.rerender(
+    <LibraryResults
+      filters={{ ...emptyLibraryFilters, tags: ['sea'] }}
+      onFacets={facets}
+    />,
+  );
+  expect(
+    screen.getByRole('heading', { name: 'Истории: forest' }),
+  ).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Полёт' })).toHaveAttribute(
+    'href',
+    '/library?tag=sea&tag=flight',
+  );
+  await act(async () => ready.resolve(page(2)));
+  expect(
+    screen.getByRole('heading', { name: 'Истории с меткой «sea»' }),
+  ).toBeVisible();
+});
+
 test('смена языка обновляет все видимые страницы вместе, сохраняет slug и язык книги', async () => {
   let settings: ReturnType<typeof useLocaleSettings> | undefined;
   const localized = (offset: number, next: string | null = null) => {

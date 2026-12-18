@@ -10,12 +10,11 @@ import { Button } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
 import { libraryCopy } from '../../config/messages';
 import { hasLibraryFilters } from '../../model/filters/filter-stories';
-import {
-  canonicalFilters,
-  optionLabel,
-} from '../../model/filters/library-options';
+import { canonicalFilters } from '../../model/filters/library-options';
+import { libraryStories } from '../../model/results/library-stories';
 import type { LibraryFilters } from '../../model/filters/filter-stories';
 import { LibraryEmpty, LibraryError, LibraryLoading } from './library-feedback';
+import { LibraryResultsHeader } from './library-results-header';
 import { StoryCard } from './story-card';
 
 export function LibraryResults({
@@ -43,49 +42,19 @@ export function LibraryResults({
   }, [facets, onFacets]);
   if (!snapshot || !latest || !facets)
     return error ? <LibraryError retry={retry} /> : <LibraryLoading />;
-  const { pages } = snapshot;
   const { nextCursor, total } = latest;
+  const stories = libraryStories(snapshot.pages, facets);
+  // Пока идёт поиск, заголовок описывает прежние книги, а ссылки уточняют новый запрос.
   const displayed = canonicalFilters(snapshot.filters, facets);
   const links = canonicalFilters(filters, facets);
-  const labels = (options: CatalogFacets['tags']) =>
-    new Map(options.map((o) => [o.value, o.label]));
-  const fandoms = labels(facets.fandoms),
-    tags = labels(facets.tags);
-  const stories = [
-    ...new Map(
-      pages.flatMap((page) => page.items).map((story) => [story.id, story]),
-    ).values(),
-  ].map((story) => ({
-    ...story,
-    fandom: fandoms.get(story.fandomSlug ?? '') ?? story.fandom,
-    tags: story.tags.map(
-      (label, i) => tags.get(story.tagSlugs?.[i] ?? '') ?? label,
-    ),
-  }));
-  const heading = displayed.fandom
-    ? t('fandomCollection', {
-        title: optionLabel(facets.fandoms, displayed.fandom),
-      })
-    : displayed.tags.length === 1
-      ? t('tagCollection', {
-          title: optionLabel(facets.tags, displayed.tags[0]),
-        })
-      : displayed.tags.length > 1
-        ? t('matchingTags')
-        : t('stories');
   return (
     <section aria-labelledby="stories-heading" className="space-y-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2
-          id="stories-heading"
-          className="min-w-0 flex-1 text-xl font-medium tracking-tight [overflow-wrap:anywhere]"
-        >
-          {heading}
-        </h2>
-        <p role="status" className="text-sm text-muted-foreground">
-          {slow ? t('updating') : t('found', { count: total })}
-        </p>
-      </div>
+      <LibraryResultsHeader
+        displayed={displayed}
+        facets={facets}
+        total={total}
+        slow={slow}
+      />
       {(error === 'search' || error === 'refresh') && (
         <Notice role="alert">
           <p>{t('updateError')}</p>
