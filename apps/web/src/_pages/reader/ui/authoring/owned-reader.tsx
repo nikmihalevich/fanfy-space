@@ -1,6 +1,7 @@
 'use client';
 
-import { Fragment, useCallback } from 'react';
+import { Fragment, Suspense, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { BookOpen } from 'lucide-react';
 import {
@@ -19,12 +20,15 @@ import type { Story } from '@/shared/api';
 import { usePrivateResource } from '@/shared/lib/private-resource';
 import { useCopy } from '@/shared/lib/i18n';
 import { buttonVariants } from '@/shared/ui/button';
-import { OwnedStoryReading } from './owned-story-reading';
-import { ReaderError } from '../reader-feedback';
+import { ReaderError, ReaderLoading } from '../reader-feedback';
 import { ownedReaderCopy } from '../../config/owned-reader-copy';
 import { CreationReaderPending } from '../creation/creation-reader-pending';
 import { OwnedReaderFrame } from './owned-reader-frame';
 import { ReaderView } from '../reader-view';
+
+const OwnedStoryReading = dynamic(() =>
+  import('./owned-story-reading').then((module) => module.OwnedStoryReading),
+);
 
 type ReadingResult = {
   operation: GenerationOperation | null;
@@ -139,14 +143,24 @@ export function OwnedReader({
           />
         )
       ) : data?.story && data.continuation && resource.status === 'ready' ? (
-        <OwnedStoryReading
-          key={`${resource.session.account.id}:${data.story.id}`}
-          story={data.story}
-          workspace={data.continuation}
-          csrf={resource.session.csrfToken}
-          refresh={() => void refresh(true)}
-          reload={() => void refresh()}
-        />
+        <Suspense
+          fallback={
+            allowPublic && id && publicStory ? (
+              <ReaderView key={id} id={id} initialStory={publicStory} />
+            ) : (
+              <ReaderLoading />
+            )
+          }
+        >
+          <OwnedStoryReading
+            key={`${resource.session.account.id}:${data.story.id}`}
+            story={data.story}
+            workspace={data.continuation}
+            csrf={resource.session.csrfToken}
+            refresh={() => void refresh(true)}
+            reload={() => void refresh()}
+          />
+        </Suspense>
       ) : data?.operation?.status === 'failed' ? (
         <section className="mx-auto max-w-3xl space-y-6 rounded-2xl border border-border bg-background p-5 sm:p-8">
           <BookOpen
