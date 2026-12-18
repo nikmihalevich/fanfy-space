@@ -7,8 +7,8 @@ import { useCopy } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
 
-import type { PreviewChapter } from '../model/preview-story';
-import { previewCopy } from '../config/preview-copy';
+import type { PreviewChapter } from '../../model/preview/preview-story';
+import { previewCopy } from '../../config/preview/preview-copy';
 
 export function PreviewCandidate({
   original,

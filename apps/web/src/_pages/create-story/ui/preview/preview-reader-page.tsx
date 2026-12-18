@@ -7,11 +7,11 @@ import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
 
-import { completePreviewJob } from '../model/preview-story';
-import { usePreviewStory } from '../model/use-preview-story';
+import { completePreviewJob } from '../../model/preview/preview-story';
+import { usePreviewStory } from '../../model/preview/use-preview-story';
 import { PreviewNotice, PreviewUnavailable } from './preview-notice';
 import { PreviewReading } from './preview-reading';
-import { previewCopy } from '../config/preview-copy';
+import { previewCopy } from '../../config/preview/preview-copy';
 
 export function PreviewReaderPage() {
   const t = useCopy(previewCopy);

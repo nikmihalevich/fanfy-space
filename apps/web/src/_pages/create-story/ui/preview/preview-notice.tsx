@@ -7,8 +7,8 @@ import { useCopy } from '@/shared/lib/i18n';
 import { Notice } from '@/shared/ui/notice';
 import { Select } from '@/shared/ui/select';
 
-import type { PreviewOutcome } from '../model/preview-story';
-import { previewCopy } from '../config/preview-copy';
+import type { PreviewOutcome } from '../../model/preview/preview-story';
+import { previewCopy } from '../../config/preview/preview-copy';
 
 export function PreviewNotice() {
   const t = useCopy(previewCopy);

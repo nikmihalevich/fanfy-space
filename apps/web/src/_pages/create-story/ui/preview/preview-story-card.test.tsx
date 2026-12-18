@@ -5,7 +5,7 @@ import {
   completePreviewJob,
   emptyPreview,
   startPreviewJob,
-} from '../model/preview-story';
+} from '../../model/preview/preview-story';
 import { PreviewStoryCard } from './preview-story-card';
 
 const pending = () =>

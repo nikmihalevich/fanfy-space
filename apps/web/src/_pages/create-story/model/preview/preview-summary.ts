@@ -1,7 +1,7 @@
 import { commonCopy, createCopy } from '@/shared/lib/i18n';
 import type { Locale } from '@/shared/lib/i18n';
 
-import { previewCopy } from '../config/preview-copy';
+import { previewCopy } from '../../config/preview/preview-copy';
 import type { PreviewStory } from './preview-story';
 
 export function previewSummary(story: PreviewStory, locale: Locale = 'ru') {

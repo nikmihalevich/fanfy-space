@@ -5,9 +5,9 @@ import { BookOpen, LockKeyhole } from 'lucide-react';
 import { commonCopy, useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { languageLabel } from '@/shared/lib/language-label';
 
-import { formCopy } from '../config/form-copy';
-import { previewCopy } from '../config/preview-copy';
-import type { PreviewStory } from '../model/preview-story';
+import { formCopy } from '../../config/preview/form-copy';
+import { previewCopy } from '../../config/preview/preview-copy';
+import type { PreviewStory } from '../../model/preview/preview-story';
 
 export function PreviewStoryHeader({ story }: { story: PreviewStory }) {
   const t = useCopy(previewCopy);

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { expect, test } from 'vitest';
 
-import { emptyDraft } from '../model/story-draft';
+import { emptyDraft } from '../../model/preview/story-draft';
 import { StoryFields } from './story-fields';
 
 function Form() {

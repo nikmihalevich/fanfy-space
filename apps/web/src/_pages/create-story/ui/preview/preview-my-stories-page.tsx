@@ -8,8 +8,8 @@ import { buttonVariants } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { Notice } from '@/shared/ui/notice';
 
-import { usePreviewStory } from '../model/use-preview-story';
-import { previewCopy } from '../config/preview-copy';
+import { usePreviewStory } from '../../model/preview/use-preview-story';
+import { previewCopy } from '../../config/preview/preview-copy';
 import { PreviewNotice, PreviewUnavailable } from './preview-notice';
 import { PreviewStoryCard } from './preview-story-card';
 

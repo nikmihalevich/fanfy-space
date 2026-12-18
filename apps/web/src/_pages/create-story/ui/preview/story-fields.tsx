@@ -5,8 +5,8 @@ import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { FormSection } from '@/shared/ui/form-section';
 
-import type { StoryDraft } from '../model/story-draft';
-import { formCopy } from '../config/form-copy';
+import type { StoryDraft } from '../../model/preview/story-draft';
+import { formCopy } from '../../config/preview/form-copy';
 import { StoryCharacters } from './story-characters';
 
 export function StoryFields({

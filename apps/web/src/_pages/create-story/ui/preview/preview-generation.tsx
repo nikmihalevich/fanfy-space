@@ -6,8 +6,8 @@ import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
 
-import type { PreviewJob } from '../model/preview-story';
-import { previewCopy } from '../config/preview-copy';
+import type { PreviewJob } from '../../model/preview/preview-story';
+import { previewCopy } from '../../config/preview/preview-copy';
 
 export function PreviewGeneration({
   job,

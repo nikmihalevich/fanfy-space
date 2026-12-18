@@ -3,8 +3,8 @@
 import type { ReactNode, Ref } from 'react';
 
 import { useCopy } from '@/shared/lib/i18n';
-import { previewCopy } from '../config/preview-copy';
-import type { PreviewChapter as Chapter } from '../model/preview-story';
+import { previewCopy } from '../../config/preview/preview-copy';
+import type { PreviewChapter as Chapter } from '../../model/preview/preview-story';
 
 export function PreviewChapter({
   chapter,

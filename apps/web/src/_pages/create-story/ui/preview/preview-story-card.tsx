@@ -16,9 +16,9 @@ import { Badge } from '@/shared/ui/badge';
 import { buttonVariants } from '@/shared/ui/button';
 import { IconTile } from '@/shared/ui/icon-tile';
 
-import type { PreviewStory } from '../model/preview-story';
-import { previewSummary } from '../model/preview-summary';
-import { previewCopy } from '../config/preview-copy';
+import type { PreviewStory } from '../../model/preview/preview-story';
+import { previewSummary } from '../../model/preview/preview-summary';
+import { previewCopy } from '../../config/preview/preview-copy';
 
 export function PreviewStoryCard({ story }: { story: PreviewStory }) {
   const { locale } = useLocaleSettings();

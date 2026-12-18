@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { expect, test } from 'vitest';
 
-import type { PreviewOutcome } from '../model/preview-story';
+import type { PreviewOutcome } from '../../model/preview/preview-story';
 import { PreviewTools } from './preview-notice';
 
 test('инструменты демо используют список UI kit и сохраняют выбор при блокировке', async () => {

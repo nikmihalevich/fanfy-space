@@ -7,8 +7,8 @@ import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 
-import type { StoryDraft } from '../model/story-draft';
-import { formCopy } from '../config/form-copy';
+import type { StoryDraft } from '../../model/preview/story-draft';
+import { formCopy } from '../../config/preview/form-copy';
 
 export function StoryCharacters({
   draft,

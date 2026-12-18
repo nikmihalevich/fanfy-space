@@ -12,12 +12,12 @@ import {
   completePreviewJob,
   decidePreviewCandidate,
   startPreviewJob,
-} from '../model/preview-story';
+} from '../../model/preview/preview-story';
 import type {
   PreviewJob,
   PreviewOutcome,
   PreviewStory,
-} from '../model/preview-story';
+} from '../../model/preview/preview-story';
 import { PreviewAuthorActions } from './preview-author-actions';
 import { PreviewCandidate } from './preview-candidate';
 import { PreviewChapter } from './preview-chapter';
@@ -29,7 +29,7 @@ import {
 import { PreviewGeneration } from './preview-generation';
 import { PreviewTools } from './preview-notice';
 import { PreviewStoryHeader } from './preview-story-header';
-import { previewCopy } from '../config/preview-copy';
+import { previewCopy } from '../../config/preview/preview-copy';
 
 export function PreviewReading({
   story,

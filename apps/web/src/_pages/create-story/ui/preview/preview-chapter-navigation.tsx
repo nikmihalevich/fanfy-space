@@ -7,7 +7,7 @@ import type { Ref } from 'react';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button, buttonVariants } from '@/shared/ui/button';
 
-import type { PreviewChapter } from '../model/preview-story';
+import type { PreviewChapter } from '../../model/preview/preview-story';
 
 export const previewChapterHref = (id: number) =>
   `/stories/preview/?chapter=${id}#preview-chapter-heading`;

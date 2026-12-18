@@ -13,12 +13,15 @@ import { FormSection } from '@/shared/ui/form-section';
 import { NavigationLink } from '@/shared/ui/navigation-link';
 import { Notice } from '@/shared/ui/notice';
 
-import { emptyPreview, startPreviewJob } from '../model/preview-story';
-import { formCopy } from '../config/form-copy';
-import { previewCopy } from '../config/preview-copy';
-import type { PreviewOutcome } from '../model/preview-story';
-import { draftErrors } from '../model/story-draft';
-import { usePreviewStory } from '../model/use-preview-story';
+import {
+  emptyPreview,
+  startPreviewJob,
+} from '../../model/preview/preview-story';
+import { formCopy } from '../../config/preview/form-copy';
+import { previewCopy } from '../../config/preview/preview-copy';
+import type { PreviewOutcome } from '../../model/preview/preview-story';
+import { draftErrors } from '../../model/preview/story-draft';
+import { usePreviewStory } from '../../model/preview/use-preview-story';
 import {
   PreviewNotice,
   PreviewTools,
