@@ -12,6 +12,10 @@ export function useCreateStoryPage() {
   const router = useRouter();
   const [openingReader, openReader] = useTransition();
   const { workspace, visible, locked } = model;
+  const layout = {
+    ref: model.contentRef,
+    style: { minHeight: model.reservedHeight },
+  };
   const busy = model.busy || openingReader;
   const unprotected =
     model.saveState !== 'saved' && !model.localBackupAvailable;
@@ -41,6 +45,7 @@ export function useCreateStoryPage() {
         : 'loading';
     return {
       kind: 'access',
+      layout,
       status,
       retry: () => void model.refresh(),
     } as const;
@@ -49,6 +54,7 @@ export function useCreateStoryPage() {
   if (operation && operation.status !== 'failed') {
     return {
       kind: 'operation',
+      layout,
       card: {
         title: model.input.title,
         operation,
@@ -61,6 +67,7 @@ export function useCreateStoryPage() {
   }
   return {
     kind: 'form',
+    layout,
     form: {
       input: model.input,
       change: model.change,

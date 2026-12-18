@@ -19,7 +19,7 @@ const sections = [
 type Section = (typeof sections)[number][0];
 
 export function AdminPage() {
-  const { resource, refresh } = usePrivateResource(loadDictionary);
+  const { resource, refresh, contentRef } = usePrivateResource(loadDictionary);
   const [section, setSection] = useState<Section>('pending');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
@@ -45,6 +45,11 @@ export function AdminPage() {
   }
   return (
     <main
+      ref={contentRef}
+      style={{
+        minHeight:
+          resource.status === 'loading' ? resource.reservedHeight : undefined,
+      }}
       id="main-content"
       tabIndex={-1}
       className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8 [overflow-wrap:anywhere] sm:px-8 sm:py-12"

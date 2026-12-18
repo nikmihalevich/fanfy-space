@@ -37,10 +37,13 @@ export function useResource<T>(
     return () => controller.abort();
   }, [load, attempt, skipInitial]);
 
-  const retry = useCallback(() => {
-    setResource({ status: 'loading' });
+  const revalidateNow = useCallback(() => {
     setAttempt((value) => value + 1);
   }, []);
+  const retry = useCallback(() => {
+    setResource({ status: 'loading' });
+    revalidateNow();
+  }, [revalidateNow]);
 
-  return { resource, retry };
+  return { resource, retry, revalidate: revalidateNow };
 }

@@ -16,7 +16,7 @@ import type {
 } from '@fanfy/api-contracts/authoring';
 import { sessionResponseSchema } from '@fanfy/api-contracts/session';
 import { authoringRequest, AuthoringRequestError } from '@/shared/api';
-import { sessionChangeEvent } from '@/shared/lib/session-events';
+import { subscribeAccessCheck } from '@/shared/lib/session-events';
 import {
   readCreationBackup,
   sameInput,
@@ -43,6 +43,8 @@ export function useCreationWorkspace(
   );
   const [story, setStory] = useState<SavedStory | null>(null);
   const [visible, setVisible] = useState(false);
+  const contentRef = useRef<HTMLElement>(null);
+  const [reservedHeight, setReservedHeight] = useState<number>();
   const [anonymous, setAnonymous] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [message, setMessage] = useState('');
@@ -103,7 +105,7 @@ export function useCreationWorkspace(
   }
 
   const refresh = useCallback(
-    async (replace = false) => {
+    async (replace = false, polling = false) => {
       const state = current.current;
       await Promise.resolve();
       if (state.checking) return;
@@ -113,18 +115,22 @@ export function useCreationWorkspace(
         return;
       }
       state.checking = true;
-      const epoch = state.epoch;
+      let epoch = state.epoch;
       if (!state.alive || state.epoch !== epoch) {
         state.checking = false;
         return;
       }
-      setVisible(false);
+      if (!polling) setVisible(false);
       try {
         const session = await creationRequest(
           'session/',
           sessionResponseSchema,
         );
         if (!state.alive || state.epoch !== epoch) return;
+        if (state.workspace?.accountId !== session.account?.id) {
+          setVisible(false);
+          setStory(null);
+        }
         if (!session.account) {
           state.epoch++;
           state.workspace = null;
@@ -148,7 +154,7 @@ export function useCreationWorkspace(
         setMessage('');
         const changedAccount = state.workspace?.accountId !== fresh.accountId;
         if (changedAccount) {
-          state.epoch++;
+          epoch = ++state.epoch;
           state.dirty = false;
           state.saveAttempt = null;
           state.pendingStart = null;
@@ -228,7 +234,8 @@ export function useCreationWorkspace(
         } else setStory(null);
         setVisible(true);
       } catch (error) {
-        if (!state.alive) return;
+        if (!state.alive || state.epoch !== epoch) return;
+        setVisible(false);
         setStory(null);
         setMessage(
           error instanceof AuthoringRequestError && error.status === 401
@@ -240,7 +247,7 @@ export function useCreationWorkspace(
         if (state.needsRefresh && !state.saving && state.alive) {
           state.needsRefresh = false;
           void refresh();
-        }
+        } else if (state.alive) setReservedHeight(undefined);
       }
     },
     [creationRequest],
@@ -250,7 +257,8 @@ export function useCreationWorkspace(
     const state = current.current;
     state.alive = true;
     void Promise.resolve().then(() => refresh());
-    const focus = () => {
+    const unsubscribe = subscribeAccessCheck(() => {
+      setReservedHeight(contentRef.current?.getBoundingClientRect().height);
       state.epoch++;
       setVisible(false);
       setStory(null);
@@ -259,31 +267,16 @@ export function useCreationWorkspace(
         return;
       }
       void refresh();
-    };
-    const visibility = () => {
-      if (!document.hidden) focus();
-    };
-    window.addEventListener('focus', focus);
-    window.addEventListener(sessionChangeEvent, focus);
-    const channel =
-      typeof BroadcastChannel !== 'undefined'
-        ? new BroadcastChannel(sessionChangeEvent)
-        : null;
-    if (channel) channel.onmessage = focus;
-    window.addEventListener('pageshow', focus);
-    document.addEventListener('visibilitychange', visibility);
+    });
     const timer = setInterval(() => {
-      if (!document.hidden && active(state.workspace)) void refresh();
+      if (!document.hidden && active(state.workspace))
+        void refresh(false, true);
     }, 2500);
     return () => {
       state.alive = false;
       state.epoch++;
       clearInterval(timer);
-      window.removeEventListener('focus', focus);
-      window.removeEventListener(sessionChangeEvent, focus);
-      channel?.close();
-      window.removeEventListener('pageshow', focus);
-      document.removeEventListener('visibilitychange', visibility);
+      unsubscribe();
     };
   }, [refresh]);
 
@@ -514,6 +507,9 @@ export function useCreationWorkspace(
   }
 
   return {
+    contentRef,
+    reservedHeight:
+      visible || anonymous || message ? undefined : reservedHeight,
     workspace,
     input,
     story,

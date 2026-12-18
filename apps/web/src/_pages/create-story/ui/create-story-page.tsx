@@ -15,6 +15,7 @@ export function CreateStoryPage() {
   const page = useCreateStoryPage();
   return (
     <main
+      {...page.layout}
       id="main-content"
       tabIndex={-1}
       className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-4 py-8 [overflow-wrap:anywhere] sm:px-8 sm:py-12"

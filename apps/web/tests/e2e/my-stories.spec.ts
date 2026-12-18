@@ -92,6 +92,35 @@ test('загрузка → пустой список и переход к соз
   );
 });
 
+test('перепроверка скрывает карточки без сброса прокрутки', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.goto('/my-stories/');
+  const cards = page.getByRole('article');
+  await expect(cards).toHaveCount(2);
+  const ready = Promise.withResolvers<void>();
+  await page.route('**/api/authoring/stories/', async (route) => {
+    await ready.promise;
+    await route.fulfill({ json: ownedList });
+  });
+  const position = await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    window.dispatchEvent(new Event('focus'));
+    return scrollY;
+  });
+  try {
+    expect(position).toBeGreaterThan(0);
+    await expect(cards).toHaveCount(0);
+    expect(await page.evaluate(() => scrollY)).toBe(position);
+  } finally {
+    ready.resolve();
+  }
+  await expect(cards).toHaveCount(2);
+  expect(await page.evaluate(() => scrollY)).toBe(position);
+});
+
 test('ошибка требует повтора; истёкшая сессия скрывает прежние карточки', async ({
   page,
 }) => {

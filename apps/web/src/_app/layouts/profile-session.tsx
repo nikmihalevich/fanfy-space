@@ -36,7 +36,7 @@ export function ProfileSession({ close }: { close: () => void }) {
   const t = useCopy(profileCopy);
   const c = useCopy(commonCopy);
   const loginAvailable = useLocalLoginAvailable();
-  const { resource, refresh } = usePrivateResource(loadBalance);
+  const { resource, refresh, contentRef } = usePrivateResource(loadBalance);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   async function logout() {
@@ -59,7 +59,11 @@ export function ProfileSession({ close }: { close: () => void }) {
     }
   }
   if (resource.status === 'loading')
-    return <p role="status">{t('checking')}</p>;
+    return (
+      <p role="status" style={{ minHeight: resource.reservedHeight }}>
+        {t('checking')}
+      </p>
+    );
   if (resource.status === 'error')
     return (
       <>
@@ -93,7 +97,7 @@ export function ProfileSession({ close }: { close: () => void }) {
     );
   if (resource.status !== 'ready') return null;
   return (
-    <>
+    <div ref={contentRef} className="flex flex-col gap-[var(--space-16)]">
       {/* <p className="font-medium">{t('account')}</p> */}
       <Separator decorative />
       <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
@@ -122,6 +126,6 @@ export function ProfileSession({ close }: { close: () => void }) {
         {t('signOut')}
       </Button>
       {failed && <Notice role="alert">{t('logoutError')}</Notice>}
-    </>
+    </div>
   );
 }

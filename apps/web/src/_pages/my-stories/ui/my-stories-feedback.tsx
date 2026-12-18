@@ -9,8 +9,20 @@ import { EmptyState } from '@/shared/ui/empty-state';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { myStoriesCopy } from '../config/messages';
 
-export function MyStoriesLoading() {
+export function MyStoriesLoading({
+  reservedHeight,
+}: {
+  reservedHeight?: number;
+}) {
   const t = useCopy(myStoriesCopy);
+  if (reservedHeight)
+    return (
+      <section aria-busy="true" style={{ minHeight: reservedHeight }}>
+        <p role="status" className="text-sm text-muted-foreground">
+          {t('loading')}
+        </p>
+      </section>
+    );
   return (
     <section aria-busy="true" className="space-y-5">
       <p role="status" className="text-sm text-muted-foreground">
