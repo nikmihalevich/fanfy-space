@@ -3,7 +3,7 @@ import type { CurrentTags, SaveTags } from '@fanfy/api-contracts/authoring';
 import type { TagRow } from '@/entities/dictionary';
 import { AuthoringRequestError } from '@/shared/api';
 import type { Locale } from '@/shared/lib/i18n';
-import { loadOwnerTags, saveOwnerTags } from '../api/owner-tags';
+import { loadOwnerTags, saveOwnerTags } from '../../api/owner-tags';
 import {
   clearPendingTags,
   ownerTagsBackupKey,

@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import type { ContinuationDraftModel } from '../model/use-continuation-draft';
+import type { ContinuationDraftModel } from '../../model/authoring/use-continuation-draft';
 import { useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
 import { Textarea } from '@/shared/ui/textarea';
 import { Notice } from '@/shared/ui/notice';
-import { continuationCopy } from '../config/continuation-copy';
-import { rewriteCopy } from '../config/rewrite-copy';
+import { continuationCopy } from '../../config/continuation-copy';
+import { rewriteCopy } from '../../config/rewrite-copy';
 
 export function ContinuationForm({
   model,

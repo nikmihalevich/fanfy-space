@@ -5,8 +5,8 @@ import type { ReactNode, Ref } from 'react';
 import type { ChapterCandidate as Candidate } from '@fanfy/api-contracts/authoring';
 import { useCopy } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
-import { rewriteCopy } from '../config/rewrite-copy';
-import type { CandidateDecisionModel } from '../model/use-candidate-decision';
+import { rewriteCopy } from '../../config/rewrite-copy';
+import type { CandidateDecisionModel } from '../../model/authoring/use-candidate-decision';
 
 export function ChapterCandidate({
   candidate,

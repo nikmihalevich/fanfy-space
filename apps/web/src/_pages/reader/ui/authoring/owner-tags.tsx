@@ -1,8 +1,11 @@
 import { TagFields } from '@/entities/dictionary';
 import { useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
-import { tagCopy } from '../config/tag-copy';
-import { useOwnerTags, type OwnerTagsProps } from '../model/use-owner-tags';
+import { tagCopy } from '../../config/tag-copy';
+import {
+  useOwnerTags,
+  type OwnerTagsProps,
+} from '../../model/tags/use-owner-tags';
 
 export function OwnerTags(props: OwnerTagsProps) {
   const { locale } = useLocaleSettings();

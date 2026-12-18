@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 
-import { ReaderEmpty, ReaderError, ReaderLoading } from './reader-feedback';
+import { ReaderError, ReaderLoading } from './reader-feedback';
 
 test('загрузка не имитирует доступную главу или действия', () => {
   render(<ReaderLoading />);
@@ -12,15 +12,6 @@ test('загрузка не имитирует доступную главу и�
     'true',
   );
   expect(screen.queryByRole('article')).toBeNull();
-  expect(screen.queryByRole('button')).toBeNull();
-});
-
-test('нет глав — не ошибка доступа и не предложение запустить генерацию', () => {
-  render(<ReaderEmpty />);
-  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
-    'Пока нет глав',
-  );
-  expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
 });
 

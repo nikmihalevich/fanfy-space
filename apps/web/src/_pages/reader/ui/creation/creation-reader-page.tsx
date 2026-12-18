@@ -1,8 +1,8 @@
 'use client';
 import { useSearchParams } from 'next/navigation';
-import { OwnedReader } from './owned-reader';
+import { OwnedReader } from '../authoring/owned-reader';
 import { CreationReaderPending } from './creation-reader-pending';
-import { OwnedReaderFrame } from './owned-reader-frame';
+import { OwnedReaderFrame } from '../authoring/owned-reader-frame';
 
 export function CreationReaderLoading() {
   return (

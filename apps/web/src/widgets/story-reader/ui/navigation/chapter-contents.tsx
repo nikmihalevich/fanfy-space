@@ -4,17 +4,20 @@ import { ChevronDown, List } from 'lucide-react';
 import Link from 'next/link';
 import type { Ref } from 'react';
 
-import type { ReadingChapter } from '../model/reading-story';
+import type {
+  ReadingChapter,
+  ReaderNavigation,
+} from '../../model/reading-story';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 
 export function ChapterContents({
-  storyId,
+  getChapterHref,
   chapters,
   currentId,
   contentsRef,
   focusChapter,
 }: {
-  storyId: string | number;
+  getChapterHref: ReaderNavigation['getChapterHref'];
   chapters: ReadingChapter[];
   currentId: string | number;
   contentsRef: Ref<HTMLDetailsElement>;
@@ -43,7 +46,7 @@ export function ChapterContents({
           {chapters.map((chapter, index) => (
             <li key={chapter.id}>
               <Link
-                href={`/stories/${storyId}/?chapter=${chapter.id}#chapter-heading`}
+                href={getChapterHref(chapter.id)}
                 aria-current={chapter.id === currentId ? 'page' : undefined}
                 className="block min-h-11 rounded-xl px-3 py-2 text-sm [overflow-wrap:anywhere] text-muted-foreground interaction-transition hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground"
                 onNavigate={() => {

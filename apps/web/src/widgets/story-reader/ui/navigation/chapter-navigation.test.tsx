@@ -6,7 +6,7 @@ import { ChapterNavigation } from './chapter-navigation';
 
 test('единственная глава не предлагает несуществующие переходы, содержание открывается явно', async () => {
   const open = vi.fn();
-  render(<ChapterNavigation storyId={1} openContents={open} />);
+  render(<ChapterNavigation getChapterHref={vi.fn()} openContents={open} />);
   expect(screen.getByRole('button', { name: 'Назад' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Далее' })).toBeDisabled();
   expect(screen.queryByRole('link')).toBeNull();
@@ -18,7 +18,7 @@ test('единственная глава не предлагает несуще
 test('ссылки используют id глав, а не их порядковый номер', () => {
   render(
     <ChapterNavigation
-      storyId={7}
+      getChapterHref={(id) => `/stories/7/?chapter=${id}#chapter-heading`}
       previous={{ id: 8, revision: 0, title: 'До', body: '' }}
       next={{ id: 93, revision: 0, title: 'После', body: '' }}
       openContents={vi.fn()}

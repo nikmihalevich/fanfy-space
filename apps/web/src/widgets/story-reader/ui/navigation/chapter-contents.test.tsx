@@ -9,7 +9,7 @@ test('одно нативное оглавление выделяет главу
   const contents = createRef<HTMLDetailsElement>();
   render(
     <ChapterContents
-      storyId={7}
+      getChapterHref={(id) => `/stories/7/?chapter=${id}#chapter-heading`}
       chapters={[
         { id: 8, revision: 0, title: 'Письмо', body: 'BODY_NOT_IN_CONTENTS' },
         { id: 21, revision: 0, title: '', body: '' },

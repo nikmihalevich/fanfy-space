@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, CloudOff, LockKeyhole } from 'lucide-react';
+import { CloudOff, LockKeyhole } from 'lucide-react';
 
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
@@ -33,20 +33,6 @@ export function ReaderLoading() {
           </div>
         </div>
       </div>
-    </section>
-  );
-}
-
-export function ReaderEmpty() {
-  const t = useCopy(readerCopy);
-  return (
-    <section className="rounded-2xl border border-border bg-background px-5 sm:px-8">
-      <EmptyState
-        icon={<BookOpen />}
-        title={t('empty')}
-        description={t('emptyHint')}
-        className="mx-auto max-w-lg py-12 sm:py-16"
-      />
     </section>
   );
 }

@@ -6,8 +6,8 @@ import { useCopy } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { continuationCopy } from '../config/continuation-copy';
-import { ownedReaderCopy } from '../config/owned-reader-copy';
+import { continuationCopy } from '../../config/continuation-copy';
+import { ownedReaderCopy } from '../../config/owned-reader-copy';
 
 export function ContinuationPendingChapter({
   operation,

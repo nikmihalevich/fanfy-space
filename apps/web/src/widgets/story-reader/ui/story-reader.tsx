@@ -1,52 +1,47 @@
 'use client';
 
-import { useSearchParams } from 'next/navigation';
 import type { ReactNode, Ref } from 'react';
 
-import type { ReadingStory } from '../model/reading-story';
+import type { ReadingStory, ReaderNavigation } from '../model/reading-story';
 import { commonCopy, Text } from '@/shared/lib/i18n';
 import { Notice } from '@/shared/ui/notice';
 
 import { selectChapter } from '../model/select-chapter';
 import { useReaderNavigation } from '../model/use-reader-navigation';
-import { ChapterContents } from './chapter-contents';
-import { ChapterNavigation } from './chapter-navigation';
+import { ChapterContents } from './navigation/chapter-contents';
+import { ChapterNavigation } from './navigation/chapter-navigation';
 import { ReaderChapter } from './reader-chapter';
-import { ReaderEmpty } from './reader-feedback';
+import { ReaderEmpty } from './reader-empty';
 import { StoryHeader } from './story-header';
 import { ReadingLayout } from './reading-layout';
 
-export function StoryReading({
+export function StoryReader({
   story,
-  chapterAlias,
+  navigation: { requestedChapterId, getChapterHref },
   renderChapter,
   afterChapter,
-  tagEditor,
+  headerExtra,
 }: {
   story: ReadingStory;
-  chapterAlias?: { from: string; to: string };
+  navigation: ReaderNavigation;
   renderChapter?: (
     chapterId: string,
     navigation: ReactNode,
     heading: Ref<HTMLHeadingElement>,
   ) => ReactNode;
   afterChapter?: ReactNode;
-  tagEditor?: ReactNode;
+  headerExtra?: ReactNode;
 }) {
-  const params = useSearchParams();
-  const requested = params.get('chapter');
   const { chapter, index, missing } = selectChapter(
     story.chapters,
-    chapterAlias && requested === chapterAlias.from
-      ? chapterAlias.to
-      : requested,
+    requestedChapterId,
   );
   const { contents, heading, openContents, focusChapter } = useReaderNavigation(
     chapter?.id,
   );
   const navigation = (
     <ChapterNavigation
-      storyId={story.id}
+      getChapterHref={getChapterHref}
       previous={story.chapters[index - 1]}
       next={story.chapters[index + 1]}
       openContents={openContents}
@@ -69,7 +64,7 @@ export function StoryReading({
       header={
         <>
           <StoryHeader story={story} />
-          {tagEditor}
+          {headerExtra}
           {missing && (
             <Notice role="status">
               <Text catalog={commonCopy} id="missingChapter" />
@@ -79,7 +74,7 @@ export function StoryReading({
       }
       contents={
         <ChapterContents
-          storyId={story.id}
+          getChapterHref={getChapterHref}
           chapters={story.chapters}
           currentId={chapter.id}
           contentsRef={contents}

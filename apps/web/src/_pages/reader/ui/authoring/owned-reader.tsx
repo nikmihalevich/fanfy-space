@@ -20,11 +20,11 @@ import { usePrivateResource } from '@/shared/lib/private-resource';
 import { useCopy } from '@/shared/lib/i18n';
 import { buttonVariants } from '@/shared/ui/button';
 import { OwnedStoryReading } from './owned-story-reading';
-import { ReaderError } from './reader-feedback';
-import { ownedReaderCopy } from '../config/owned-reader-copy';
-import { CreationReaderPending } from './creation-reader-pending';
+import { ReaderError } from '../reader-feedback';
+import { ownedReaderCopy } from '../../config/owned-reader-copy';
+import { CreationReaderPending } from '../creation/creation-reader-pending';
 import { OwnedReaderFrame } from './owned-reader-frame';
-import { ReaderView } from './reader-view';
+import { ReaderView } from '../reader-view';
 
 type ReadingResult = {
   operation: GenerationOperation | null;

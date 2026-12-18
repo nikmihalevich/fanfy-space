@@ -1,3 +1,8 @@
+export type ReaderNavigation = {
+  requestedChapterId: string | null;
+  getChapterHref: (id: ReadingChapter['id']) => string;
+};
+
 export type ReadingChapter = {
   id: string | number;
   title: string;

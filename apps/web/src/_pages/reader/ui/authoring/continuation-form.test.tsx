@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import type { ContinuationDraftModel } from '../model/use-continuation-draft';
+import type { ContinuationDraftModel } from '../../model/authoring/use-continuation-draft';
 import { ContinuationForm } from './continuation-form';
 
 const id = '00000000-0000-4000-8000-000000000001';

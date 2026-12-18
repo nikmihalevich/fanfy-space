@@ -5,8 +5,8 @@ import type { GenerationOperation } from '@fanfy/api-contracts/authoring';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { ownedReaderCopy } from '../config/owned-reader-copy';
-import { ReadingLayout } from './reading-layout';
+import { ownedReaderCopy } from '../../config/owned-reader-copy';
+import { ReadingLayout } from '@/widgets/story-reader';
 
 export function CreationReaderPending({
   operation,
