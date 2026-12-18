@@ -1,5 +1,17 @@
 import type { Catalog } from '@/shared/lib/i18n';
 export const accessCopy = {
+  google: [
+    'Войти через Google',
+    'Sign in with Google',
+    'Iniciar sesión con Google',
+    'Entrar com o Google',
+  ],
+  failed: [
+    'Вход через Google не завершён. Попробуйте ещё раз.',
+    'Google sign-in did not finish. Try again.',
+    'No se completó el inicio de sesión con Google. Inténtalo de nuevo.',
+    'O login com o Google não foi concluído. Tente novamente.',
+  ],
   checking: [
     'Проверяем доступ…',
     'Checking access…',

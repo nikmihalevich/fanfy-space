@@ -3,4 +3,5 @@ export { subscribeAccessCheck, subscribeResume } from './subscribe-resume';
 export {
   LoginAvailabilityProvider,
   useLocalLoginAvailable,
+  useGoogleLoginAvailable,
 } from './login-availability';

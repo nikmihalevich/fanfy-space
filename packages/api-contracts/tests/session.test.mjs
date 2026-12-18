@@ -32,4 +32,11 @@ test('контракт входа не допускает выбора чужо�
   );
   assert.equal(createSessionOpenApiPaths(false)['/api/dev/login'], undefined);
   assert.ok(createSessionOpenApiPaths(true)['/api/dev/login']);
+  assert.equal(
+    createSessionOpenApiPaths(false)['/api/auth/google/start'],
+    undefined,
+  );
+  assert.ok(
+    createSessionOpenApiPaths(false, true)['/api/auth/google/callback'],
+  );
 });

@@ -50,7 +50,10 @@ export class HealthController {
       },
       paths: {
         ...this.openApi.paths,
-        ...createSessionOpenApiPaths(this.devLoginEnabled),
+        ...createSessionOpenApiPaths(
+          this.devLoginEnabled,
+          process.env.FNF_GOOGLE_OAUTH_ENABLED === '1',
+        ),
         ...authoringOpenApiPaths(),
         ...readingOpenApiPaths(),
         ...adminOpenApiPaths(),
