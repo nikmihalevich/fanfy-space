@@ -51,8 +51,9 @@ export function MyStoriesCollection() {
     },
     [page],
   );
-  const { resource, refresh } = usePrivateResource(load, poll);
-  if (resource.status === 'loading') return <MyStoriesLoading />;
+  const { resource, refresh, contentRef } = usePrivateResource(load, poll);
+  if (resource.status === 'loading')
+    return <MyStoriesLoading reservedHeight={resource.reservedHeight} />;
   if (resource.status === 'error')
     return <MyStoriesFeedback kind="error" retry={() => void refresh()} />;
   if (resource.status !== 'ready')
@@ -62,7 +63,11 @@ export function MyStoriesCollection() {
   const value = resource.data;
   const pending = value.pendingCreation;
   return (
-    <section aria-labelledby="my-stories-heading" className="space-y-5">
+    <section
+      ref={contentRef}
+      aria-labelledby="my-stories-heading"
+      className="space-y-5"
+    >
       {pending && (
         <article className="space-y-4 rounded-2xl border border-border bg-background p-5 [overflow-wrap:anywhere] sm:p-6">
           <div className="flex flex-wrap items-center gap-3">

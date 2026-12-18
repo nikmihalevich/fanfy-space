@@ -157,7 +157,44 @@ test('обе темы и длинный исходный текст сохран
   expect(errors).toEqual([]);
 });
 
-test('перепроверка доступа сразу скрывает текст и оглавление прежней сессии', async ({
+test('возврат к публичной главе сохраняет текст до ответа, отказ убирает его', async ({
+  page,
+}) => {
+  const started = Promise.withResolvers<void>();
+  const ready = Promise.withResolvers<void>();
+  let requests = 0;
+  await page.route(publicStoryPattern, (route) =>
+    route.fulfill({ json: publicStoryResponse(story) }),
+  );
+  await page.goto(`${publicStoryPath}?chapter=${publicId(21)}`);
+  const article = page.getByRole('article');
+  await expect(article).toContainText('Свет за горизонтом.');
+  const original = await article.elementHandle();
+  await page.route(publicStoryPattern, async (route) => {
+    requests++;
+    started.resolve();
+    await ready.promise;
+    await route.fulfill({ status: 404, json: { error: 'PRIVATE_DETAIL' } });
+  });
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await started.promise;
+  try {
+    await expect(article).toContainText('Свет за горизонтом.');
+    expect(await original.evaluate((node) => node.isConnected)).toBe(true);
+  } finally {
+    ready.resolve();
+  }
+  await expect(
+    page.getByRole('heading', { name: 'История недоступна' }),
+  ).toBeVisible();
+  await expect(article).toHaveCount(0);
+  expect(requests).toBe(1);
+});
+
+test('возврат из кеша браузера сразу скрывает текст и оглавление прежней сессии', async ({
   page,
 }) => {
   let allowed = true;
@@ -170,7 +207,11 @@ test('перепроверка доступа сразу скрывает тек
   await page.goto(`${publicStoryPath}?chapter=${publicId(21)}`);
   await expect(page.getByRole('article')).toContainText('Свет за горизонтом.');
   allowed = false;
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent('pageshow', { persisted: true }),
+    ),
+  );
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Загружаем историю…',
   );

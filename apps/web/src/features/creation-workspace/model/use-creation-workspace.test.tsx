@@ -41,6 +41,42 @@ const operation = {
   failure: null,
 };
 
+test('фоновый опрос сохраняет карточку операции, возврат к вкладке скрывает её до проверки', async () => {
+  const fetcher = vi.fn(async (url: string) =>
+    Response.json(
+      url.includes('/session/') ? session : { ...workspace, operation },
+    ),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  vi.useFakeTimers();
+  try {
+    const views: boolean[] = [];
+    const { result } = renderHook(() => {
+      const model = useCreationWorkspace('ru');
+      views.push(model.visible);
+      return model;
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.visible).toBe(true);
+    views.length = 0;
+    fetcher.mockClear();
+    await act(async () => vi.advanceTimersByTimeAsync(2500));
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(views).not.toContain(false);
+    fetcher.mockClear();
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(result.current.visible).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.visible).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('переход в читалку не скрывает форму и не перечитывает workspace после принятого запуска', async () => {
   const views: boolean[] = [];
   const fetcher = vi.fn(async (url: string) =>

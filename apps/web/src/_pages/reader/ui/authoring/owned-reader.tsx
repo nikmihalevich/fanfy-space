@@ -113,8 +113,18 @@ export function OwnedReader({
     },
     [id, operationId],
   );
-  const { resource, refresh } = usePrivateResource(load, poll);
+  const { resource, refresh, contentRef } = usePrivateResource(load, poll);
   const data = resource.status === 'ready' ? resource.data : null;
+  const Frame = allowPublic ? Fragment : OwnedReaderFrame;
+  if (resource.status === 'loading' && resource.reservedHeight !== undefined) {
+    return (
+      <Frame>
+        <div style={{ minHeight: resource.reservedHeight }} aria-busy="true">
+          <AccountAccess status="loading" retry={() => void refresh()} />
+        </div>
+      </Frame>
+    );
+  }
   if (
     allowPublic &&
     id &&
@@ -126,7 +136,6 @@ export function OwnedReader({
   ) {
     return <ReaderView key={id} id={id} initialStory={publicStory} />;
   }
-  const Frame = allowPublic ? Fragment : OwnedReaderFrame;
   return (
     <Frame>
       {resource.status === 'loading' && operationId ? (
@@ -143,24 +152,26 @@ export function OwnedReader({
           />
         )
       ) : data?.story && data.continuation && resource.status === 'ready' ? (
-        <Suspense
-          fallback={
-            allowPublic && id && publicStory ? (
-              <ReaderView key={id} id={id} initialStory={publicStory} />
-            ) : (
-              <ReaderLoading />
-            )
-          }
-        >
-          <OwnedStoryReading
-            key={`${resource.session.account.id}:${data.story.id}`}
-            story={data.story}
-            workspace={data.continuation}
-            csrf={resource.session.csrfToken}
-            refresh={() => void refresh(true)}
-            reload={() => void refresh()}
-          />
-        </Suspense>
+        <div ref={contentRef}>
+          <Suspense
+            fallback={
+              allowPublic && id && publicStory ? (
+                <ReaderView key={id} id={id} initialStory={publicStory} />
+              ) : (
+                <ReaderLoading />
+              )
+            }
+          >
+            <OwnedStoryReading
+              key={`${resource.session.account.id}:${data.story.id}`}
+              story={data.story}
+              workspace={data.continuation}
+              csrf={resource.session.csrfToken}
+              refresh={() => void refresh(true)}
+              reload={() => void refresh()}
+            />
+          </Suspense>
+        </div>
       ) : data?.operation?.status === 'failed' ? (
         <section className="mx-auto max-w-3xl space-y-6 rounded-2xl border border-border bg-background p-5 sm:p-8">
           <BookOpen
