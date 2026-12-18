@@ -14,7 +14,7 @@ import {
   resolveChapterPosition,
 } from './owned-reader-chapters';
 import { isActive, resolveAuthoringPanel } from './authoring-panel';
-import { useContinuationDraft } from './use-continuation-draft';
+import { useContinuationDraft } from '@/features/continuation-draft';
 import { useCandidateDecision } from './use-candidate-decision';
 import { useAuthoringMode } from './use-authoring-mode';
 

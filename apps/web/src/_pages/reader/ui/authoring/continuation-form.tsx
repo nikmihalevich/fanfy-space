@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import type { ContinuationDraftModel } from '../../model/authoring/use-continuation-draft';
+import type { ContinuationDraftModel } from '@/features/continuation-draft';
 import { useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
 import { Textarea } from '@/shared/ui/textarea';

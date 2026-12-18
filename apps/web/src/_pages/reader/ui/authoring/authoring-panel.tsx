@@ -6,7 +6,7 @@ import { continuationCopy } from '../../config/continuation-copy';
 import { rewriteCopy } from '../../config/rewrite-copy';
 import { ownedReaderCopy } from '../../config/owned-reader-copy';
 import type { AuthoringPanelState } from '../../model/authoring/authoring-panel';
-import type { ContinuationDraftModel } from '../../model/authoring/use-continuation-draft';
+import type { ContinuationDraftModel } from '@/features/continuation-draft';
 import type { ContinuationWorkspace } from '@fanfy/api-contracts/authoring';
 import { ContinuationForm } from './continuation-form';
 

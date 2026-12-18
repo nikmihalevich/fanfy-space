@@ -58,6 +58,73 @@ describe('черновик продолжения', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it('перед запуском сохраняет правки и использует подтверждённую ревизию', async () => {
+    const { result, started } = setup();
+    request
+      .mockResolvedValueOnce({
+        ...workspace.draft,
+        revision: 2,
+        input: { instructions: 'Поворот' },
+      })
+      .mockResolvedValueOnce(operation);
+    act(() => result.current.edit('Поворот'));
+    await act(() => result.current.start());
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[0][2].body).toMatchObject({
+      expectedRevision: 1,
+      input: { instructions: 'Поворот' },
+    });
+    expect(request.mock.calls[1][2].body).toEqual({
+      kind: 'continuation',
+      storyId: id,
+      draftId: id,
+      expectedRevision: 2,
+      expectedStoryRevision: 1,
+      baseChapterId: id,
+    });
+    expect(started).toHaveBeenCalledWith(operation);
+  });
+
+  it.each([401, 403])(
+    'при ответе %i обновляет доступ без повторного запуска',
+    async (status) => {
+      const { result, started, refresh } = setup();
+      request.mockRejectedValueOnce(
+        new AuthoringRequestError(
+          status,
+          status === 401 ? 'AUTHENTICATION_REQUIRED' : 'CSRF_REJECTED',
+        ),
+      );
+      await act(() => result.current.start());
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(started).not.toHaveBeenCalled();
+      expect(request).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    ['GENERATION_ACTIVE', 'active'],
+    ['INSUFFICIENT_BALANCE', 'insufficient'],
+    ['STORY_CONFLICT', 'conflict'],
+    ['CANDIDATE_PENDING', 'conflict'],
+    ['INVALID_REQUEST', 'error'],
+  ] as const)(
+    'при отказе %s снимает ожидание запуска',
+    async (code, message) => {
+      const { result, started } = setup();
+      request.mockRejectedValueOnce(new AuthoringRequestError(409, code));
+      await act(() => result.current.start());
+      expect(result.current).toMatchObject({
+        message,
+        pendingStart: null,
+        launching: false,
+        busy: false,
+        status: message === 'conflict' ? 'conflict' : 'saved',
+      });
+      expect(started).not.toHaveBeenCalled();
+    },
+  );
+
   it('не заменяет серверную версию локальной автоматически', () => {
     localStorage.setItem(
       continuationBackupKey(id, id),

@@ -48,6 +48,11 @@ export default defineConfig([
     rules: { 'fsd/insignificant-slice': 'off' },
   },
   {
+    // C27: до появления второго слайса-потребителя черновика.
+    files: ['./src/features/continuation-draft{,/**}'],
+    rules: { 'fsd/insignificant-slice': 'off' },
+  },
+  {
     // Next.js резервирует app/pages: FSD-слои имеют документированный префикс.
     // Только проверка написания этих двух имён; границы импортов не ослабляются.
     files: ['./src/_app{,/**}', './src/_pages{,/**}'],
