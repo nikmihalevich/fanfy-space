@@ -8,7 +8,7 @@ import { usePrivateResource } from '@/shared/lib/private-resource';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { loadDictionary } from '../api/dictionary';
-import { Editor } from './editor';
+import { DictionaryEditor } from './editor/dictionary-editor';
 
 const sections = [
   ['pending', 'Заявки', Inbox],
@@ -164,7 +164,7 @@ export function AdminPage() {
               </div>
             </section>
             {active && (
-              <Editor
+              <DictionaryEditor
                 key={`${resource.data.accountId}:${active.id}:${active.revision}`}
                 item={active}
                 entries={resource.data.entries}
