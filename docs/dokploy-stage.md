@@ -110,7 +110,11 @@ FNF_DATABASE_URL=postgresql://stage_owner:REPLACE_URL_ENCODED@db-internal:5432/f
 Build-time: Node 24.17.0, `npm ci` по корневому lockfile, BuildKit.
 Для Web Dockerfile задаёт `FNF_STANDALONE=1`; `FNF_APP_VERSION` берётся из
 корневого package.json. Необязательный аргумент `FNF_COMMIT_SHA` — 40 строчных
-hex-символов, иначе сборка неизвестна. Домен и доступ к БД при сборке не нужны.
+hex-символов либо `auto-dev`. Для Web в Dokploy укажите Build Argument
+`FNF_COMMIT_SHA=auto-dev`: BuildKit читает HEAD и локальный файл ссылки dev
+из checkout. При другой ветке, detached HEAD или отсутствии loose ref сборка
+останавливается. Не задавайте постоянный SHA. Без аргумента версия коммита
+неизвестна. Домен и доступ к БД при сборке не нужны.
 Next.js читает server-only конфигурацию при динамическом рендеринге и в
 Route Handlers. В браузер передаётся доступность входа, не DNS сервиса.
 
