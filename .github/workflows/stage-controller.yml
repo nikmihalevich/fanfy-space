@@ -1,0 +1,35 @@
+name: Stage — проверка источника CI
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [dev]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'nikmihalevich/fanfy-space' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Получить только контроллер из main
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/stage
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.17.0'
+      - name: Сверить запуск CI с GitHub
+        run: node .github/stage/check-run.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -26,21 +26,22 @@ jobs:
       - name: Получить исходники
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-
-      - name: Определить набор проверок
-        id: scope
-        run: node scripts/ci-scope.mjs
-        env:
-          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
       - name: Настроить Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
+
+      - name: Определить набор проверок
+        id: scope
+        run: node scripts/ci-scope.mjs
+
+      - name: Проверить контроллер Stage
+        run: |
+          node --check .github/stage/check-run.mjs
+          node --test .github/stage/*.test.mjs
 
       - name: Установить зависимости
         run: npm ci
