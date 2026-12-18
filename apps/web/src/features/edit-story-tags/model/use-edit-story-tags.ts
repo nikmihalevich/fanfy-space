@@ -3,15 +3,15 @@ import type { CurrentTags, SaveTags } from '@fanfy/api-contracts/authoring';
 import type { TagRow } from '@/entities/dictionary';
 import { AuthoringRequestError } from '@/shared/api';
 import type { Locale } from '@/shared/lib/i18n';
-import { loadOwnerTags, saveOwnerTags } from '../../api/owner-tags';
+import { loadStoryTags, saveStoryTags } from '../api/story-tags';
 import {
   clearPendingTags,
   ownerTagsBackupKey,
   readPendingTags,
   writePendingTags,
-} from './owner-tags-backup';
+} from './story-tags-backup';
 
-export type OwnerTagsProps = {
+export type EditStoryTagsProps = {
   initial: CurrentTags;
   storyId: string;
   accountId: string;
@@ -30,8 +30,8 @@ function createRequest(edit: Edit): SaveTags {
   };
 }
 
-export function useOwnerTags(
-  { initial, storyId, accountId, csrf }: OwnerTagsProps,
+export function useEditStoryTags(
+  { initial, storyId, accountId, csrf }: EditStoryTagsProps,
   locale: Locale,
 ) {
   const key = ownerTagsBackupKey(accountId, storyId);
@@ -71,7 +71,7 @@ export function useOwnerTags(
     try {
       writePendingTags(key, body);
       setPending(body);
-      const updated = await saveOwnerTags(storyId, csrf, body);
+      const updated = await saveStoryTags(storyId, csrf, body);
       setSaved(updated);
       setEdit(null);
       clear(body);
@@ -90,7 +90,7 @@ export function useOwnerTags(
     if (busy || status !== 'conflict') return;
     setBusy(true);
     try {
-      setSaved(await loadOwnerTags(storyId));
+      setSaved(await loadStoryTags(storyId));
       setEdit(null);
       setStatus(null);
     } catch {

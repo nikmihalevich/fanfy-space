@@ -5,7 +5,7 @@ import {
 } from '@fanfy/api-contracts/authoring';
 import { authoringRequest } from '@/shared/api';
 
-export function saveOwnerTags(storyId: string, csrf: string, body: SaveTags) {
+export function saveStoryTags(storyId: string, csrf: string, body: SaveTags) {
   return authoringRequest(`save-tags/?id=${storyId}`, currentTagsSchema, {
     method: 'PUT',
     csrf,
@@ -13,7 +13,7 @@ export function saveOwnerTags(storyId: string, csrf: string, body: SaveTags) {
   });
 }
 
-export async function loadOwnerTags(storyId: string) {
+export async function loadStoryTags(storyId: string) {
   const story = await authoringRequest(
     `story/?id=${storyId}`,
     savedStorySchema,

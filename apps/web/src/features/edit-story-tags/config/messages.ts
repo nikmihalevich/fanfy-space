@@ -1,5 +1,5 @@
 import type { Catalog } from '@/shared/lib/i18n';
-export const tagCopy = {
+export const editStoryTagsCopy = {
   edit: ['Изменить метки', 'Edit tags', 'Editar etiquetas', 'Editar tags'],
   save: ['Сохранить метки', 'Save tags', 'Guardar etiquetas', 'Salvar tags'],
   cancel: ['Отмена', 'Cancel', 'Cancelar', 'Cancelar'],

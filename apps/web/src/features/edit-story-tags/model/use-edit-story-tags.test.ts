@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ownerTagsBackupKey, readPendingTags } from './owner-tags-backup';
-import { useOwnerTags } from './use-owner-tags';
+import { ownerTagsBackupKey, readPendingTags } from './story-tags-backup';
+import { useEditStoryTags } from './use-edit-story-tags';
 
 const entryId = '00000000-0000-4000-8000-000000000001';
 const props = {
@@ -23,7 +23,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('фиксирует ревизию начала правок и использует свежие метки после сохранения', async () => {
   const { result, rerender } = renderHook(
-    (initial) => useOwnerTags({ ...props, initial }, 'ru'),
+    (initial) => useEditStoryTags({ ...props, initial }, 'ru'),
     { initialProps: props.initial },
   );
   expect(result.current.rows[0].text).toBe('Магия');
@@ -66,7 +66,7 @@ it('сохраняет запрос до отправки и после 503 по
     backupAtSend = readPendingTags(key);
     return Response.json({}, { status: 503 });
   });
-  const { result } = renderHook(() => useOwnerTags(props, 'ru'));
+  const { result } = renderHook(() => useEditStoryTags(props, 'ru'));
   act(() => result.current.startEditing());
   await act(async () => {
     await result.current.save();

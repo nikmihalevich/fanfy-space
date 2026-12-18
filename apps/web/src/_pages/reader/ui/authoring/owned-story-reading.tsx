@@ -1,5 +1,6 @@
 'use client';
 import { StoryReader } from '@/widgets/story-reader';
+import { EditStoryTags } from '@/features/edit-story-tags';
 import { useCopy } from '@/shared/lib/i18n';
 import { continuationCopy } from '../../config/continuation-copy';
 import {
@@ -9,7 +10,6 @@ import {
 import { AuthoringPanel } from './authoring-panel';
 import { CandidateDecisionNotice } from './candidate-decision-notice';
 import { ChapterCandidate } from './chapter-candidate';
-import { OwnerTags } from './owner-tags';
 import { ContinuationPendingChapter } from './continuation-pending-chapter';
 
 export function OwnedStoryReading(props: OwnedReaderProps) {
@@ -23,7 +23,7 @@ export function OwnedStoryReading(props: OwnedReaderProps) {
       navigation={reader.navigation}
       headerExtra={
         story.currentTags && (
-          <OwnerTags
+          <EditStoryTags
             key={`${workspace.accountId}:${story.id}`}
             accountId={workspace.accountId}
             storyId={story.id}

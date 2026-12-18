@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AuthoringRequestError } from '@/shared/api';
-import { OwnerTags } from './owner-tags';
+import { EditStoryTags } from './edit-story-tags';
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock('@/shared/api', async (original) => ({
@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 
 it('блокирует сохранение незаполненной строки и отменяет изменения без запроса', () => {
-  render(<OwnerTags {...props} />);
+  render(<EditStoryTags {...props} />);
   click('Изменить метки');
   click('Добавить тег');
   expect(
@@ -42,7 +42,7 @@ it('блокирует сохранение незаполненной стро�
 
 it('после конфликта загружает текущие метки только по действию автора', async () => {
   request.mockRejectedValueOnce(new AuthoringRequestError(409, 'CONFLICT'));
-  render(<OwnerTags {...props} />);
+  render(<EditStoryTags {...props} />);
   click('Изменить метки');
   click('Сохранить метки');
   await screen.findByText(/Метки изменились/);
@@ -55,12 +55,12 @@ it('после конфликта загружает текущие метки �
 
 it('после потери ответа и повторного открытия книги повторяет исходный запрос вручную', async () => {
   request.mockRejectedValueOnce(new Error());
-  const first = render(<OwnerTags {...props} />);
+  const first = render(<EditStoryTags {...props} />);
   click('Изменить метки');
   click('Сохранить метки');
   await screen.findByText(/Сохранение не подтверждено/);
   first.unmount();
-  render(<OwnerTags {...props} />);
+  render(<EditStoryTags {...props} />);
   expect(request).toHaveBeenCalledOnce();
   request.mockResolvedValueOnce(updated);
   click('Повторить сохранение');

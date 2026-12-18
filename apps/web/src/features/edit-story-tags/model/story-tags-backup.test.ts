@@ -4,7 +4,7 @@ import {
   ownerTagsBackupKey,
   readPendingTags,
   writePendingTags,
-} from './owner-tags-backup';
+} from './story-tags-backup';
 
 const key = ownerTagsBackupKey('owner', 'book');
 const body = {

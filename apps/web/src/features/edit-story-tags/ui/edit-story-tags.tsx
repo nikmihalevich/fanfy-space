@@ -1,16 +1,16 @@
 import { TagFields } from '@/entities/dictionary';
 import { useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
-import { tagCopy } from '../../config/tag-copy';
+import { editStoryTagsCopy } from '../config/messages';
 import {
-  useOwnerTags,
-  type OwnerTagsProps,
-} from '../../model/tags/use-owner-tags';
+  useEditStoryTags,
+  type EditStoryTagsProps,
+} from '../model/use-edit-story-tags';
 
-export function OwnerTags(props: OwnerTagsProps) {
+export function EditStoryTags(props: EditStoryTagsProps) {
   const { locale } = useLocaleSettings();
-  const t = useCopy(tagCopy);
-  const model = useOwnerTags(props, locale);
+  const t = useCopy(editStoryTagsCopy);
+  const model = useEditStoryTags(props, locale);
   return (
     <section
       aria-label={t('edit')}
