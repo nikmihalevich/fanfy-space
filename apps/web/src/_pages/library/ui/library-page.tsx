@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import type { CatalogPage } from '@/shared/api';
 
 import { LibraryCollection } from './library-collection';
-import { LibraryLoading } from './library-feedback';
+import { LibraryLoading } from './results/library-feedback';
 import { LibraryHeader } from './library-header';
 
 export function LibraryPage({

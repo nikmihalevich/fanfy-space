@@ -4,14 +4,17 @@ import { useEffect, useMemo } from 'react';
 import { localizedFacets } from '@fanfy/api-contracts/reading';
 import type { CatalogPage } from '@/shared/api';
 import type { CatalogFacets } from '@fanfy/api-contracts/reading';
-import { useLibraryResults } from '../model/use-library-results';
+import { useLibraryResults } from '../../model/use-library-results';
 import { useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
-import { libraryCopy } from '../config/messages';
-import { hasLibraryFilters } from '../model/filter-stories';
-import { canonicalFilters, optionLabel } from '../model/library-options';
-import type { LibraryFilters } from '../model/filter-stories';
+import { libraryCopy } from '../../config/messages';
+import { hasLibraryFilters } from '../../model/filters/filter-stories';
+import {
+  canonicalFilters,
+  optionLabel,
+} from '../../model/filters/library-options';
+import type { LibraryFilters } from '../../model/filters/filter-stories';
 import { LibraryEmpty, LibraryError, LibraryLoading } from './library-feedback';
 import { StoryCard } from './story-card';
 

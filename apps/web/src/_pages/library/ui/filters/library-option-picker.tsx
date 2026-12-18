@@ -15,12 +15,12 @@ import {
 import { RadioItem } from '@/shared/ui/radio-item';
 import { SearchInput } from '@/shared/ui/search-input';
 
-import { libraryCopy } from '../config/messages';
-import type { LibraryOption } from '../model/library-options';
+import { libraryCopy } from '../../config/messages';
+import type { LibraryOption } from '../../model/filters/library-options';
 import {
   searchableLibraryOptions,
   optionLabel,
-} from '../model/library-options';
+} from '../../model/filters/library-options';
 
 type PickerProps = {
   options: LibraryOption[];

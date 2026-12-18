@@ -2,9 +2,9 @@
 
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 
-import { libraryCopy } from '../config/messages';
-import type { LibraryFilters } from '../model/filter-stories';
-import type { LibraryOption } from '../model/library-options';
+import { libraryCopy } from '../../config/messages';
+import type { LibraryFilters } from '../../model/filters/filter-stories';
+import type { LibraryOption } from '../../model/filters/library-options';
 import { LibraryOptionPicker } from './library-option-picker';
 
 export function LibraryDiscovery({

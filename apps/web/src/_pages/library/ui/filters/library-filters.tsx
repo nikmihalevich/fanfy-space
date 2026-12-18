@@ -12,15 +12,15 @@ import { Button } from '@/shared/ui/button';
 import { SearchInput } from '@/shared/ui/search-input';
 import { Select } from '@/shared/ui/select';
 
-import { libraryCopy } from '../config/messages';
+import { libraryCopy } from '../../config/messages';
 import {
   emptyLibraryFilters,
   hasLibraryFilters,
   libraryHref,
-} from '../model/filter-stories';
-import type { LibraryFilters } from '../model/filter-stories';
-import { libraryOptions } from '../model/library-options';
-import { useLibraryFilters } from '../model/use-library-filters';
+} from '../../model/filters/filter-stories';
+import type { LibraryFilters } from '../../model/filters/filter-stories';
+import { libraryOptions } from '../../model/filters/library-options';
+import { useLibraryFilters } from '../../model/filters/use-library-filters';
 import { LibraryActiveFilters } from './library-active-filters';
 import { LibraryDiscovery } from './library-discovery';
 

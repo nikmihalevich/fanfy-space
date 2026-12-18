@@ -5,9 +5,12 @@ import { X } from 'lucide-react';
 import { useCopy } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
 
-import { libraryCopy } from '../config/messages';
-import type { LibraryFilters } from '../model/filter-stories';
-import { optionLabel, type LibraryOption } from '../model/library-options';
+import { libraryCopy } from '../../config/messages';
+import type { LibraryFilters } from '../../model/filters/filter-stories';
+import {
+  optionLabel,
+  type LibraryOption,
+} from '../../model/filters/library-options';
 
 export function LibraryActiveFilters({
   options,

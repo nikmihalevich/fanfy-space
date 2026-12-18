@@ -14,7 +14,7 @@ import { LocaleProvider, useLocaleSettings } from '@/shared/lib/i18n';
 import {
   emptyLibraryFilters,
   readLibraryFilters,
-} from '../model/filter-stories';
+} from '../../model/filters/filter-stories';
 import { LibraryFiltersForm } from './library-filters';
 
 const stories: StorySummary[] = [

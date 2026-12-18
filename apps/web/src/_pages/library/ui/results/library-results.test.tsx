@@ -4,8 +4,8 @@ import { expect, test, vi } from 'vitest';
 import { listCatalog } from '@/shared/api';
 import { LocaleProvider, useLocaleSettings } from '@/shared/lib/i18n';
 import type { CatalogPage } from '@/shared/api';
-import { summaries } from '../../../../tests/fixtures/stories';
-import { emptyLibraryFilters } from '../model/filter-stories';
+import { summaries } from '../../../../../tests/fixtures/stories';
+import { emptyLibraryFilters } from '../../model/filters/filter-stories';
 import { LibraryResults } from './library-results';
 
 vi.mock('@/shared/api', () => ({ listCatalog: vi.fn() }));

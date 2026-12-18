@@ -6,7 +6,7 @@ import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { libraryCopy } from '../config/messages';
+import { libraryCopy } from '../../config/messages';
 
 export function LibraryLoading() {
   const t = useCopy(libraryCopy);

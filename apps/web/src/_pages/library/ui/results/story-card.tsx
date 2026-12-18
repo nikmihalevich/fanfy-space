@@ -8,13 +8,13 @@ import { commonCopy, useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { languageLabel } from '@/shared/lib/language-label';
 import { buttonVariants } from '@/shared/ui/button';
 import { IconTile } from '@/shared/ui/icon-tile';
-import { libraryCopy } from '../config/messages';
+import { libraryCopy } from '../../config/messages';
 import {
   addLibraryTag,
   emptyLibraryFilters,
   libraryHref,
-} from '../model/filter-stories';
-import type { LibraryFilters } from '../model/filter-stories';
+} from '../../model/filters/filter-stories';
+import type { LibraryFilters } from '../../model/filters/filter-stories';
 
 export function StoryCard({
   story,
