@@ -10,6 +10,11 @@ import type {
   ChapterCandidate,
 } from '@fanfy/api-contracts/authoring';
 import { authoringRequest, AuthoringRequestError } from '@/shared/api';
+import {
+  readLocalJson,
+  writeLocalJson,
+  tryRemoveMatchingJson,
+} from '@/shared/lib/local-storage';
 
 export const candidateDecisionKey = (accountId: string, storyId: string) =>
   `fanfy:candidate-decision:v1:${accountId}:${storyId}`;
@@ -30,10 +35,10 @@ export function useCandidateDecision(
   const key = candidateDecisionKey(accountId, storyId);
   const [state, setState] = useState<DecisionState>(() => {
     try {
-      const raw = localStorage.getItem(key);
+      const pending = readLocalJson(key, candidateDecisionSchema.parse);
       return {
-        pending: raw ? candidateDecisionSchema.parse(JSON.parse(raw)) : null,
-        status: raw ? 'uncertain' : 'idle',
+        pending,
+        status: pending ? 'uncertain' : 'idle',
         settled: null,
       };
     } catch {
@@ -70,7 +75,7 @@ export function useCandidateDecision(
     if (!pending) return;
     try {
       // Неизвестный ответ не должен позволить выбрать противоположный вариант после reload.
-      localStorage.setItem(key, JSON.stringify(pending));
+      writeLocalJson(key, pending);
     } catch {
       show({ ...before, status: 'storage' });
       return;
@@ -94,7 +99,7 @@ export function useCandidateDecision(
         settled.choice !== pending.choice
       )
         throw new Error('Несогласованный результат выбора.');
-      localStorage.removeItem(key);
+      tryRemoveMatchingJson(key, pending);
       show({ pending: null, status: 'idle', settled });
       refresh();
     } catch (error) {
@@ -107,11 +112,7 @@ export function useCandidateDecision(
         return;
       }
       if (error instanceof AuthoringRequestError && error.status < 500) {
-        try {
-          localStorage.removeItem(key);
-        } catch {
-          /* Сверка прежнего решения безопасна и после reload. */
-        }
+        tryRemoveMatchingJson(key, pending);
         show({ ...current.current, status: 'conflict', pending: null });
       } else show({ ...current.current, status: 'uncertain' });
     }

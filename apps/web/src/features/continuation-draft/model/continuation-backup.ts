@@ -4,6 +4,7 @@ import {
   startContinuationSchema,
   startRewriteSchema,
 } from '@fanfy/api-contracts/authoring';
+import { readLocalJson, writeLocalJson } from '@/shared/lib/local-storage';
 
 export const continuationBackupSchema = z.strictObject({
   instructions: z.string().max(10_000),
@@ -30,10 +31,10 @@ export function readContinuationBackup(
   storyId: string,
   kind: 'continuation' | 'rewrite' = 'continuation',
 ) {
-  const raw = localStorage.getItem(
+  const backup = readLocalJson(
     continuationBackupKey(accountId, storyId, kind),
+    continuationBackupSchema.parse,
   );
-  const backup = raw ? continuationBackupSchema.parse(JSON.parse(raw)) : null;
   if (backup?.pendingStart && backup.pendingStart.body.kind !== kind)
     throw new Error('Несогласованный вид черновика.');
   return backup;
@@ -44,8 +45,5 @@ export function writeContinuationBackup(
   value: ContinuationBackup,
   kind: 'continuation' | 'rewrite' = 'continuation',
 ) {
-  localStorage.setItem(
-    continuationBackupKey(accountId, storyId, kind),
-    JSON.stringify(value),
-  );
+  writeLocalJson(continuationBackupKey(accountId, storyId, kind), value);
 }

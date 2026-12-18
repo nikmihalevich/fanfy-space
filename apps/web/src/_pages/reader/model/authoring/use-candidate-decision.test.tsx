@@ -33,6 +33,23 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+it('сбой очистки не скрывает подтверждённый выбор главы', async () => {
+  const hook = setup();
+  vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+    throw new DOMException('Denied', 'SecurityError');
+  });
+  request.mockResolvedValueOnce({ ...candidate, choice: 'accept' });
+  await act(() => hook.result.current.decide('accept'));
+  expect(hook.result.current).toMatchObject({
+    status: 'idle',
+    pending: null,
+    settled: { choice: 'accept' },
+  });
+  expect(hook.refresh).toHaveBeenCalledOnce();
+  await act(() => hook.result.current.decide('keep_current'));
+  expect(request).toHaveBeenCalledOnce();
+});
+
 it('пишет выбор до запроса; успех очищает pending без повторного решения', async () => {
   request.mockImplementationOnce(async () => {
     expect(

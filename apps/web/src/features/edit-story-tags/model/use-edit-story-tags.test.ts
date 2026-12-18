@@ -19,7 +19,72 @@ beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal('fetch', fetchMock.mockReset());
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it.each(['getItem', 'removeItem'] as const)(
+  'сбой %s при очистке не отменяет подтверждение сервера',
+  async (method) => {
+    const { result } = renderHook(() => useEditStoryTags(props, 'ru'));
+    act(() => result.current.startEditing());
+    fetchMock.mockImplementationOnce(async () => {
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException('Denied', 'SecurityError');
+      });
+      return Response.json({ revision: 2, tags: [] });
+    });
+    await act(async () => {
+      await result.current.save();
+    });
+    expect(result.current).toMatchObject({
+      message: 'saved',
+      canRetry: false,
+      locked: false,
+      rows: [],
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  },
+);
+
+it('сбой очистки при 409 сохраняет конфликт и введённые метки', async () => {
+  const { result } = renderHook(() => useEditStoryTags(props, 'ru'));
+  act(() => result.current.startEditing());
+  vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+    throw new DOMException('Denied', 'SecurityError');
+  });
+  fetchMock.mockResolvedValueOnce(Response.json({}, { status: 409 }));
+  await act(async () => {
+    await result.current.save();
+  });
+  expect(result.current).toMatchObject({
+    hasConflict: true,
+    isEditing: true,
+    canRetry: false,
+    canSave: false,
+  });
+  expect(result.current.rows[0].text).toBe('Магия');
+});
+
+it('при переполнении до отправки сохраняет ввод и не отправляет запрос', async () => {
+  const { result } = renderHook(() => useEditStoryTags(props, 'ru'));
+  act(() => result.current.startEditing());
+  act(() => result.current.change([]));
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+    throw new DOMException('Full', 'QuotaExceededError');
+  });
+  await act(async () => {
+    await result.current.save();
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(result.current).toMatchObject({
+    message: 'failed',
+    canSave: true,
+    canRetry: false,
+    rows: [],
+  });
+});
 
 it('фиксирует ревизию начала правок и использует свежие метки после сохранения', async () => {
   const { result, rerender } = renderHook(
