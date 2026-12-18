@@ -7,6 +7,7 @@ import { useLocalLoginAvailable } from '@/shared/lib/session-events';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { accessCopy } from '../config/messages';
+import { GoogleLoginButton } from './google-login';
 
 export function AccountAccess({
   status,
@@ -27,6 +28,7 @@ export function AccountAccess({
         className="mx-auto max-w-lg py-12"
         action={
           <div className="flex flex-wrap justify-center gap-3">
+            {status === 'anonymous' && <GoogleLoginButton />}
             {status === 'anonymous' && loginAvailable && (
               <Link href="/dev/login/" className={buttonVariants()}>
                 {t('login')}

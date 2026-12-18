@@ -7,7 +7,9 @@ const config: NextConfig = {
   poweredByHeader: false,
   // В строке запроса может быть ещё не опубликованное название.
   logging: {
-    incomingRequests: { ignore: [/^\/api\/authoring\/suggestions\//] },
+    incomingRequests: {
+      ignore: [/^\/api\/authoring\/suggestions\//, /^\/api\/auth\/google\//],
+    },
   },
   // Решение о 404 и SEO должно завершиться до отправки HTML, не после streaming.
   htmlLimitedBots: /.*/,

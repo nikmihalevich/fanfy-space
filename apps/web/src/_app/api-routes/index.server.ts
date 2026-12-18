@@ -2,6 +2,7 @@ import 'server-only';
 
 export { health as healthGET } from './health';
 export { authoringBridge } from './authoring.server';
+export { googleBridge } from './google.server';
 export {
   publicReading as GET,
   publicReading as HEAD,

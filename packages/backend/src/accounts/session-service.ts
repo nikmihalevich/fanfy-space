@@ -43,7 +43,17 @@ export class SessionService {
     if (!secret || !secretPattern.test(secret)) return null;
     const session = await this.infrastructure.database.session.findUnique({
       where: { tokenHash: hashSecret(secret) },
-      include: { account: true },
+      include: {
+        account: {
+          select: {
+            blockedAt: true,
+            identities: {
+              where: { provider: 'google' },
+              select: { email: true },
+            },
+          },
+        },
+      },
     });
     if (
       !session ||
@@ -53,7 +63,7 @@ export class SessionService {
     )
       return null;
     return {
-      account: { id: session.accountId },
+      account: { id: session.accountId, ...session.account.identities[0] },
       csrfToken: csrfForSession(secret),
       expiresAt: session.expiresAt.toISOString(),
     };

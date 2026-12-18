@@ -6,10 +6,12 @@ import { useState } from 'react';
 import { workspaceSchema } from '@fanfy/api-contracts/authoring';
 import type { AuthenticatedSession } from '@fanfy/api-contracts/session';
 import { authoringRequest } from '@/shared/api';
+import { GoogleLoginButton } from '@/features/account-access';
 import { usePrivateResource } from '@/shared/lib/private-resource';
 import {
   notifySessionChange,
   useLocalLoginAvailable,
+  useGoogleLoginAvailable,
 } from '@/shared/lib/session-events';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button, buttonVariants } from '@/shared/ui/button';
@@ -36,6 +38,7 @@ export function ProfileSession({ close }: { close: () => void }) {
   const t = useCopy(profileCopy);
   const c = useCopy(commonCopy);
   const loginAvailable = useLocalLoginAvailable();
+  const google = useGoogleLoginAvailable();
   const { resource, refresh, contentRef } = usePrivateResource(loadBalance);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -78,7 +81,9 @@ export function ProfileSession({ close }: { close: () => void }) {
       <>
         <p className="font-medium">{t('guest')}</p>
         <p className="text-sm text-muted-foreground">{t('invitation')}</p>
-        {loginAvailable ? (
+        {google ? (
+          <GoogleLoginButton />
+        ) : loginAvailable ? (
           <Link href="/dev/login/" className={buttonVariants()}>
             <LogIn aria-hidden="true" className="size-4" />
             {t('signIn')}
@@ -88,7 +93,7 @@ export function ProfileSession({ close }: { close: () => void }) {
             {t('signIn')}
           </Button>
         )}
-        {!loginAvailable && (
+        {!loginAvailable && !google && (
           <p className="text-sm text-muted-foreground">
             {t('loginUnavailable')}
           </p>
@@ -98,7 +103,11 @@ export function ProfileSession({ close }: { close: () => void }) {
   if (resource.status !== 'ready') return null;
   return (
     <div ref={contentRef} className="flex flex-col gap-[var(--space-16)]">
-      {/* <p className="font-medium">{t('account')}</p> */}
+      {resource.session.account.email && (
+        <p className="font-medium wrap-anywhere">
+          {resource.session.account.email}
+        </p>
+      )}
       <Separator decorative />
       <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
         <dt>{t('remaining')}</dt>

@@ -15,6 +15,7 @@ model Account {
   blockedAt               DateTime?             @db.Timestamptz(3)
   sessions                Session[]
   devIdentity             DevLoginIdentity?
+  identities              AuthIdentity[]
   devTickets              DevLoginTicket[]
   availableChapters       Int                   @default(0)
   reservedChapters        Int                   @default(0)
@@ -25,6 +26,29 @@ model Account {
   stories                 Story[]
   access                  AccountAccess?
   actions                 AdminAction[]
+}
+
+model AuthIdentity {
+  provider        String
+  providerSubject String
+  accountId       String  @db.Uuid
+  email           String
+  emailVerified   Boolean
+  account         Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@id([provider, providerSubject])
+  @@unique([accountId, provider])
+}
+
+model OAuthAttempt {
+  stateHash   String   @id
+  browserHash String
+  nonce       String
+  verifier    String
+  returnTo    String
+  expiresAt   DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
 }
 
 model AccountAccess {

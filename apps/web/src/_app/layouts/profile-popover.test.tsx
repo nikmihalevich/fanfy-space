@@ -57,6 +57,34 @@ test('при доступном локальном входе панель ве�
     '/dev/login',
   );
 });
+test('Google заменяет тестовый вход и позволяет повторить неудачный старт', async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ account: null, csrfToken: null, expiresAt: null }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <LoginAvailabilityProvider enabled google>
+      <ProfilePopover />
+    </LoginAvailabilityProvider>,
+  );
+  const panel = await open();
+  const button = await panel.findByRole('button', {
+    name: 'Войти через Google',
+  });
+  expect(panel.queryByRole('link', { name: 'Войти' })).toBeNull();
+  await userEvent.click(button);
+  expect(await panel.findByRole('alert')).toHaveTextContent(
+    'Попробуйте ещё раз',
+  );
+  expect(button).toBeEnabled();
+  expect(fetcher).toHaveBeenLastCalledWith(
+    '/api/auth/google/start/',
+    expect.objectContaining({ method: 'POST' }),
+  );
+});
 test('настоящий баланс и выход текущей сессии с CSRF, без демонстрационного пользователя', async () => {
   let signedIn = true;
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
@@ -70,7 +98,10 @@ test('настоящий баланс и выход текущей сессии 
     return Response.json(
       url.includes('/session/')
         ? signedIn
-          ? session
+          ? {
+              ...session,
+              account: { ...session.account, email: 'user@example.org' },
+            }
           : { account: null, csrfToken: null, expiresAt: null }
         : workspace,
     );
@@ -79,6 +110,7 @@ test('настоящий баланс и выход текущей сессии 
   render(<ProfilePopover />);
   const panel = await open();
   expect(await panel.findByText('7', { exact: true })).toBeVisible();
+  expect(panel.getByText('user@example.org')).toBeVisible();
   expect(panel.queryByText('1', { exact: true })).toBeNull();
   expect(panel.queryByText('Тестовый автор')).toBeNull();
   await userEvent.click(panel.getByRole('button', { name: 'Выйти' }));

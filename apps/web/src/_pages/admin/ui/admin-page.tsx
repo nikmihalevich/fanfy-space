@@ -1,4 +1,5 @@
 'use client';
+import { GoogleLoginButton } from '@/features/account-access';
 
 import { useState } from 'react';
 import { Inbox, Tags, BookOpen, Archive, RefreshCw, Check } from 'lucide-react';
@@ -69,6 +70,7 @@ export function AdminPage() {
         </Button>
       </header>
       {notice && <p role="status">{notice}</p>}
+      {resource.status === 'anonymous' && <GoogleLoginButton />}
       {resource.status !== 'ready' ? (
         <p role="status">
           {resource.status === 'loading'

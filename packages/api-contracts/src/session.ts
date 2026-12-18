@@ -1,6 +1,17 @@
 import { z } from 'zod';
 
-export const accountSchema = z.strictObject({ id: z.uuid() });
+export const accountSchema = z.strictObject({
+  id: z.uuid(),
+  email: z.string().max(320).optional(),
+});
+export const googleStartSchema = z.strictObject({
+  returnTo: z.string().max(2048),
+});
+export const googleRedirectSchema = z.strictObject({
+  url: z
+    .url()
+    .refine((value) => new URL(value).origin === 'https://accounts.google.com'),
+});
 export const authenticatedSessionSchema = z.strictObject({
   account: accountSchema,
   csrfToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
@@ -41,7 +52,10 @@ const json = (schema: z.ZodType, description: string) => ({
   },
 });
 
-export function createSessionOpenApiPaths(devLoginEnabled: boolean) {
+export function createSessionOpenApiPaths(
+  devLoginEnabled: boolean,
+  googleEnabled = false,
+) {
   const errors = {
     '400': json(accessErrorSchema, 'Некорректный запрос'),
     '401': json(accessErrorSchema, 'Требуется вход'),
@@ -90,6 +104,56 @@ export function createSessionOpenApiPaths(devLoginEnabled: boolean) {
       },
     },
   };
+  if (googleEnabled) {
+    paths['/api/auth/google/start'] = {
+      post: {
+        operationId: 'startGoogleLogin',
+        parameters: [
+          {
+            name: 'Origin',
+            in: 'header',
+            required: true,
+            schema: { type: 'string' },
+          },
+        ],
+        requestBody: {
+          required: true,
+          ...json(googleStartSchema, 'Страница возврата'),
+        },
+        responses: {
+          '200': json(
+            googleRedirectSchema,
+            'Адрес входа Google и временная cookie',
+          ),
+          '429': json(accessErrorSchema, 'Слишком много попыток'),
+          ...errors,
+        },
+      },
+    };
+    paths['/api/auth/google/callback'] = {
+      get: {
+        operationId: 'finishGoogleLogin',
+        parameters: [
+          {
+            name: '__Host-fnf_google',
+            in: 'cookie',
+            required: true,
+            schema: { type: 'string' },
+          },
+          ...['state', 'code', 'error'].map((name) => ({
+            name,
+            in: 'query',
+            required: name === 'state',
+            schema: { type: 'string' },
+          })),
+        ],
+        responses: {
+          '303': { description: 'Сессия Fanfy и возврат на исходную страницу' },
+          ...errors,
+        },
+      },
+    };
+  }
   if (devLoginEnabled)
     paths['/api/dev/login'] = {
       get: {
