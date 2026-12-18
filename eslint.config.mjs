@@ -130,6 +130,28 @@ export default defineConfig([
     },
   },
   {
+    files: ['apps/web/{app,src}/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
+    ignores: [
+      'apps/web/src/shared/lib/local-storage/local-storage.ts',
+      '**/*.{test,spec}.*',
+      '**/{__tests__,tests}/**',
+    ],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          checkGlobalObject: true,
+          globals: [
+            {
+              name: 'localStorage',
+              message: 'Используйте публичный API shared/lib/local-storage.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['apps/web/{app,src}/**/*.{ts,tsx}'],
     ignores: [
       'apps/web/src/shared/ui/**',
