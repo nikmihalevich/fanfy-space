@@ -8,7 +8,8 @@ import { useResource } from '@/shared/lib/use-resource';
 import { useLocaleSettings } from '@/shared/lib/i18n';
 
 import { ReaderError, ReaderLoading } from './reader-feedback';
-import { StoryReading } from './story-reading';
+import { StoryReader } from '@/widgets/story-reader';
+import { useStoryNavigation } from '../model/use-story-navigation';
 
 export function ReaderView({
   id,
@@ -45,5 +46,10 @@ export function ReaderView({
       />
     );
   }
-  return <StoryReading story={resource.data} />;
+  return <PublicStoryReading story={resource.data} />;
+}
+
+function PublicStoryReading({ story }: { story: Story }) {
+  const navigation = useStoryNavigation(story.id);
+  return <StoryReader story={story} navigation={navigation} />;
 }

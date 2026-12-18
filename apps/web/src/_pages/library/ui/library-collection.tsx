@@ -4,10 +4,10 @@ import { useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import type { CatalogPage } from '@/shared/api';
 import type { CatalogFacets } from '@fanfy/api-contracts/reading';
-import { readLibraryFilters } from '../model/filter-stories';
-import { canonicalFilters } from '../model/library-options';
-import { LibraryFiltersForm } from './library-filters';
-import { LibraryResults } from './library-results';
+import { readLibraryFilters } from '../model/filters/filter-stories';
+import { canonicalFilters } from '../model/filters/library-options';
+import { LibraryFiltersForm } from './filters/library-filters';
+import { LibraryResults } from './results/library-results';
 
 export function LibraryCollection({
   initialCatalog,

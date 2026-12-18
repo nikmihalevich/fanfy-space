@@ -24,6 +24,41 @@ const operation = {
 };
 const operationPath = `/stories/creating/?operation=${operation.id}`;
 
+test('при возврате на форму автор открывает уже начатую операцию без нового запуска', async ({
+  page,
+}) => {
+  const starts: string[] = [];
+  await page.route('**/api/authoring/session/', (route) =>
+    route.fulfill({ json: accountSession }),
+  );
+  await page.route('**/api/authoring/workspace/', (route) =>
+    route.fulfill({
+      json: {
+        ...accountWorkspace,
+        draft: { ...draft, operationId: operation.id },
+        operation,
+      },
+    }),
+  );
+  await page.route('**/api/authoring/start/', (route) => {
+    starts.push(route.request().url());
+    return route.abort();
+  });
+  await page.route('**/api/authoring/operation/?id=*', (route) =>
+    route.fulfill({ json: operation }),
+  );
+  await page.goto('/stories/new/');
+  await expect(
+    page.getByRole('heading', { name: draft.input.title }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('form', { name: 'Создание первой главы' }),
+  ).toHaveCount(0);
+  await page.getByRole('link', { name: 'Открыть в читалке' }).click();
+  await expect(page).toHaveURL(operationPath);
+  expect(starts).toEqual([]);
+});
+
 test('старый черновик: пустой фандом блокирует запуск, свободный ввод сохраняется без заявки', async ({
   page,
 }) => {

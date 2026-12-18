@@ -7,18 +7,6 @@ export const readerCopy = {
     'Cargando historia…',
     'Carregando história…',
   ],
-  empty: [
-    'Пока нет глав',
-    'No chapters yet',
-    'Aún no hay capítulos',
-    'Ainda não há capítulos',
-  ],
-  emptyHint: [
-    'Пока можно познакомиться с миром и персонажами. Для чтения выберите другую историю в библиотеке.',
-    'Explore the world and characters for now. Choose another story in the library to read.',
-    'Por ahora puedes conocer el mundo y los personajes. Elige otra historia de la biblioteca para leer.',
-    'Por enquanto, conheça o mundo e os personagens. Escolha outra história na biblioteca para ler.',
-  ],
   unavailable: [
     'История недоступна',
     'Story unavailable',
@@ -42,11 +30,5 @@ export const readerCopy = {
     'Check your connection and try again. The selected chapter link is kept.',
     'Revisa la conexión e inténtalo de nuevo. El enlace al capítulo seleccionado se conserva.',
     'Verifique a conexão e tente novamente. O link do capítulo selecionado é mantido.',
-  ],
-  chapterPosition: [
-    'Глава {current, number} / {total, number}',
-    'Chapter {current, number} / {total, number}',
-    'Capítulo {current, number} / {total, number}',
-    'Capítulo {current, number} / {total, number}',
   ],
 } satisfies Catalog;

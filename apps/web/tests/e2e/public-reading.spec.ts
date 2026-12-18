@@ -100,11 +100,17 @@ test('одинаковые адреса в истории сохраняют с�
   await tag.click();
   await expect(page).toHaveURL(/tag=/);
   await expect(cards).toHaveCount(12);
+  // Все 26 книг имеют метку «море». Заголовок меняется только с новой выдачей.
+  const heading = page.getByRole('main').getByRole('heading', { level: 2 });
+  const tagged = heading.filter({ hasText: 'море' });
+  const unfiltered = heading.filter({ hasText: /^Истории$/ });
+  await expect(tagged).toBeVisible();
   await openLibraryFilters(page);
   await page
     .getByRole('button', { name: 'Убрать условие: море', exact: true })
     .click();
   await expect(page).toHaveURL(/\/library\/$/);
+  await expect(unfiltered).toBeVisible();
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     'Найдено: 26',
   );
@@ -114,14 +120,17 @@ test('одинаковые адреса в истории сохраняют с�
   const before = requests;
   await page.goBack();
   await expect(page).toHaveURL(/tag=/);
+  await expect(tagged).toBeVisible();
   await page.goBack();
   await expect(cards).toHaveCount(24);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
   await page.goForward();
   await expect(page).toHaveURL(/tag=/);
+  await expect(tagged).toBeVisible();
   await expect(cards).toHaveCount(12);
   await page.goForward();
   await expect(page).toHaveURL(/\/library\/$/);
+  await expect(unfiltered).toBeVisible();
   await expect(cards).toHaveCount(12);
   expect(requests).toBe(before);
 });

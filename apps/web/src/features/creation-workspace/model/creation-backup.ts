@@ -3,6 +3,7 @@ import {
   startFirstChapterSchema,
 } from '@fanfy/api-contracts/authoring';
 import type { CreationInput } from '@fanfy/api-contracts/authoring';
+import { readLocalJson, writeLocalJson } from '@/shared/lib/local-storage';
 
 export type PendingStart = {
   key: string;
@@ -17,9 +18,10 @@ export const backupKey = (accountId: string) =>
   `fanfy:creation-backup:v1:${accountId}`;
 
 export function readCreationBackup(accountId: string): CreationBackup | null {
-  const raw = localStorage.getItem(backupKey(accountId));
-  if (!raw) return null;
-  const value: unknown = JSON.parse(raw);
+  return readLocalJson(backupKey(accountId), parseCreationBackup);
+}
+
+function parseCreationBackup(value: unknown): CreationBackup {
   if (
     !value ||
     typeof value !== 'object' ||
@@ -52,7 +54,7 @@ export function readCreationBackup(accountId: string): CreationBackup | null {
   return { input, baseRevision: value.baseRevision, pendingStart };
 }
 export function writeCreationBackup(accountId: string, value: CreationBackup) {
-  localStorage.setItem(backupKey(accountId), JSON.stringify(value));
+  writeLocalJson(backupKey(accountId), value);
 }
 // Форма добавляет classification после publish, сервер возвращает порядок схемы.
 export const sameInput = (a: CreationInput, b: CreationInput) =>

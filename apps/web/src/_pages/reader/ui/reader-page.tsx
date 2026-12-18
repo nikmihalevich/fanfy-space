@@ -6,7 +6,7 @@ import { seoSettings } from '@/shared/config';
 import { ReaderLoading } from './reader-feedback';
 import { readerRequest } from '../api/reader-request';
 import { bookStructuredData } from '../lib/story-seo';
-import { OwnedReader } from './owned-reader';
+import { OwnedReader } from './authoring/owned-reader';
 
 export async function ReaderPage({
   params,

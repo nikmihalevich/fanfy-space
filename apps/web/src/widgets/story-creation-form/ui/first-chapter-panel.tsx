@@ -1,0 +1,66 @@
+import { BookOpen, Sparkles } from 'lucide-react';
+import type { ComponentProps } from 'react';
+import { CreationPublication } from '@/features/creation-workspace';
+import { useCopy } from '@/shared/lib/i18n';
+import { Button } from '@/shared/ui/button';
+import { formCopy } from '../config/messages';
+import { DraftSaveStatus, type DraftSave } from './draft-save-status';
+
+export type FirstChapterProps = ComponentProps<typeof CreationPublication> & {
+  availableChapters: number;
+  busy: boolean;
+  draft: DraftSave;
+};
+
+export function FirstChapterPanel(props: FirstChapterProps) {
+  const {
+    input,
+    change,
+    disabled,
+    busy,
+    draft,
+    availableChapters,
+    canCreatePrivateStories,
+  } = props;
+  const t = useCopy(formCopy);
+  return (
+    <aside
+      className="min-w-0 space-y-5 rounded-2xl border border-border bg-background p-5 lg:sticky lg:top-6"
+      aria-label={t('firstChapter')}
+    >
+      <BookOpen aria-hidden="true" className="size-5 text-muted-foreground" />
+      <div className="space-y-2">
+        <h2 className="text-lg font-medium">{t('firstChapter')}</h2>
+        <p className="text-sm text-muted-foreground">{t('immutable')}</p>
+      </div>
+      <DraftSaveStatus {...draft} busy={busy} disabled={disabled} />
+      <dl className="flex flex-wrap justify-between gap-2 text-sm">
+        <dt>{t('available')}</dt>
+        <dd className="tabular-nums">{availableChapters}</dd>
+      </dl>
+      <CreationPublication
+        input={input}
+        change={change}
+        disabled={disabled}
+        canCreatePrivateStories={canCreatePrivateStories}
+      />
+      <Button
+        type="submit"
+        className="w-full"
+        loading={busy}
+        leadingIcon={<Sparkles />}
+        disabled={
+          disabled ||
+          draft.saveState !== 'saved' ||
+          !draft.hasDraft ||
+          availableChapters < 1
+        }
+      >
+        {t(busy ? 'starting' : 'create')}
+      </Button>
+      <p className="text-sm text-muted-foreground">
+        {t(availableChapters < 1 ? 'noBalance' : 'cost')}
+      </p>
+    </aside>
+  );
+}
