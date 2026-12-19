@@ -60,6 +60,7 @@ export type DialogContentProps = {
   description?: ReactNode;
   leading?: ReactNode;
   align?: 'start' | 'center';
+  placement?: 'center' | 'right';
   showClose?: boolean;
   dimBackground?: boolean;
   className?: string;
@@ -73,6 +74,7 @@ export function DialogContent({
   description,
   leading,
   align = 'start',
+  placement = 'center',
   showClose = true,
   dimBackground = true,
   className,
@@ -82,6 +84,7 @@ export function DialogContent({
 }: DialogContentProps) {
   const c = useCopy(commonCopy);
   const centered = align === 'center';
+  const side = placement === 'right';
 
   return (
     <BaseDialog.Portal>
@@ -91,17 +94,31 @@ export function DialogContent({
           dimBackground && 'bg-[var(--color-overlay)]',
         )}
       />
-      <BaseDialog.Viewport className="fixed inset-0 z-50 flex overflow-y-auto overscroll-contain p-[var(--space-16)]">
+      <BaseDialog.Viewport
+        className={twMerge(
+          'fixed inset-0 z-50 flex overflow-y-auto overscroll-contain',
+          !side && 'p-[var(--space-16)]',
+        )}
+      >
         <BaseDialog.Popup
           aria-modal="true"
           initialFocus={initialFocus}
           className={twMerge(
-            'm-auto box-border flex w-full max-w-[440px] shrink-0 flex-col gap-[var(--space-20)] rounded-[var(--radius-lg)] border border-border bg-background p-[var(--space-24)] text-foreground shadow-[var(--shadow-floating)] transition-[opacity,translate,scale] duration-200 ease-out outline-none data-ending-style:translate-y-[8px] data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:translate-y-[8px] data-starting-style:scale-[0.98] data-starting-style:opacity-0 motion-reduce:transition-none motion-reduce:data-ending-style:translate-y-0 motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:translate-y-0 motion-reduce:data-starting-style:scale-100',
+            'box-border flex w-full shrink-0 flex-col border-border bg-background text-foreground shadow-[var(--shadow-floating)] transition-[opacity,translate,scale] duration-200 ease-out outline-none motion-reduce:transition-none',
+            side
+              ? 'ml-auto h-dvh max-w-lg overflow-y-auto border-l motion-safe:data-ending-style:translate-x-full motion-safe:data-starting-style:translate-x-full'
+              : 'm-auto max-w-[440px] gap-[var(--space-20)] rounded-[var(--radius-lg)] border p-[var(--space-24)] data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:translate-y-[8px] motion-safe:data-ending-style:scale-[0.98] motion-safe:data-starting-style:translate-y-[8px] motion-safe:data-starting-style:scale-[0.98]',
             centered && 'relative',
             className,
           )}
         >
-          <div className="flex items-start">
+          <div
+            className={
+              side
+                ? 'flex shrink-0 items-center border-b border-border px-5 py-4 sm:px-7'
+                : 'flex items-start'
+            }
+          >
             <div
               className={twMerge(
                 'flex min-w-0 flex-1 flex-col gap-[var(--space-4)]',

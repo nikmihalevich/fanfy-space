@@ -1,0 +1,79 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { consoleQuery } from '@fanfy/api-contracts/admin';
+import { AuthoringRequestError } from '@/shared/api';
+import { fetchConsole } from '../api/console';
+import { useConsole } from './use-console';
+
+vi.mock(import('../api/console'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchConsole: vi.fn(),
+}));
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+test('при отказе доступа поиск очищается без повторной отправки адреса', async () => {
+  const query = consoleQuery.parse({ section: 'users' });
+  const fetch = vi.mocked(fetchConsole);
+  const actor = crypto.randomUUID();
+  fetch
+    .mockClear()
+    .mockResolvedValueOnce({
+      data: {
+        actor,
+        environment: 'local',
+        pending: 0,
+        version: 'test',
+        rows: [],
+        more: false,
+      },
+      csrf: 'csrf',
+      apiMs: 10,
+      time: '12:00',
+    })
+    .mockRejectedValueOnce(new AuthoringRequestError(403, 'ACCESS_DENIED'));
+  const { result, unmount } = renderHook(() => useConsole(query));
+  await act(async () => {});
+  await act(async () => result.current.searchEmail('test@example.invalid'));
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[1]?.[3]).toBe(actor);
+  expect(result.current.error).toBe('login');
+  expect(result.current.query.email).toBeUndefined();
+  expect(result.current.snapshot).toBeUndefined();
+  unmount();
+});
+test('пауза останавливает таймер, потеря доступа удаляет снимок', async () => {
+  vi.useFakeTimers();
+  const query = consoleQuery.parse({ section: 'generations' });
+  const fetch = vi.mocked(fetchConsole);
+  fetch.mockResolvedValue({
+    data: {
+      actor: crypto.randomUUID(),
+      environment: 'local',
+      pending: 0,
+      version: 'test',
+      rows: [],
+      more: false,
+    },
+    csrf: 'csrf',
+    apiMs: 10,
+    time: '12:00',
+  });
+  const { result, unmount } = renderHook(() => useConsole(query));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(result.current.snapshot).toBeDefined();
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(fetch).toHaveBeenCalledTimes(2);
+  act(() => result.current.pause(true));
+  await act(() => vi.advanceTimersByTimeAsync(30000));
+  expect(fetch).toHaveBeenCalledTimes(2);
+  fetch.mockRejectedValueOnce(new AuthoringRequestError(403, 'ACCESS_DENIED'));
+  act(() => result.current.refresh());
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(result.current.snapshot).toBeUndefined();
+  expect(result.current.error).toBe('login');
+  unmount();
+  expect(fetch.mock.calls.at(-1)?.[1].aborted).toBe(true);
+});

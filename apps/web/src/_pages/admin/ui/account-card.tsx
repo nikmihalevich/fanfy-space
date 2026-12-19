@@ -1,0 +1,188 @@
+import { Crown, ShieldCheck, UserRound, Wallet, Trash2 } from 'lucide-react';
+import type { ConsoleRow } from '@fanfy/api-contracts/admin';
+import { Badge } from '@/shared/ui/badge';
+import { label, t } from '../config/labels';
+import { href } from '../model/navigation';
+import { AdminLink } from './admin-link';
+import { Status, CopyId } from './record-meta';
+import { Action, anchor, panel, rowStyle, type Context } from './controls';
+
+type Props = { user: ConsoleRow; context: Context };
+const formatter = new Intl.DateTimeFormat('ru', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'UTC',
+});
+const stamp = (value: string) => `${formatter.format(new Date(value))} UTC`;
+
+export function AccountCard({ user, context }: Props) {
+  const { id, status, revision } = user;
+  const self = id === context.data.actor;
+  const protectedUser = user.owner && !self;
+  const manageRole = context.data.actorOwner && !self && !user.owner;
+  const editable =
+    !protectedUser && (status === 'active' || status === 'blocked');
+  const props = { context, fields: { id, revision } };
+  return (
+    <section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
+      <header className="flex items-center gap-4">
+        <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--color-accent-soft)] text-accent">
+          {user.owner ? <Crown aria-hidden /> : <UserRound aria-hidden />}
+        </div>
+        <div className="min-w-0">
+          <div className={rowStyle}>
+            <h2 className="text-xl font-semibold">
+              {t(user.owner ? 'owner' : user.admin ? 'admin' : 'accountId')}
+            </h2>
+            <Status status={status} />
+            {self && <Badge variant="accent">{t('myAccount')}</Badge>}
+          </div>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span className="flex min-w-0 items-center">
+              <code>{id}</code>
+              <CopyId id={id} />
+            </span>
+            <time dateTime={user.createdAt}>{stamp(user.createdAt)}</time>
+          </p>
+        </div>
+      </header>
+      {protectedUser && (
+        <p className="rounded-xl bg-muted p-4 text-sm">{t('protectedUser')}</p>
+      )}
+      {user.blockedAt && (
+        <p className="text-sm text-destructive">
+          {t('blockedAt')}: {stamp(user.blockedAt)} ·{' '}
+          {user.reason ?? t('unknown')}
+        </p>
+      )}
+      {user.deletedAt && (
+        <p className="text-sm">
+          {t('deletedAt')}: {stamp(user.deletedAt)}
+          {user.hiddenBooks
+            ? ` · ${t('hiddenBooks')}: ${user.hiddenBooks}`
+            : ''}
+        </p>
+      )}
+      {status !== 'purged' && (
+        <div className="grid gap-4 xl:grid-cols-2">
+          <div
+            className={`${panel} flex flex-col gap-4 bg-linear-to-br from-muted to-background`}
+          >
+            <h3 className="flex items-center gap-2 font-semibold">
+              <Wallet size={18} />
+              {t('balance')}
+            </h3>
+            <dl className="grid flex-1 grid-cols-2 divide-x divide-border">
+              {(['available', 'reserved'] as const).map((field) => (
+                <div key={field} className="last:pl-5">
+                  <dt className="text-sm text-muted-foreground">{t(field)}</dt>
+                  <dd className="text-3xl font-semibold tracking-tight tabular-nums">
+                    {user[field]?.toLocaleString('ru') ?? '—'}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {editable && (
+              <div className={rowStyle}>
+                <Action action="credit" {...props} />
+                <Action action="debit" disabled={!user.available} {...props} />
+              </div>
+            )}
+          </div>
+          <div className={`${panel} flex flex-col gap-4`}>
+            <h3 className="flex items-center gap-2 font-semibold">
+              <ShieldCheck size={18} />
+              {t('accessTitle')}
+            </h3>
+            <div className={`${rowStyle} justify-between text-sm`}>
+              <span>
+                {t('privacy')}:{' '}
+                <strong>{t(user.privacy ? 'yes' : 'no')}</strong>
+              </span>
+              {editable && (
+                <Action
+                  key={String(user.privacy)}
+                  action={user.privacy ? 'deny' : 'allow'}
+                  {...props}
+                />
+              )}
+            </div>
+            <div className={`${rowStyle} mt-auto border-t border-border pt-3`}>
+              {editable && !self && (!user.admin || manageRole) && (
+                <Action
+                  key={status}
+                  action={status === 'blocked' ? 'unblock' : 'block'}
+                  {...props}
+                />
+              )}
+              {editable && status === 'active' && (
+                <Action action="revokeSessions" {...props} />
+              )}
+              {manageRole &&
+                editable &&
+                (user.admin || status === 'active') && (
+                  <Action
+                    key={String(user.admin)}
+                    action={user.admin ? 'demote' : 'promote'}
+                    {...props}
+                  />
+                )}
+              {manageRole && user.admin && (
+                <p className="text-sm text-muted-foreground">
+                  {t('demoteFirst')}
+                </p>
+              )}
+              {!protectedUser && status === 'deleted' && (
+                <Action action="restore" {...props} />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      <nav className={rowStyle}>
+        {['activity', 'books', 'generations', 'ledger', 'sessions'].map(
+          (tab) => (
+            <AdminLink
+              key={tab}
+              className={`${anchor} aria-[current=page]:bg-muted`}
+              aria-current={context.query.section === tab ? 'page' : undefined}
+              href={href('users', id, { tab })}
+            >
+              {label(tab)}
+            </AdminLink>
+          ),
+        )}
+      </nav>
+    </section>
+  );
+}
+
+export function Removal({ user, context }: Props) {
+  if (
+    user.owner ||
+    user.admin ||
+    user.id === context.data.actor ||
+    user.status === 'purged'
+  )
+    return null;
+  const props = {
+    context,
+    disabled: !!user.reserved,
+    fields: { id: user.id, revision: user.revision },
+  };
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-destructive/30 p-5">
+      <h3 className="flex items-center gap-2 font-semibold">
+        <Trash2 size={18} className="text-destructive" />
+        {t('removal')}
+      </h3>
+      {!!user.reserved && (
+        <p className="text-sm text-muted-foreground">{t('reserveWarning')}</p>
+      )}
+      <div className={rowStyle}>
+        {user.status !== 'deleted' && <Action action="archive" {...props} />}
+        <Action action="purge" {...props} />
+      </div>
+    </section>
+  );
+}

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { serverCompose, parseQaPort } from './lib/server-docker.mjs';
 
@@ -52,7 +53,13 @@ try {
   integration('packages/backend/tests/integration/*.test.mjs');
   const maintenance = 'packages/backend/dist/dictionary/maintenance.js';
   run([maintenance, 'seed'], environment);
-  integration('apps/api/tests/integration/*.test.mjs');
+  // Браузерные сценарии с Next.js и worker почти исчерпывают лимит процесса.
+  // Сохраняем последовательный запуск на одной QA-БД и таймаут для каждого файла.
+  const suites = globSync('apps/api/tests/integration/*.test.mjs', {
+    cwd: root,
+  }).sort();
+  if (!suites.length) throw new Error('Не найдены интеграционные тесты API.');
+  for (const suite of suites) integration(suite);
   run([maintenance, 'check'], environment);
 } finally {
   // Только уникальный одноразовый проект с tmpfs; dev-том здесь не используется.

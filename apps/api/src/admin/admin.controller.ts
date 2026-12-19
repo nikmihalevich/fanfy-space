@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { AdminService } from '@fanfy/backend/admin';
+import { readApplicationVersion } from '../application-version.js';
 import {
   protectCsrf,
   protectLocalRequest,
@@ -27,19 +28,34 @@ function secret(request: Request) {
   return value;
 }
 
-@Controller('/api/admin/dictionary')
+@Controller('/api/admin')
 export class AdminController {
   constructor(@Inject(AdminService) private readonly admin: AdminService) {}
-  @Get()
+  @Post('query')
+  @HttpCode(200)
+  query(@Req() req: Request, @Body() body: unknown) {
+    return this.admin.query(secret(req), body, readApplicationVersion());
+  }
+  @Post('change')
+  @HttpCode(200)
+  update(@Req() req: Request, @Body() body: unknown) {
+    return this.admin.update(secret(req), body);
+  }
+  @Get('dictionary')
   list(@Req() req: Request) {
     return this.admin.list(secret(req));
   }
-  @Post('preview')
+  @Post('dictionary/page')
+  @HttpCode(200)
+  page(@Req() req: Request, @Body() body: unknown) {
+    return this.admin.list(secret(req), { body });
+  }
+  @Post('dictionary/preview')
   @HttpCode(200)
   preview(@Req() req: Request, @Body() body: unknown) {
     return this.admin.preview(secret(req), body);
   }
-  @Post()
+  @Post('dictionary')
   @HttpCode(200)
   change(@Req() req: Request, @Body() body: unknown) {
     return this.admin.change(secret(req), body);

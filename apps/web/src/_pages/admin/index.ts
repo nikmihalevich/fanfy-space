@@ -1,1 +1,1 @@
-export { AdminPage } from './ui/admin-page';
+export { ConsolePage } from './ui/console-page';

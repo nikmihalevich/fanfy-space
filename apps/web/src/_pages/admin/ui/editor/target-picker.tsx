@@ -3,10 +3,17 @@ import type { MergeImpact } from '@fanfy/api-contracts/admin';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { matches, title, type Entry, type Item } from '../../model/items';
+import {
+  useDictionaryPage,
+  type Access,
+} from '../../model/use-dictionary-page';
+import { t } from '../../config/labels';
+import { disclosure } from '../controls';
 
 export function TargetPicker({
   item,
   entries,
+  access,
   target,
   impact,
   choose,
@@ -14,6 +21,7 @@ export function TargetPicker({
 }: {
   item: Item;
   entries: Entry[];
+  access?: Access;
   target?: Entry;
   impact?: MergeImpact;
   choose: (entry?: Entry) => void;
@@ -22,14 +30,19 @@ export function TargetPicker({
   const [query, setQuery] = useState('');
   const current = 'kind' in item ? item : undefined;
   const kind = current?.kind ?? 'tag';
+  const [page, setPage] = useState(1);
+  const { loading, data, refresh } = useDictionaryPage(
+    query.trim() ? access : undefined,
+    { section: kind, search: query, page },
+  );
   const candidates =
     query.trim() &&
-    entries.filter(
+    (access ? (data?.entries ?? []) : entries).filter(
       (e) => e.kind === kind && e.id !== item.id && matches(e, query),
     );
   return (
     <details className="border-t border-border pt-3">
-      <summary className="cursor-pointer py-3 font-medium">
+      <summary className={disclosure}>
         {current
           ? 'Объединить с другой записью'
           : 'Привязать к существующей метке'}
@@ -38,16 +51,26 @@ export function TargetPicker({
         Найти в справочнике
         <Input
           type="search"
+          maxLength={200}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
+            setPage(1);
             choose();
           }}
         />
       </label>
       {candidates && (
         <div className="mt-2 max-h-52 overflow-auto p-1">
-          {!candidates.length && <p>Совпадений нет</p>}
+          {access && !data ? (
+            loading ? (
+              <p>{t('loading')}</p>
+            ) : (
+              <Button onClick={refresh}>{t('refresh')}</Button>
+            )
+          ) : (
+            !candidates.length && <p>Совпадений нет</p>
+          )}
           {candidates.map((entry) => (
             <Button
               key={entry.id}
@@ -59,6 +82,12 @@ export function TargetPicker({
               {entry.name} · {entry.slug}
             </Button>
           ))}
+          {page > 1 && (
+            <Button onClick={() => setPage(page - 1)}>{t('back')}</Button>
+          )}
+          {data?.more && (
+            <Button onClick={() => setPage(page + 1)}>{t('next')}</Button>
+          )}
         </div>
       )}
       {target && (!current || impact) && (

@@ -65,11 +65,13 @@ test('конкурентный обмен одноразового секрет�
 
 test('истёкшая ссылка и откат выдачи не оставляют частично принятого входа', async () => {
   const token = tokenOf(await issueDevLogin(database, webOrigin));
+  // Срок ссылки проверяет PostgreSQL. Часы контейнера и Windows могут расходиться.
+  const [{ now }] = await database.$queryRaw`SELECT clock_timestamp() AS now`;
   await database.devLoginTicket.update({
     where: { tokenHash: hashSecret(token) },
     data: {
-      createdAt: new Date(Date.now() - 600000),
-      expiresAt: new Date(Date.now() - 1),
+      createdAt: new Date(now.getTime() - 600000),
+      expiresAt: new Date(now.getTime() - 1),
     },
   });
   await assert.rejects(exchangeDevLogin(database, sessions, token), {

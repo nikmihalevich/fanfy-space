@@ -2,6 +2,573 @@ import { expect, test } from '@playwright/test';
 import { adminCommandSchema } from '@fanfy/api-contracts/admin';
 import { accountSession, mockAuthoring } from '../fixtures/authoring';
 
+test('активность: фильтры, ссылки и мониторинг с предупреждением', async ({
+  page,
+  isMobile,
+}) => {
+  await mockAuthoring(page);
+  await page.emulateMedia({ colorScheme: isMobile ? 'dark' : 'light' });
+  const id = accountSession.account.id,
+    createdAt = '2026-12-19T13:00:00.000Z';
+  const base = {
+    actor: id,
+    environment: 'local',
+    version: 'test',
+    pending: 0,
+    more: false,
+    worker: { last: createdAt, state: 'stale', warning: true },
+  };
+  await page.route('**/api/authoring/console/', (route) => {
+    const { section, kind, days } = route.request().postDataJSON();
+    if (section === 'monitor')
+      return route.fulfill({
+        json: {
+          ...base,
+          rows: [],
+          monitor: {
+            dbMs: 2,
+            queue: true,
+            queued: 3,
+            running: 1,
+            expired: 1,
+            late: 1,
+            failures: [id],
+            buckets: [
+              {
+                start: createdAt,
+                end: '2026-12-19T14:00:00.000Z',
+                total: days === 1 ? 2 : 4,
+                failed: 1,
+                seconds: 18,
+                minutes: 57,
+              },
+            ],
+          },
+        },
+      });
+    const rows = [
+      {
+        id,
+        createdAt,
+        event: 'generationFinished',
+        operationId: id,
+        status: 'failed',
+        kind: 'rewrite',
+      },
+      { id, event: 'registration', createdAt: '2026-12-18T12:00:00.000Z' },
+    ];
+    return route.fulfill({
+      json: {
+        ...base,
+        subject: {
+          id,
+          createdAt,
+          available: 4,
+          reserved: 0,
+          status: 'active',
+          revision: 1,
+        },
+        rows: rows.filter((r) => !kind || r.event === kind),
+      },
+    });
+  });
+  const fits = async () =>
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  await page.goto(`/admin/users/${id}/?tab=activity`);
+  await expect(page.getByText('2026-12-18 · UTC')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Операция ·/ })).toHaveAttribute(
+    'href',
+    `/admin/generations/?q=${id}&detail=${id}`,
+  );
+  await fits();
+  await page.getByRole('combobox', { name: 'Тип', exact: true }).click();
+  await page.getByRole('option', { name: 'Регистрация' }).click();
+  await expect(page.locator('ol').getByText('Результат генерации')).toHaveCount(
+    0,
+  );
+  await expect(page.locator('ol').getByText('Регистрация')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('2026-12-18 · UTC')).toBeVisible();
+  await page.getByRole('link', { name: /Мониторинг ·/ }).click();
+  await expect(page.getByText('Сигнал потерян', { exact: true })).toBeVisible();
+  await expect(page.getByText('25 %')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Период' }).click();
+  await page.getByRole('option', { name: '24 часа' }).click();
+  await expect(page.getByText('50 %')).toBeVisible();
+  await expect(
+    page.getByRole('img', { name: 'Минуты с сигналом Worker' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /Пауза/ }).click();
+  await expect(page.getByRole('button', { name: /Возобновить/ })).toBeVisible();
+  await fits();
+  await expect(
+    page.getByRole('link', { name: /Истёк срок обработки/ }),
+  ).toHaveAttribute('href', '/admin/generations/?status=late');
+});
+
+test('поиск аккаунта: адрес только в POST, фильтры, копирование и настройки таблицы', async ({
+  page,
+  context,
+  isMobile,
+}, testInfo) => {
+  await mockAuthoring(page);
+  await context.grantPermissions(['clipboard-write', 'clipboard-read']);
+  await page.emulateMedia({ colorScheme: isMobile ? 'dark' : 'light' });
+  const id = accountSession.account.id;
+  const email = 'admin-test@example.invalid';
+  const requests: Record<string, unknown>[] = [];
+  await page.route('**/api/authoring/console/', (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        actor: id,
+        actorOwner: true,
+        environment: 'local',
+        version: 'test',
+        pending: 0,
+        more: false,
+        rows: [
+          {
+            id,
+            owner: true,
+            status: 'active',
+            available: 7,
+            reserved: 0,
+            privacy: true,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      },
+    });
+  });
+  await page.goto('/admin/users/');
+  const input = page.getByRole('searchbox');
+  const choose = async (name: string, option: string) => {
+    await page.getByRole('combobox', { name, exact: true }).click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+  };
+  await input.fill(id.slice(0, 8));
+  await input.press('Enter');
+  await expect.poll(() => requests.at(-1)?.q).toBe(id.slice(0, 8));
+  await input.fill(email);
+  await input.press('Enter');
+  await expect.poll(() => requests.at(-1)?.email).toBe(email);
+  expect(requests.at(-1)).not.toHaveProperty('q');
+  await page.getByRole('button', { name: 'Фильтры' }).click();
+  await choose('Роль', 'Владелец');
+  await choose('Приватные книги', 'Разрешено');
+  await choose('Баланс глав', 'Диапазон');
+  await page.getByLabel('Минимум глав').fill('0');
+  await page.getByLabel('Максимум глав').fill('10');
+  await page.getByRole('button', { name: 'Применить' }).click();
+  await expect
+    .poll(() => requests.at(-1))
+    .toMatchObject({
+      email,
+      role: 'owner',
+      privacy: 'yes',
+      minBalance: 0,
+      maxBalance: 10,
+    });
+  await page.getByRole('button', { name: `Копировать ID ${id}` }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(id);
+  await choose('Строк на странице', '25');
+  await expect.poll(() => requests.at(-1)?.size).toBe(25);
+  expect(decodeURIComponent(page.url())).not.toContain(email);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
+    email,
+  );
+  await expect(page.getByRole('table')).toBeVisible();
+  expect(
+    await page.getByRole('table').evaluate((table) => {
+      const container = table.parentElement;
+      return container && container.scrollWidth <= container.clientWidth;
+    }),
+  ).toBe(true);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: testInfo.outputPath('users.png'),
+    fullPage: true,
+    animations: 'disabled',
+    style: 'nextjs-portal{visibility:hidden}',
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByRole('button', { name: 'Убрать фильтр: Владелец' }).click();
+  await expect.poll(() => requests.at(-1)?.role).toBeUndefined();
+  await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
+  await expect(input).toHaveValue('');
+  if (!isMobile) {
+    await page.getByText('Колонки', { exact: true }).click();
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+  }
+  await page.goto('/admin/users/');
+  await expect(input).toBeVisible();
+  await expect(
+    page.getByRole('combobox', { name: 'Строк на странице' }),
+  ).toContainText('25');
+  expect(requests.at(-1)).not.toHaveProperty('email');
+  await expect(page.getByRole('columnheader', { name: 'Резерв' })).toHaveCount(
+    0,
+  );
+});
+
+test('карточка аккаунта: списание, явный выбор книг и защита администратора', async ({
+  page,
+  isMobile,
+}) => {
+  await mockAuthoring(page);
+  if (isMobile)
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  const id = crypto.randomUUID();
+  let actorOwner = true;
+  const subject = {
+    id,
+    createdAt: new Date().toISOString(),
+    available: 7,
+    reserved: 0,
+    status: 'active',
+    revision: 1,
+    privacy: false,
+    bookCount: 5,
+    publicBooks: 2,
+  };
+  await page.route('**/api/authoring/console/', (route) => {
+    const { account } = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        actor: accountSession.account.id,
+        actorOwner,
+        environment: 'local',
+        version: 'test',
+        pending: 0,
+        more: false,
+        rows: account
+          ? []
+          : [
+              subject,
+              { ...subject, id: accountSession.account.id, owner: true },
+            ],
+        subject: account
+          ? {
+              ...subject,
+              id: account,
+              owner: account === accountSession.account.id,
+            }
+          : undefined,
+      },
+    });
+  });
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  await page.goto('/admin/users/');
+  const ownerLink = page.getByRole('link', { name: /Управление.*Владелец/ });
+  await expect(ownerLink).toBeVisible();
+  const fragments = () =>
+    ownerLink.evaluate((link) => link.getClientRects().length);
+  expect(await fragments()).toBe(1);
+  if (!isMobile) {
+    await ownerLink.hover();
+    expect(await fragments()).toBe(1);
+  }
+  await page.getByTitle(id, { exact: true }).click();
+  await expect(button('Начислить главы')).toBeVisible();
+  await expect(button('Назначить администратором')).toBeVisible();
+  await button('Списать главы').click();
+  await dialog.getByLabel('Причина').fill('Корректировка');
+  for (const amount of ['-2', '0', '8', '1.5']) {
+    await dialog.getByRole('spinbutton').fill(amount);
+    await expect(button('Подтвердить')).toBeDisabled();
+  }
+  await button('−5').click();
+  await expect(dialog).toContainText('7 → 2');
+  await expect(button('Подтвердить')).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await button('Обратимое удаление').click();
+  await dialog.getByLabel('Причина').fill('Проверка');
+  await expect(
+    dialog.getByRole('button', { name: 'Обратимое удаление' }),
+  ).toBeDisabled();
+  await dialog.getByRole('radio', { name: /скрыть/ }).check();
+  await expect(
+    dialog.getByRole('button', { name: 'Обратимое удаление' }),
+  ).toBeEnabled();
+  await button('Отмена').click();
+  await button('Окончательное удаление').click();
+  await dialog.getByLabel('Причина').fill('Проверка');
+  await dialog.getByLabel(/Введите УДАЛИТЬ/).fill('УДАЛИТЬ');
+  await expect(button('Удалить навсегда')).toBeDisabled();
+  await dialog.getByRole('radio', { name: /удалить все книги/ }).check();
+  await expect(button('Удалить навсегда')).toBeEnabled();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await button('Отмена').click();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.goto(`/admin/users/${accountSession.account.id}/`);
+  await expect(page.getByText('Ваш аккаунт', { exact: true })).toBeVisible();
+  await expect(button('Начислить главы')).toBeVisible();
+  await expect(button('Заблокировать аккаунт')).toHaveCount(0);
+  await expect(button('Окончательное удаление')).toHaveCount(0);
+  await button('Завершить все сессии').click();
+  await expect(dialog).toContainText('включая текущий');
+  await button('Отмена').click();
+  actorOwner = false;
+  const ownerId = crypto.randomUUID();
+  await page.route('**/api/authoring/console/', (route) =>
+    route.fulfill({
+      json: {
+        actor: accountSession.account.id,
+        actorOwner,
+        environment: 'local',
+        version: 'test',
+        pending: 0,
+        more: false,
+        rows: [],
+        subject: { ...subject, id: ownerId, owner: true },
+      },
+    }),
+  );
+  await page.goto(`/admin/users/${ownerId}/`);
+  await expect(page.getByText(/только владелец/)).toBeVisible();
+  await expect(button('Начислить главы')).toHaveCount(0);
+  await expect(button('Окончательное удаление')).toHaveCount(0);
+});
+
+test('просмотр книги сохраняет прокрутку таблицы и переносит длинное название', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  const rows = Array.from({ length: 10 }, () => ({
+    id: crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+    title: 'Книга'.repeat(22),
+    status: 'public',
+    chapters: 12,
+  }));
+  await page.route('**/api/authoring/console/', (route) => {
+    const { book } = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        actor: accountSession.account.id,
+        environment: 'local',
+        version: 'test',
+        pending: 0,
+        more: false,
+        rows: book ? [] : rows,
+        subject: rows.find((row) => row.id === book),
+      },
+    });
+  });
+  await page.goto('/admin/books/?sort=oldest');
+  const button = page.getByRole('button', { name: 'Быстрый просмотр' }).last();
+  await button.scrollIntoViewIfNeeded();
+  const table = page.locator('table');
+  const position = () =>
+    table.evaluate((node) => node.parentElement?.scrollTop);
+  const top = await position();
+  await button.click();
+  const panel = page.getByRole('dialog');
+  await expect(
+    panel.getByRole('heading', { name: rows[9].title }),
+  ).toBeVisible();
+  await expect(
+    panel.getByRole('link', { name: 'Открыть карточку' }),
+  ).toHaveAttribute('href', `/admin/books/${rows[9].id}/`);
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(page).toHaveURL(/books\/\?sort=oldest$/);
+  expect(await position()).toBe(top);
+});
+
+test('быстрый просмотр: связанные записи, возврат к строке и отзыв доступа', async ({
+  page,
+  isMobile,
+}) => {
+  await mockAuthoring(page);
+  const accountId = crypto.randomUUID(),
+    bookId = crypto.randomUUID(),
+    createdAt = new Date().toISOString();
+  const row = {
+    id: crypto.randomUUID(),
+    createdAt,
+    accountId,
+    bookId,
+    kind: 'continuation',
+    status: 'succeeded',
+    seconds: 14,
+    late: false,
+  };
+  const base = {
+    actor: accountSession.account.id,
+    environment: 'local',
+    version: 'test',
+    pending: 0,
+    more: false,
+    rows: [row],
+  };
+  let response: 'failure' | 'success' | 'denied' = 'failure';
+  await page.route('**/api/authoring/console/', (route) => {
+    const { book, account } = route.request().postDataJSON();
+    if (account === accountId) {
+      if (response === 'failure')
+        return route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } });
+      if (response === 'denied')
+        return route.fulfill({ status: 403, json: { code: 'ACCESS_DENIED' } });
+      return route.fulfill({
+        json: {
+          ...base,
+          subject: {
+            id: account,
+            createdAt,
+            available: 27,
+            reserved: 2,
+            privacy: true,
+            status: 'active',
+            revision: 4,
+          },
+        },
+      });
+    }
+    if (book === bookId)
+      return route.fulfill({
+        json: {
+          ...base,
+          rows: [],
+          subject: {
+            id: book,
+            createdAt,
+            status: 'private',
+            accountId,
+            chapters: 9,
+          },
+        },
+      });
+    return route.fulfill({ json: base });
+  });
+  if (isMobile)
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  await page.goto('/admin/generations/?status=succeeded');
+  const trigger = page.getByRole('button', { name: 'Быстрый просмотр' });
+  await trigger.click();
+  const panel = page.getByRole('dialog', { name: 'Быстрый просмотр' });
+  const user = panel.getByRole('link', { name: /Аккаунт/ });
+  await user.click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  response = 'success';
+  await panel.getByRole('button', { name: 'Обновить' }).click();
+  await expect(panel.getByText('27', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Последние генерации')).toBeVisible();
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await panel.getByRole('button', { name: 'Назад' }).click();
+  await panel.getByRole('link', { name: /Книга/ }).click();
+  await expect(panel.getByText('Приватная')).toBeVisible();
+  await expect(panel.getByText('Генераций пока нет')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(page).toHaveURL(/generations\/\?status=succeeded$/);
+  await expect(trigger).toBeFocused();
+  if (!isMobile) {
+    await page
+      .getByRole('table')
+      .getByRole('link', { name: accountId })
+      .click();
+    await expect(panel.getByText('Последние генерации')).toBeVisible();
+    await expect(page).toHaveURL(/generations\/\?status=succeeded$/);
+    await page.mouse.click(100, 100);
+    await expect(panel).toHaveCount(0);
+  }
+  response = 'denied';
+  await trigger.click();
+  await user.click();
+  await expect(
+    page.getByText('Войдите в аккаунт администратора.'),
+  ).toBeVisible();
+  await expect(page.locator('table,[role=dialog]')).toHaveCount(0);
+});
+
+test('переход сохраняет оболочку, отменяет устаревший запрос и закрывает доступ при 403', async ({
+  page,
+  isMobile,
+}) => {
+  await mockAuthoring(page);
+  let sessions = 0;
+  await page.route('**/api/authoring/session/', (route) => {
+    sessions++;
+    return route.fulfill({ json: accountSession });
+  });
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/authoring/console/', async (route) => {
+    const { section, sort } = route.request().postDataJSON();
+    if (section === 'books' || sort === 'oldest') await delayed;
+    if (section === 'monitor')
+      return route.fulfill({ status: 403, json: { code: 'ACCESS_DENIED' } });
+    return route.fulfill({
+      json: {
+        actor: accountSession.account.id,
+        environment: 'local',
+        version: 'test',
+        pending: 0,
+        rows: [],
+        more: false,
+      },
+    });
+  });
+  await page.goto('/admin/users/');
+  await expect(page.getByRole('table')).toBeVisible();
+  const count = sessions;
+  const header = await page.locator('header').first().elementHandle();
+  async function go(name: string) {
+    if (isMobile) await page.getByRole('button', { name: 'Навигация' }).click();
+    await page.getByRole('link', { name, exact: true }).click();
+  }
+  try {
+    await page.getByRole('button', { name: 'Фильтры' }).click();
+    await page.getByRole('combobox', { name: 'Сортировка' }).click();
+    await page.getByRole('option', { name: 'Сначала старые' }).click();
+    await expect(page.getByRole('progressbar')).toBeVisible();
+    await expect(page.getByRole('table')).toBeVisible();
+    await go('Книги');
+    await expect(page.getByRole('heading', { name: 'Книги' })).toBeVisible();
+    await expect(page.getByRole('progressbar')).toBeVisible();
+    expect(await header?.evaluate((node) => node.isConnected)).toBe(true);
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await go('Пользователи');
+    await expect(page.getByRole('table')).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  expect(sessions).toBe(count);
+  await go('Мониторинг');
+  await expect(
+    page.getByText('Войдите в аккаунт администратора.'),
+  ).toBeVisible();
+  await expect(page.locator('aside,table')).toHaveCount(0);
+});
+
 test('смена заявки сбрасывает ввод, одобрение обновляет очередь', async ({
   page,
 }) => {
@@ -19,9 +586,14 @@ test('смена заявки сбрасывает ввод, одобрение 
     text: 'Море',
   };
   let proposals = [first, second];
-  await page.route('**/api/authoring/dictionary/', (route) =>
+  await page.route('**/api/authoring/dictionary-page/', (route) =>
     route.fulfill({
-      json: { accountId: accountSession.account.id, proposals, entries: [] },
+      json: {
+        accountId: accountSession.account.id,
+        proposals,
+        entries: [],
+        more: false,
+      },
     }),
   );
   await page.route('**/api/authoring/dictionary-change/', (route) => {
@@ -42,7 +614,19 @@ test('смена заявки сбрасывает ввод, одобрение 
       json: { requestKey: command.requestKey, revision: 5 },
     });
   });
-  await page.goto('/admin/');
+  await page.route('**/api/authoring/console/', (route) =>
+    route.fulfill({
+      json: {
+        actor: accountSession.account.id,
+        environment: 'local',
+        version: 'test',
+        pending: proposals.length,
+        rows: [],
+        more: false,
+      },
+    }),
+  );
+  await page.goto('/admin/dictionary/');
   const name = page.getByLabel('Основное название');
   const translation = page.getByLabel('Английский', { exact: true });
   await expect(name).toHaveValue('Ветер');

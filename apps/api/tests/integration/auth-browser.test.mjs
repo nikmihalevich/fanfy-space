@@ -56,7 +56,7 @@ for (const viewport of [
       const context = await browser.newContext({ locale: 'ru-RU', viewport });
       try {
         const page = await context.newPage();
-        await page.goto(`${webOrigin}/admin/`);
+        await page.goto(`${webOrigin}/admin/dictionary/`);
         await expect(
           page.getByText('Войдите в аккаунт администратора.'),
         ).toBeVisible({ timeout: 15000 });
@@ -69,7 +69,41 @@ for (const viewport of [
             sameSite: 'Lax',
           },
         ]);
-        await page.reload();
+        await page.emulateMedia({ colorScheme: mobile ? 'dark' : 'light' });
+        await page.goto(`${webOrigin}/admin/`);
+        await expect(
+          page.getByRole('heading', { name: 'Дашборд' }),
+        ).toBeVisible({ timeout: 15000 });
+        await page.getByRole('button', { name: /Пауза/ }).click();
+        await expect(
+          page.getByRole('button', { name: /Возобновить/ }),
+        ).toBeVisible();
+        await page.getByRole('combobox', { name: 'UTC' }).click();
+        await page.getByRole('option', { name: '14', exact: true }).hover();
+        if (process.env.FNF_ADMIN_SCREENSHOTS)
+          await page.screenshot({
+            path: join(
+              process.env.FNF_ADMIN_SCREENSHOTS,
+              `${viewport.name}-overview.png`,
+            ),
+            style: 'nextjs-portal {visibility:hidden}',
+          });
+        await page.getByRole('option', { name: '14', exact: true }).click();
+        await expect(page).toHaveURL(/days=14/);
+        const chart = page.locator('main svg[role="img"]');
+        await expect(chart).toBeVisible();
+        await expect
+          .poll(() =>
+            chart.evaluate((svg) =>
+              Math.abs(svg.viewBox.baseVal.width - svg.clientWidth),
+            ),
+          )
+          .toBeLessThan(2);
+        await page.keyboard.press('Control+k');
+        await page.getByRole('dialog').getByRole('textbox').fill('Справочники');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(/admin\/dictionary/);
         await page.getByLabel(/Поиск в разделе/).fill(text);
         await expect(page.getByRole('heading', { name: text })).toBeVisible();
         const name = mobile ? 'Сны и явь' : 'Путешествия в прошлое героев';
@@ -444,6 +478,286 @@ for (const viewport of [
   );
 }
 const database = createDatabase(configuration.databaseUrl);
+test(
+  'консоль: ошибка генерации → аккаунт → баланс → журнал',
+  { timeout: 90000 },
+  async () => {
+    const owner = await database.account.create({ data: {} });
+    const admin = await database.account.create({
+      data: { access: { create: { role: 'admin' } } },
+    });
+    const issue = (id) =>
+      database.$transaction((tx) => app.get(SessionService).issue(tx, id));
+    const { secret } = await issue(owner.id);
+    await database.$transaction((tx) =>
+      grantChapters(tx, owner.id, 'console-browser', 2),
+    );
+    const authoring = app.get(AuthoringService);
+    const draft = await authoring.saveDraft(secret, {
+      expectedRevision: 0,
+      saveKey: randomUUID(),
+      input: {
+        ...emptyCreationInput('ru'),
+        title: 'QA_UNPUBLISHED',
+        fandom: 'Мир',
+        world: 'QA_HIDDEN',
+        publish: true,
+      },
+    });
+    const { operation } = await authoring.start(secret, randomUUID(), {
+      kind: 'first_chapter',
+      draftId: draft.id,
+      expectedRevision: draft.revision,
+    });
+    await new FirstChapterProcessor(
+      app.get(InfrastructureService),
+      async () => {
+        throw new Error('QA_INTERNAL');
+      },
+    ).process(operation.id);
+    const context = await browser.newContext({
+      locale: 'ru-RU',
+      viewport: { width: 1440, height: 960 },
+    });
+    try {
+      await context.addCookies([
+        {
+          name: 'fnf_session',
+          value: (await issue(admin.id)).secret,
+          url: webOrigin,
+          httpOnly: true,
+          sameSite: 'Lax',
+        },
+      ]);
+      const page = await context.newPage();
+      await page.goto(`${webOrigin}/admin/`);
+      await page
+        .getByRole('link', { name: /Ошибки/ })
+        .first()
+        .click();
+      await expect(
+        page.getByRole('combobox', { name: 'Статус' }),
+      ).toContainText('Ошибки');
+      await page.getByRole('combobox', { name: 'Сортировка' }).click();
+      await page.getByRole('option', { name: 'Сначала старые' }).click();
+      await expect(page).toHaveURL(/sort=oldest/);
+      await page.goBack();
+      await expect(
+        page.getByRole('combobox', { name: 'Сортировка' }),
+      ).toContainText('Сначала новые');
+      const operationLink = page.locator(`a[title="${operation.id}"]`);
+      await operationLink
+        .locator('xpath=ancestor::tr')
+        .getByRole('button', { name: 'Действия' })
+        .click();
+      await expect(
+        page.getByRole('menuitem', { name: 'Копировать ID' }),
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
+      await operationLink.click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText('GENERATION_FAILED');
+      assert.doesNotMatch(
+        await page.content(),
+        /QA_INTERNAL|QA_HIDDEN|QA_UNPUBLISHED/,
+      );
+      await dialog.getByRole('link', { name: owner.id }).click();
+      await expect(dialog.getByText('Последние генерации')).toBeVisible();
+      await expect(
+        dialog.getByRole('link', { name: 'Активность' }),
+      ).toBeVisible();
+      await expect(dialog.locator(`a[href*="${operation.id}"]`)).toBeVisible();
+      await dialog.getByRole('link', { name: 'Открыть карточку' }).click();
+      await page.getByRole('button', { name: 'Начислить главы' }).click();
+      await dialog.getByRole('spinbutton').fill('3');
+      await dialog.getByLabel('Причина').fill('Проверка начисления');
+      await dialog.getByRole('button', { name: 'Подтвердить' }).click();
+      await expect(page.getByText('Изменения сохранены.')).toBeVisible();
+      await page.getByRole('link', { name: 'Активность' }).click();
+      await expect(page.locator('ol')).toContainText('Доступно: +3');
+      await expect(page.locator('ol')).toContainText('Результат генерации');
+      assert.doesNotMatch(
+        await page.content(),
+        /QA_INTERNAL|QA_HIDDEN|QA_UNPUBLISHED/,
+      );
+      await page.getByRole('link', { name: 'История баланса' }).click();
+      await expect(page).toHaveURL(/tab=ledger/);
+      await expect(page.locator('tbody tr').first()).toContainText(
+        'Изменить баланс',
+      );
+      await page.reload();
+      await expect(page.locator('tbody tr').first()).toContainText(
+        'Изменить баланс',
+      );
+      await page.getByRole('link', { name: 'Журнал действий' }).click();
+      await expect(page).toHaveURL(/\/admin\/audit\//);
+      await expect(page.locator('tbody tr').first()).toContainText(
+        'Изменить баланс',
+      );
+      await page.reload();
+      await page
+        .locator('tbody tr')
+        .first()
+        .getByRole('button', { name: 'Быстрый просмотр' })
+        .click();
+      await expect(dialog).toContainText('Проверка начисления');
+      await expect(dialog).toContainText('2 → 5');
+      await page.keyboard.press('Escape');
+      await page.goto(`${webOrigin}/admin/users/${owner.id}/`);
+      const accountAction = async (name, option) => {
+        await page.getByRole('button', { name, exact: true }).click();
+        await dialog.getByLabel('Причина').fill('Проверка управления');
+        if (option) await dialog.getByRole('radio', { name: option }).check();
+        if (name === 'Списать главы')
+          await dialog.getByRole('spinbutton').fill('2');
+        if (name === 'Окончательное удаление')
+          await dialog.getByLabel(/Введите УДАЛИТЬ/).fill('УДАЛИТЬ');
+        await dialog
+          .getByRole('button', {
+            name: option
+              ? name === 'Обратимое удаление'
+                ? name
+                : 'Удалить навсегда'
+              : 'Подтвердить',
+          })
+          .click();
+        await expect(dialog).toHaveCount(0);
+      };
+      await accountAction('Списать главы');
+      await expect(page.locator('dd').first()).toHaveText('3');
+      await accountAction('Разрешить приватные книги');
+      await expect(
+        page.getByRole('button', { name: 'Запретить новые приватные книги' }),
+      ).toBeVisible();
+      await accountAction('Заблокировать аккаунт');
+      await accountAction('Разблокировать аккаунт');
+      await expect(
+        page.getByRole('button', {
+          name: 'Заблокировать аккаунт',
+          exact: true,
+        }),
+      ).toBeVisible();
+      await accountAction('Обратимое удаление', /скрыть/);
+      await expect(
+        page.getByRole('button', { name: 'Восстановить аккаунт' }),
+      ).toBeVisible();
+      await page.goto(`${webOrigin}/admin/users/`);
+      await page.getByRole('button', { name: 'Фильтры', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Статус' }).click();
+      await page.getByRole('option', { name: 'Удалённые' }).click();
+      await page.locator(`a[title="${owner.id}"]`).click();
+      await accountAction('Восстановить аккаунт');
+      await expect(
+        page.getByRole('button', { name: 'Начислить главы' }),
+      ).toBeVisible();
+      await accountAction('Окончательное удаление', /сохранить/);
+      await expect(
+        page.getByText('Удалён навсегда', { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Восстановить аккаунт' }),
+      ).toHaveCount(0);
+      const confirm = async (name, preview = false) => {
+        await page.getByRole('button', { name, exact: true }).first().click();
+        await dialog.getByLabel('Причина').fill('Версия QA');
+        await dialog.getByRole('button', { name: 'Подтвердить' }).click();
+        if (!preview) await expect(dialog).toHaveCount(0);
+      };
+      await page.goto(`${webOrigin}/admin/models/`);
+      const groups = page.locator('main section');
+      for (const [index, id] of ['demo', 'sample'].entries()) {
+        const group = groups.nth(index);
+        await group.getByRole('button', { name: /Добавить/ }).click();
+        await group.getByRole('textbox').first().fill(id);
+        await group
+          .getByRole('textbox')
+          .nth(1)
+          .fill(index ? 'demo' : 'FNF_AI_TEST');
+        await group.getByRole('combobox').click();
+        await page
+          .getByRole('option', { name: 'Включено', exact: true })
+          .click();
+      }
+      await confirm('Сохранить настройки');
+      await page.reload();
+      await expect(groups.nth(1).getByRole('textbox').first()).toHaveValue(
+        'sample',
+      );
+      await page.goto(`${webOrigin}/admin/prompts/`);
+      for (const version of [1, 2]) {
+        await page.locator('textarea').fill(`QA-${version} {{task}}`);
+        await confirm('Сохранить черновик');
+        await expect(page.locator('article').first()).toContainText(
+          `QA-${version}`,
+        );
+        await confirm('Опубликовать');
+        await expect(
+          page
+            .getByText(`Опубликовано: ${version === 1 ? 1 : 3}`, {
+              exact: false,
+            })
+            .first(),
+        ).toBeVisible();
+      }
+      await page
+        .getByRole('button', { name: 'Откатить', disabled: false })
+        .last()
+        .click();
+      await dialog.getByLabel('Причина').fill('Возврат QA');
+      await dialog.getByRole('button', { name: 'Подтвердить' }).click();
+      await expect(dialog).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByText(/Опубликовано: 1/).first()).toBeVisible();
+      await page.goto(`${webOrigin}/admin/testing/`);
+      await expect(
+        page.getByRole('button', { name: 'Генерации', exact: true }),
+      ).toBeDisabled();
+      await page.getByRole('combobox', { name: 'Модель', exact: true }).click();
+      await page.getByRole('option', { name: 'sample' }).click();
+      await page.getByLabel('Демонстрационная задача').fill('Проверка');
+      await confirm('Проверить подстановку', true);
+      await expect(dialog.locator('pre')).toContainText('Проверка');
+      await page.keyboard.press('Escape');
+      for (const name of [
+        'models',
+        'prompts',
+        'testing',
+        'monitor',
+        'books',
+        'users',
+      ]) {
+        await page.goto(`${webOrigin}/admin/${name}/`);
+        await expect(page.locator('main h1')).toBeVisible();
+        await page.setViewportSize({ width: 375, height: 812 });
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          name,
+        );
+      }
+      await page.route('**/api/authoring/console/', (route) => route.abort(), {
+        times: 1,
+      });
+      await page.getByRole('button', { name: 'Обновить', exact: true }).click();
+      const alert = page.locator('main [role="alert"]');
+      await expect(alert).toContainText('Не удалось загрузить данные.');
+      await alert.getByRole('button').click();
+      await expect(alert).toHaveCount(0);
+      await database.accountAccess.update({
+        where: { accountId: admin.id },
+        data: { role: 'user' },
+      });
+      await page.getByRole('button', { name: 'Обновить', exact: true }).click();
+      await expect(
+        page.getByText('Войдите в аккаунт администратора.'),
+      ).toBeVisible();
+      await expect(page.locator('table')).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  },
+);
 let app;
 let web;
 let browser;
@@ -675,6 +989,11 @@ test(
         )
       ).json();
       assert.equal(completed.operation.status, 'succeeded');
+      await expect
+        .poll(async () =>
+          database.workerSignal.count({ where: { enabled: true } }),
+        )
+        .toBeGreaterThan(0);
       assert.deepEqual(completed.balance, {
         availableChapters: 9,
         reservedChapters: 0,
@@ -1540,7 +1859,7 @@ for (const viewport of [
             },
           ]);
           const admin = await adminContext.newPage();
-          await admin.goto(`${webOrigin}/admin/`);
+          await admin.goto(`${webOrigin}/admin/dictionary/`);
           await admin.getByLabel(/Поиск в разделе/).fill(proposed);
           await expect(
             admin.getByRole('heading', { name: proposed }),

@@ -8,6 +8,24 @@ import { Button } from '../button';
 import { IconButton } from '../icon-button';
 
 describe('Dialog', () => {
+  it('закрывает боковую панель по Escape и возвращает фокус', async () => {
+    const user = userEvent.setup();
+    render(
+      <Dialog>
+        <DialogTrigger render={<Button>Просмотр</Button>} />
+        <DialogContent placement="right" title="Запись">
+          Сведения
+        </DialogContent>
+      </Dialog>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Просмотр' });
+    await user.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Запись' })).toHaveTextContent(
+      'Сведения',
+    );
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
   it('composes buttons with refs and handlers, labels the dialog and restores focus', async () => {
     const user = userEvent.setup();
     const triggerClick = vi.fn<() => void>();

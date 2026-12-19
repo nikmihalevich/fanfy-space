@@ -19,6 +19,9 @@ const paths: Record<
     suffix: '/tags',
   },
   dictionary: { method: 'GET', path: '/api/admin/dictionary' },
+  'dictionary-page': { method: 'POST', path: '/api/admin/dictionary/page' },
+  console: { method: 'POST', path: '/api/admin/query' },
+  'console-change': { method: 'POST', path: '/api/admin/change' },
   'dictionary-preview': {
     method: 'POST',
     path: '/api/admin/dictionary/preview',

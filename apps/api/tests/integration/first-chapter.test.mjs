@@ -97,6 +97,637 @@ async function fixture(chapters = 1, fields = {}) {
 const processor = () =>
   new FirstChapterProcessor(infrastructure, preparedFirstChapter);
 
+async function consoleFixture() {
+  const db = infrastructure.database;
+  const actor = await db.account.create({
+    data: { access: { create: { role: 'admin' } } },
+  });
+  const { secret } = await db.$transaction((tx) =>
+    sessions.issue(tx, actor.id),
+  );
+  async function request(path, body, status = 200, key = secret, csrf = true) {
+    const token = csrf && key ? (await sessions.current(key))?.csrfToken : null;
+    const response = await fetch(`${origin}/api/admin/${path}`, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        cookie: `fnf_session=${key}`,
+        ...(token ? { 'x-csrf-token': token } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    assert.equal(
+      response.status,
+      status,
+      `${path}: ${body.action ?? body.section}`,
+    );
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    return response.json();
+  }
+  const query = (section, params = {}) =>
+    request('query', { section, ...params });
+  const update = (body, status) =>
+    request(
+      'change',
+      { reason: 'Проверка', requestKey: randomUUID(), ...body },
+      status,
+    );
+  return { db, actor, secret, request, query, update };
+}
+
+test('консоль: лента ограничена аккаунтом, связывает события и не раскрывает приватный текст', async () => {
+  const { query, update } = await consoleFixture();
+  const f = await fixture(2, {
+    publish: false,
+    title: `Private-${randomUUID()}`,
+  });
+  const account = f.account.id;
+  const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+  await processor().process(operation.id);
+  await update({
+    action: 'adjust',
+    id: account,
+    revision: (await query('activity', { account })).subject.revision,
+    delta: 1,
+  });
+  const { rows } = await query('activity', { account, size: 25 });
+  assert.ok(rows.every((r) => r.accountId === account));
+  assert.deepEqual(
+    new Set(rows.map((r) => r.event)),
+    new Set([
+      'registration',
+      'signIn',
+      'generationStarted',
+      'generationFinished',
+      'bookCreated',
+      'ledger',
+      'audit',
+    ]),
+  );
+  assert.equal(
+    rows.find((r) => r.event === 'generationFinished').operationId,
+    operation.id,
+  );
+  assert.ok(!JSON.stringify(rows).includes(f.input.title));
+  assert.equal(
+    (await query('activity', { account, kind: 'audit' })).rows.length,
+    1,
+  );
+  assert.equal(
+    (await query('activity', { account, until: '2000-01-01' })).rows.length,
+    0,
+  );
+  assert.deepEqual(
+    (await query('generations', { account })).recentActivity,
+    rows.slice(0, 3),
+  );
+});
+
+test('консоль: очередь pg-boss, завершённые генерации и интервалы сигналов Worker', async () => {
+  const { query, db } = await consoleFixture();
+  const f = await fixture(1, { publish: false });
+  const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+  await processor().process(operation.id);
+  const { monitor } = await query('monitor', { days: 1 });
+  assert.equal(monitor.queue, true);
+  assert.equal(monitor.buckets.length, 24);
+  assert.ok(monitor.dbMs >= 0);
+  assert.ok(monitor.buckets.some((b) => b.total > b.failed));
+  assert.equal(
+    (await query('monitor', { days: 30 })).monitor.buckets.length,
+    30,
+  );
+  await db.$executeRaw`INSERT INTO "WorkerSignal" VALUES(date_trunc('minute',now()),now(),true) ON CONFLICT(minute) DO UPDATE SET seen=now(),enabled=true`;
+  assert.equal((await query('monitor')).worker.state, 'online');
+  await db.$executeRaw`UPDATE "WorkerSignal" SET seen=now()-interval '2 minutes'`;
+  assert.equal((await query('monitor')).worker.state, 'stale');
+});
+
+test('консоль: поиск по видимому ID, подтверждённому адресу и пересечению фильтров', async (t) => {
+  const { db, query, actor } = await consoleFixture();
+  const email = `qa-${randomUUID()}@example.invalid`;
+  const identity = await db.authIdentity.create({
+    data: {
+      accountId: actor.id,
+      provider: 'google',
+      providerSubject: randomUUID(),
+      email,
+      emailVerified: false,
+    },
+  });
+  t.after(async () => {
+    await db.authIdentity.deleteMany({ where: { accountId: actor.id } });
+  });
+  const users = async (params) =>
+    (await query('users', params)).rows.map((r) => r.id);
+  assert.deepEqual(await users({ email }), []);
+  await db.authIdentity.updateMany({
+    where: { accountId: identity.accountId },
+    data: { emailVerified: true },
+  });
+  const result = await query('users', {
+    email: email.toUpperCase(),
+    role: 'admin',
+    privacy: actor.canCreatePrivateStories ? 'yes' : 'no',
+    minBalance: actor.availableChapters,
+    maxBalance: actor.availableChapters,
+  });
+  assert.deepEqual(
+    result.rows.map((r) => r.id),
+    [actor.id],
+  );
+  assert.ok(!JSON.stringify(result).toLowerCase().includes(email));
+  for (const filter of [
+    { role: 'user' },
+    { role: 'owner' },
+    { privacy: actor.canCreatePrivateStories ? 'no' : 'yes' },
+    { minBalance: actor.availableChapters + 1 },
+  ]) {
+    assert.deepEqual(await users({ email, ...filter }), []);
+  }
+  const q = actor.id.slice(0, 8).toUpperCase();
+  assert.ok((await users({ q })).includes(actor.id));
+  assert.ok((await query('search', { q })).rows.some((r) => r.id === actor.id));
+});
+
+test('консоль: единственный владелец, управление ролями, защита владельца и свои сеансы', async () => {
+  const { db, actor, update, query, secret, request } = await consoleFixture();
+  const f = await fixture(3, { title: `Owner-${randomUUID()}` });
+  const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+  await processor().process(operation.id);
+  const id = f.account.id;
+  const role = (action, target) =>
+    spawnSync(
+      process.execPath,
+      ['packages/backend/dist/admin/role-command.js', action, target],
+      { timeout: 15000 },
+    ).status;
+  assert.equal(role('grant', id), 0);
+  assert.equal(role('owner', id), 0);
+  assert.equal(role('owner', actor.id), 1);
+  assert.equal(role('revoke', id), 1);
+  const { secret: key } = await db.$transaction((tx) => sessions.issue(tx, id));
+  const owner = (body, status = 200) =>
+    request(
+      'change',
+      { reason: 'Проверка', requestKey: randomUUID(), ...body },
+      status,
+      key,
+    );
+  assert.equal(
+    (await request('query', { section: 'users' }, 200, key)).actorOwner,
+    true,
+  );
+  const row = async (target) => (await query('users', { id: target })).rows[0];
+  const account = await row(id);
+  assert.equal(account.owner, true);
+  const revision = account.revision;
+  await update({ action: 'adjust', id, revision, delta: 1 }, 403);
+  await update({ action: 'revokeSessions', id, revision }, 403);
+  await owner({ action: 'block', id, revision }, 403);
+  await owner({ action: 'demote', id, revision }, 403);
+  const book = (await query('books', { account: id })).rows[0];
+  const withdraw = { action: 'withdraw', id: book.id, revision: book.revision };
+  await update(withdraw, 403);
+  await owner(withdraw);
+  const credit = {
+    action: 'adjust',
+    id,
+    revision,
+    delta: 2,
+    requestKey: randomUUID(),
+  };
+  await Promise.all([owner(credit), owner(credit)]);
+  assert.equal((await row(id)).available, account.available + 2);
+  assert.equal(
+    await db.adminAction.count({
+      where: { actorId: id, targetId: id, action: 'adjust' },
+    }),
+    1,
+  );
+  const self = { id: actor.id, revision: actor.adminRevision };
+  await update({ ...self, action: 'allow' });
+  const peer = await consoleFixture();
+  await peer.update({ ...self, action: 'block' }, 403);
+  await peer.update({ ...self, action: 'demote' }, 403);
+  const target = async (action) => ({
+    action,
+    id: actor.id,
+    revision: (await row(actor.id)).revision,
+  });
+  await owner({ ...(await target('archive')), keepBooks: true }, 403);
+  const demote = await target('demote');
+  await owner(demote);
+  assert.equal(await sessions.current(secret), null);
+  const member = (await peer.query('users', { id: actor.id })).rows[0];
+  assert.equal(member.admin, false);
+  const promote = { ...demote, action: 'promote', revision: member.revision };
+  await peer.update(promote, 403);
+  await owner(promote);
+  assert.equal(
+    (await peer.query('users', { id: actor.id })).rows[0].admin,
+    true,
+  );
+  await owner({ action: 'revokeSessions', id, revision: revision + 1 });
+  assert.equal(await sessions.current(key), null);
+});
+
+test('консоль: удаление, восстановление, сохранение книг и очистка данных', async () => {
+  const { db, query, update, actor } = await consoleFixture();
+  for (const keepBooks of [true, false]) {
+    const f = await rewriteFixture();
+    await candidateFor(f);
+    const id = f.account.id;
+    const where = { accountId: id };
+    await db.authIdentity.create({
+      data: {
+        ...where,
+        provider: 'google',
+        providerSubject: randomUUID(),
+        email: 'qa@example.invalid',
+        emailVerified: true,
+      },
+    });
+    const card = async () => (await query('books', { account: id })).subject;
+    const change = async (action, options = {}, status = 200) =>
+      update(
+        { id, revision: (await card()).revision, action, ...options },
+        status,
+      );
+    await change('block');
+    assert.equal((await card()).reason, 'Проверка');
+    await change('archive', { keepBooks });
+    assert.equal((await query('users', { q: id })).rows.length, 0);
+    assert.equal(
+      (await query('users', { q: id, status: 'deleted' })).rows.length,
+      1,
+    );
+    assert.equal((await card()).publicBooks, Number(keepBooks));
+    assert.deepEqual(await db.$transaction(checkCounters), []);
+    const read = async () =>
+      (await fetch(`${origin}/api/stories/${f.story.id}`)).status;
+    assert.equal(await read(), keepBooks ? 200 : 404);
+    await change('unblock', {}, 409);
+    await change('restore');
+    assert.equal((await card()).status, 'blocked');
+    assert.deepEqual(await db.$transaction(checkCounters), []);
+    assert.equal(await read(), 200);
+    await change('unblock');
+    const session = await db.$transaction((tx) => sessions.issue(tx, id));
+    await change('archive', { keepBooks: true });
+    assert.equal(await sessions.current(session.secret), null);
+    const purge = {
+      action: 'purge',
+      id,
+      revision: (await card()).revision,
+      requestKey: randomUUID(),
+      keepBooks,
+      confirmation: 'УДАЛИТЬ',
+    };
+    await update({ ...purge, confirmation: '' }, 422);
+    await update({ ...purge, id: actor.id }, 403);
+    await db.$executeRaw`ALTER TABLE "AdminAction" ADD CONSTRAINT qa_reject_purge CHECK (reason IS DISTINCT FROM 'QA_PURGE_ROLLBACK')`;
+    try {
+      await update({ ...purge, reason: 'QA_PURGE_ROLLBACK' }, 503);
+      assert.equal((await card()).status, 'deleted');
+      assert.equal(await db.authIdentity.count({ where }), 1);
+      assert.equal(await db.chapterCandidate.count({ where }), 1);
+      assert.equal(await read(), 200);
+      assert.deepEqual(await db.$transaction(checkCounters), []);
+    } finally {
+      await db.$executeRaw`ALTER TABLE "AdminAction" DROP CONSTRAINT qa_reject_purge`;
+    }
+    await update(purge);
+    await update(purge);
+    await change('restore', {}, 409);
+    assert.equal((await card()).status, 'purged');
+    assert.equal((await card()).available, 0);
+    assert.equal(await read(), keepBooks ? 200 : 404);
+    assert.equal(await db.story.count({ where }), Number(keepBooks));
+    assert.equal(
+      await db.chapter.count({ where: { storyId: f.story.id } }),
+      Number(keepBooks),
+    );
+    for (const model of [
+      db.authIdentity,
+      db.session,
+      db.creationDraft,
+      db.continuationDraft,
+      db.rewriteDraft,
+      db.chapterCandidate,
+    ])
+      assert.equal(await model.count({ where }), 0);
+    const operations = await db.generationOperation.findMany({ where });
+    assert.equal(operations.length, 2);
+    for (const op of operations) assert.deepEqual(op.input, {});
+    assert.equal(
+      (await query('audit', { q: id, kind: 'purge' })).rows.length,
+      1,
+    );
+    assert.equal(
+      (await query('ledger', { account: id })).rows.reduce(
+        (n, r) => n + r.available,
+        0,
+      ),
+      0,
+    );
+  }
+});
+
+test('консоль: приватность, модерация и удаление книги с продолжением', async () => {
+  const { db, update, query } = await consoleFixture();
+  for (const mode of ['private', 'withdrawn', 'erase']) {
+    const f =
+      mode === 'erase'
+        ? await continuationFixture()
+        : await fixture(2, { publish: mode !== 'private' });
+    const id = f.account.id;
+    const { operation } = await authoring.start(
+      f.secret,
+      randomUUID(),
+      f.continuationBody ?? f.body,
+    );
+    await processor().process(operation.id);
+    const card = async () => await query('books', { account: id });
+    const [book] = (await card()).rows;
+    if (mode === 'withdrawn')
+      await update({
+        action: 'withdraw',
+        id: book.id,
+        revision: book.revision,
+      });
+    if (mode === 'erase') assert.equal(book.chapters, 2);
+    else {
+      await update({
+        action: 'archive',
+        id,
+        revision: (await card()).subject.revision,
+        keepBooks: false,
+      });
+      await update({
+        action: 'restore',
+        id,
+        revision: (await card()).subject.revision,
+      });
+      assert.equal((await card()).rows[0].status, mode);
+    }
+    await update({
+      action: 'purge',
+      id,
+      revision: (await card()).subject.revision,
+      keepBooks: mode !== 'erase',
+      confirmation: 'УДАЛИТЬ',
+    });
+    assert.equal((await fetch(`${origin}/api/stories/${book.id}`)).status, 404);
+    if (mode === 'erase') assert.equal((await card()).rows.length, 0);
+    else {
+      assert.equal((await card()).rows[0].status, mode);
+      assert.equal(
+        await db.$transaction((tx) => publishClassifiedStory(tx, book.id, id)),
+        false,
+      );
+    }
+    assert.deepEqual(await db.$transaction(checkCounters), []);
+  }
+});
+
+test('консоль: права, резерв, аудит, модерация и независимые версии ИИ', async () => {
+  const { db, actor, secret, request, query, update } = await consoleFixture();
+  const f = await fixture(3, { title: `QA-${randomUUID()}` });
+  await request('query', { section: 'home' }, 401, '');
+  await request('query', { section: 'home' }, 403, f.secret);
+  await request('change', {}, 403, secret, false);
+  const id = f.account.id;
+  const user = async () => (await query('users', { id })).rows[0];
+  const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+  const revision = (await user()).revision;
+  await update(
+    {
+      action: 'purge',
+      id,
+      revision,
+      keepBooks: false,
+      confirmation: 'УДАЛИТЬ',
+    },
+    409,
+  );
+  const change = {
+    id,
+    action: 'adjust',
+    revision,
+    delta: -1,
+    requestKey: randomUUID(),
+  };
+  await Promise.all([update(change), update(change)]);
+  await update({ ...change, delta: 2 }, 409);
+  await update({ ...change, requestKey: randomUUID() }, 409);
+  assert.equal((await user()).available, 1);
+  assert.equal((await user()).reserved, 1);
+  const beforeAuditFailure = await user();
+  await db.$executeRaw`ALTER TABLE "AdminAction" ADD CONSTRAINT qa_reject_action CHECK (reason IS DISTINCT FROM 'QA_ROLLBACK')`;
+  try {
+    await update(
+      {
+        action: 'adjust',
+        id,
+        revision: beforeAuditFailure.revision,
+        delta: 3,
+        reason: 'QA_ROLLBACK',
+      },
+      503,
+    );
+    assert.deepEqual(await user(), beforeAuditFailure);
+  } finally {
+    await db.$executeRaw`ALTER TABLE "AdminAction" DROP CONSTRAINT qa_reject_action`;
+  }
+  await update({ action: 'block', id: actor.id, revision: 1 }, 403);
+  await processor().process(operation.id);
+  const book = (await query('books', { account: id })).rows[0];
+  assert.equal(book.title, f.input.title);
+  await update({ action: 'withdraw', id: book.id, revision: book.revision });
+  assert.equal((await query('search', { q: f.input.title })).rows.length, 0);
+  assert.equal((await query('books', { id: book.id })).rows[0].title, null);
+  assert.equal((await fetch(`${origin}/api/stories/${book.id}`)).status, 404);
+  assert.ok(
+    !JSON.stringify(
+      await (
+        await fetch(
+          `${origin}/api/stories?search=${encodeURIComponent(f.input.title)}`,
+        )
+      ).json(),
+    ).includes(book.id),
+  );
+  assert.equal(
+    (await authoring.story(f.secret, book.id)).input.title,
+    f.input.title,
+  );
+  assert.deepEqual(await db.$transaction(checkCounters), []);
+  assert.equal(
+    (await query('ledger', { account: id })).rows.filter(
+      (r) => r.kind === 'adjust',
+    ).length,
+    1,
+  );
+  assert.equal(
+    (await query('audit', { q: id, kind: 'adjust' })).rows.length,
+    1,
+  );
+  const { overview } = await query('home');
+  const failures = await query('generations', {
+    from: overview.from,
+    until: overview.until,
+    status: 'failed',
+    size: 50,
+  });
+  assert.equal(failures.rows.length, Math.min(50, overview.current.failed));
+  const staleToken = (await sessions.current(f.secret)).csrfToken;
+  await update({ action: 'block', id, revision: (await user()).revision });
+  assert.equal(await sessions.current(f.secret), null);
+  const blocked = await fetch(`${origin}/api/admin/query`, {
+    method: 'POST',
+    headers: {
+      ...headers,
+      cookie: `fnf_session=${f.secret}`,
+      'x-csrf-token': staleToken,
+    },
+    body: JSON.stringify({ section: 'books' }),
+  });
+  assert.equal(blocked.status, 401);
+  await update({ action: 'unblock', id, revision: (await user()).revision });
+  assert.equal(await sessions.current(f.secret), null);
+  const settings = {
+    providers: [
+      {
+        id: 'local',
+        environment: 'FNF_AI_QA',
+        monthlyCents: 100,
+        enabled: true,
+      },
+    ],
+    models: [
+      {
+        provider: 'local',
+        id: 'editor',
+        context: 1024,
+        inputCents: 1,
+        outputCents: 2,
+        enabled: true,
+      },
+    ],
+    routes: [],
+  };
+  const config = (await query('models')).ai;
+  await update({ action: 'configure', revision: config.revision, settings });
+  assert.deepEqual((await query('models')).ai.settings, settings);
+  const op = 'rewrite',
+    r = (await query('prompts', { operation: op })).ai.revision;
+  const draft = {
+    action: 'draft',
+    operation: op,
+    template: '{{task}}',
+    revision: r,
+  };
+  await update(draft);
+  await update(draft, 409);
+  const publish = {
+    action: 'publish',
+    operation: op,
+    revision: r + 1,
+    source: r + 1,
+  };
+  await update(publish);
+  await update({ ...draft, revision: r + 2, template: 'v2 {{task}}' });
+  await update({ ...publish, revision: r + 3, source: r + 3 });
+  await update({ ...publish, action: 'rollback', revision: r + 4 });
+  assert.equal((await query('prompts', { operation: op })).ai.active, r + 1);
+  const preview = await update({
+    ...publish,
+    action: 'preview',
+    revision: r + 5,
+    model: 'editor',
+    task: 'QA_INPUT',
+    context: '',
+  });
+  assert.equal(preview.preview, '"QA_INPUT"');
+  assert.ok(!JSON.stringify(await query('audit')).includes('QA_INPUT'));
+  const race = await Promise.all(
+    [1, 2].map(async (index) => {
+      const token = (await sessions.current(secret)).csrfToken;
+      const response = await fetch(`${origin}/api/admin/change`, {
+        method: 'POST',
+        headers: {
+          ...headers,
+          cookie: `fnf_session=${secret}`,
+          'x-csrf-token': token,
+        },
+        body: JSON.stringify({
+          ...draft,
+          revision: r + 5,
+          requestKey: randomUUID(),
+          reason: 'Проверка',
+          template: `${index} {{task}}`,
+        }),
+      });
+      return response.status;
+    }),
+  );
+  assert.deepEqual(race.sort(), [200, 409]);
+  const privateFixture = await fixture(2, {
+    title: `PRIVATE-${randomUUID()}`,
+    publish: false,
+  });
+  const started = await authoring.start(
+    privateFixture.secret,
+    randomUUID(),
+    privateFixture.body,
+  );
+  const privateId = privateFixture.account.id;
+  const [reserved] = (await query('users', { id: privateId })).rows;
+  await Promise.all([
+    processor().process(started.operation.id),
+    (async () => {
+      const token = (await sessions.current(secret)).csrfToken;
+      const response = await fetch(`${origin}/api/admin/change`, {
+        method: 'POST',
+        headers: {
+          ...headers,
+          cookie: `fnf_session=${secret}`,
+          'x-csrf-token': token,
+        },
+        body: JSON.stringify({
+          id: privateId,
+          action: 'adjust',
+          revision: reserved.revision,
+          delta: 2,
+          requestKey: randomUUID(),
+          reason: 'Конкурентная запись',
+        }),
+      });
+      assert.ok([200, 409].includes(response.status));
+    })(),
+  ]);
+  const [settled] = (await query('users', { id: privateId })).rows;
+  assert.equal(settled.reserved, 0);
+  const history = await query('ledger', { account: privateId });
+  assert.equal(
+    settled.available,
+    history.rows.reduce((sum, row) => sum + row.available, 0),
+  );
+  for (const result of [
+    await query('books', { account: privateId }),
+    await query('search', { q: privateFixture.input.title }),
+    await query('home'),
+    await query('generations', { account: privateId }),
+  ]) {
+    assert.ok(!JSON.stringify(result).includes(privateFixture.input.title));
+  }
+  await db.accountAccess.update({
+    where: { accountId: actor.id },
+    data: { role: 'user' },
+  });
+  await update({ ...draft, revision: r + 6 }, 403);
+});
+
 test('черновик без фандома сохраняется, но не занимает слот и баланс', async () => {
   const f = await fixture(1, { fandom: '   ' });
   await assert.rejects(

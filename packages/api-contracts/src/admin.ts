@@ -1,4 +1,27 @@
 import { z } from 'zod';
+import {
+  consoleQuery,
+  consoleResult,
+  consoleChange,
+  consoleReceipt,
+} from './console.js';
+export {
+  consoleQuery,
+  consoleResult,
+  consoleChange,
+  consoleReceipt,
+  settingsSchema,
+  operations,
+  templateSchema,
+} from './console.js';
+export type {
+  ConsoleQuery,
+  ConsoleResult,
+  ConsoleChange,
+  ConsoleRow,
+  Settings,
+  Operation,
+} from './console.js';
 
 const id = z.uuid().toLowerCase();
 const revision = z.int().positive();
@@ -59,6 +82,16 @@ export const adminDataSchema = z.strictObject({
   ),
 });
 export type AdminData = z.infer<typeof adminDataSchema>;
+export const dictionaryPageQuery = z.strictObject({
+  section: z.enum(['pending', 'rejected', 'tag', 'fandom']),
+  page: z.int().min(1).max(10000),
+  search: z
+    .string()
+    .max(200)
+    .regex(/^[^\0]*$/),
+});
+export const dictionaryPage = adminDataSchema.extend({ more: z.boolean() });
+export type DictionaryPageQuery = z.infer<typeof dictionaryPageQuery>;
 export type AdminCommand = z.infer<typeof adminCommandSchema>;
 export type MergePreview = z.infer<typeof previewSchema>;
 export type MergeImpact = z.infer<typeof impactSchema>;
@@ -93,9 +126,14 @@ export function adminOpenApiPaths() {
     },
   });
   return {
+    '/api/admin/query': { post: operation(consoleResult, consoleQuery) },
+    '/api/admin/change': { post: operation(consoleReceipt, consoleChange) },
     '/api/admin/dictionary': {
       get: operation(adminDataSchema),
       post: operation(receiptSchema, adminCommandSchema),
+    },
+    '/api/admin/dictionary/page': {
+      post: operation(dictionaryPage, dictionaryPageQuery),
     },
     '/api/admin/dictionary/preview': {
       post: operation(impactSchema, previewSchema),

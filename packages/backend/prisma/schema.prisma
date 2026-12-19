@@ -10,9 +10,13 @@ datasource db {
 }
 
 model Account {
+  adminRevision           Int                   @default(1)
   id                      String                @id @default(uuid()) @db.Uuid
   createdAt               DateTime              @default(now()) @db.Timestamptz(3)
   blockedAt               DateTime?             @db.Timestamptz(3)
+  deletedAt               DateTime?             @db.Timestamptz(3)
+  purgedAt                DateTime?             @db.Timestamptz(3)
+  priorBlock              DateTime?             @db.Timestamptz(3)
   sessions                Session[]
   devIdentity             DevLoginIdentity?
   identities              AuthIdentity[]
@@ -26,6 +30,8 @@ model Account {
   stories                 Story[]
   access                  AccountAccess?
   actions                 AdminAction[]
+
+  @@index([createdAt, id], map: "account_recent")
 }
 
 model AuthIdentity {
@@ -58,6 +64,8 @@ model AccountAccess {
 }
 
 model AdminAction {
+  reason      String?
+  difference  String?
   id          String   @id @default(uuid()) @db.Uuid
   actorId     String?  @db.Uuid
   actor       Account? @relation(fields: [actorId], references: [id], onDelete: Restrict)
@@ -67,6 +75,25 @@ model AdminAction {
   requestKey  String   @unique @db.Uuid
   fingerprint String
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt, id], map: "audit_recent")
+  @@index([targetId, action, createdAt(sort: Desc)], map: "account_actions")
+}
+
+model WorkerSignal {
+  minute DateTime @id @db.Timestamptz(3)
+  seen DateTime @db.Timestamptz(3)
+  enabled Boolean
+}
+
+model AiRevision {
+  id        String   @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scope     String
+  revision  Int
+  payload   Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([scope, revision])
 }
 
 model CreationDraft {
@@ -83,6 +110,7 @@ model CreationDraft {
 }
 
 model GenerationOperation {
+  redacted          Boolean            @default(false)
   id                String             @id @default(uuid()) @db.Uuid
   accountId         String             @db.Uuid
   requestKey        String             @db.Uuid
@@ -111,6 +139,9 @@ model GenerationOperation {
   @@unique([resultChapterId, targetStoryId])
   @@unique([id, accountId])
   @@index([status, leaseUntil])
+  @@index([createdAt, id], map: "generation_recent")
+  @@index([completedAt], map: "generation_completed")
+  @@index([accountId, createdAt], map: "generation_account_time")
 }
 
 model ChapterLedger {
@@ -127,9 +158,12 @@ model ChapterLedger {
 
   @@unique([accountId, grantKey])
   @@unique([operationId, kind])
+  @@index([accountId, createdAt, id], map: "ledger_recent")
 }
 
 model Story {
+  hiddenByDeletion  Boolean               @default(false)
+  withdrawnAt       DateTime?             @db.Timestamptz(3)
   id                String                @id @default(uuid()) @db.Uuid
   accountId         String                @db.Uuid
   operationId       String                @unique @db.Uuid
@@ -148,6 +182,8 @@ model Story {
 
   @@unique([operationId, accountId])
   @@unique([id, accountId])
+  @@index([createdAt, id], map: "story_recent")
+  @@index([accountId], map: "account_stories")
 }
 
 enum DictionaryKind {
