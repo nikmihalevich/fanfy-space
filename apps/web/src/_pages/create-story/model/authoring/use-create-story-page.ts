@@ -51,9 +51,12 @@ export function useCreateStoryPage() {
     } as const;
   }
   const { operation } = workspace;
+  const revoke =
+    workspace.aiRequired && workspace.draft ? model.revokeConsent : undefined;
   if (operation && operation.status !== 'failed') {
     return {
       kind: 'operation',
+      revoke,
       layout,
       card: {
         title: model.input.title,
@@ -67,6 +70,7 @@ export function useCreateStoryPage() {
   }
   return {
     kind: 'form',
+    revoke,
     layout,
     form: {
       input: model.input,
@@ -82,7 +86,21 @@ export function useCreateStoryPage() {
       availableChapters: workspace.balance.availableChapters,
       canCreatePrivateStories: workspace.canCreatePrivateStories,
       notices: {
-        message: model.message,
+        message:
+          model.message ||
+          (operation?.aiReason
+            ? {
+                AI_CONTEXT:
+                  'Сократите анкету: недостаточно места для контекста.',
+                AI_MODEL: 'Модель недоступна. Попробуйте позже.',
+                AI_PAUSED: 'Генерация приостановлена. Дождитесь возобновления.',
+                AI_CONSENT: 'Проверьте получателей и подтвердите согласие.',
+                AI_PREPARATION:
+                  'Достигнут лимит подготовки. Обратитесь в поддержку.',
+                AI_UNKNOWN:
+                  'Ответ не подтверждён. Проверьте историю перед повтором.',
+              }[operation.aiReason]
+            : model.message),
         generationFailed: operation?.status === 'failed',
         hasBackup: Boolean(model.backup),
         restoreBackup: model.restoreBackup,

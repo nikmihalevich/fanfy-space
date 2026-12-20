@@ -40,6 +40,7 @@ export async function restoreAccount(tx: Tx, user: Account) {
 async function eraseContent(tx: Tx, id: string, keepBooks: boolean) {
   const where = { accountId: id };
   await tx.creationDraft.deleteMany({ where });
+  await tx.aiConsent.deleteMany({ where });
   await tx.continuationDraft.deleteMany({ where });
   await tx.rewriteDraft.deleteMany({ where });
   await tx.chapterCandidate.deleteMany({ where });
@@ -96,6 +97,10 @@ export async function removeAccount(
     },
   });
   await tx.devLoginTicket.deleteMany({ where });
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(3102,3)`;
+  await tx.$executeRaw`UPDATE "AiCall" SET status='cancelled',ended=now(),error='Книга недоступна.' WHERE status='queued' AND "storyId" IN (SELECT id FROM "Story" WHERE "accountId"=${id}::uuid)`;
+  if (purge)
+    await tx.aiMemory.deleteMany({ where: { chapter: { story: where } } });
   if (!c.keepBooks) await visibility(tx, id, false);
   if (!purge)
     return c.keepBooks

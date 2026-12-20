@@ -6,12 +6,23 @@ export const sections = [
   'books',
   'dictionary',
   'generations',
+  'providers',
+  'audit',
+  'monitor',
   'models',
   'prompts',
   'testing',
-  'audit',
-  'monitor',
+  'scenarios',
 ] as const;
+export const studioTabs = [
+  'providers',
+  'models',
+  'scenarios',
+  'prompts',
+  'testing',
+] as const;
+export const inStudio = (section: string) =>
+  studioTabs.some((tab) => tab === section);
 export type Section = (typeof sections)[number];
 export function route(path: string, search: string) {
   const [, , name = 'home', id] = path.replace(/\/$/, '').split('/');
@@ -40,6 +51,15 @@ export function route(path: string, search: string) {
           'operation',
           'account',
           'detail',
+          'aiModel',
+          'book',
+          'provider',
+          'source',
+          'promptVersion',
+          'errorType',
+          'low',
+          'high',
+          'currency',
         ].includes(key),
     ),
   );

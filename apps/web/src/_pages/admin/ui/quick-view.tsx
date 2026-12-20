@@ -7,7 +7,14 @@ import {
   Sparkles,
   UserRound,
 } from 'lucide-react';
-import type { ConsoleRow } from '@fanfy/api-contracts/admin';
+import {
+  emptyData,
+  type ConsoleResult,
+  type ConsoleRow,
+} from '@fanfy/api-contracts/admin';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { transferSettings } from './ai/studio';
 import { Status, CopyId } from './record-meta';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
@@ -103,17 +110,170 @@ function Facts({
 export function GenerationView({
   record,
   open,
+  actor,
+  snapshot,
 }: {
   record: ConsoleRow;
   open: (target: PreviewTarget) => void;
+  actor: string;
+  snapshot: ConsoleResult['settingsSnapshot'];
 }) {
+  const [full, expand] = useState(false),
+    [tab, show] = useState('Обзор');
+  const router = useRouter();
+  const duration = (a?: string | null, b?: string | null) =>
+    a && b ? `${Math.max(0, Date.parse(b) - Date.parse(a))} мс` : '—';
   return (
     <div className="space-y-5">
       <Identity record={record} section="generations" />
       <Facts
         record={record}
-        fields={['createdAt', 'seconds', 'late', 'error']}
+        fields={[
+          'createdAt',
+          'chapterNumber',
+          'model',
+          'provider',
+          'promptVersion',
+          'input',
+          'output',
+          'cost',
+          'currency',
+          'charge',
+          'seconds',
+          'late',
+          'error',
+        ]}
       />
+      {record.sent && (
+        <p>
+          Очередь: {duration(record.createdAt, record.sent)} · Поставщик:{' '}
+          {duration(record.sent, record.received)} · Сохранение:{' '}
+          {duration(record.received, record.ended)}
+        </p>
+      )}
+      {record.linked && (
+        <AdminLink
+          className="block underline"
+          href={href('generations', undefined, { detail: record.linked })}
+        >
+          Связанный вызов · {record.linked}
+        </AdminLink>
+      )}
+      {!full ? (
+        <Button onClick={() => expand(true)}>Подробнее</Button>
+      ) : (
+        <section className="space-y-3 [overflow-wrap:anywhere]">
+          {[
+            'Обзор',
+            'Выполнение',
+            ...(snapshot ? ['Параметры', 'Расходы'] : []),
+          ].map((v) => (
+            <Button
+              key={v}
+              variant={tab === v ? 'outline' : 'ghost'}
+              onClick={() => show(v)}
+            >
+              {v}
+            </Button>
+          ))}
+          {tab === 'Обзор' && (
+            <p>
+              {label(record.kind ?? '')} · {label(record.status ?? '')} ·{' '}
+              {label(record.source ?? '')} ·{' '}
+              {record.charge ?? 'Без списания глав'}
+            </p>
+          )}
+          {tab === 'Выполнение' && (
+            <ol>
+              {Object.entries({
+                Создано: record.createdAt,
+                'Допуск к отправке': record.sent,
+                'Завершено ожидание': record.received,
+                'Фиксация исхода': record.ended,
+              }).map(
+                ([k, v]) =>
+                  v && (
+                    <li key={k}>
+                      {k}: {v}
+                    </li>
+                  ),
+              )}
+            </ol>
+          )}
+          {snapshot && tab === 'Параметры' && (
+            <>
+              <p>
+                Сценарий v{snapshot.revision ?? '—'} · Промпт v
+                {record.promptVersion ?? '—'} · Память:{' '}
+                {snapshot.memoryId ?? '—'} · Контекст ≈{' '}
+                {snapshot.contextSize ?? '—'} токенов
+              </p>
+              <p>
+                Выход до {snapshot.config.maxTokens} · {snapshot.config.timeout}{' '}
+                с · Глав: {snapshot.config.chapters} · Лимиты глав / памяти:{' '}
+                {snapshot.config.recentLimit} / {snapshot.config.memoryLimit} ·{' '}
+                {Object.entries(snapshot.config.options)
+                  .map(([k, v]) => `${k}: ${v}`)
+                  .join(' · ')}
+              </p>
+              {snapshot.prompt && (
+                <>
+                  <pre className="whitespace-pre-wrap">
+                    {snapshot.prompt.system}
+                    {'\n'}
+                    {snapshot.prompt.user}
+                  </pre>
+                  <Button
+                    onClick={() => {
+                      if (snapshot.prompt)
+                        router.push(
+                          transferSettings(actor, {
+                            scenario: snapshot.scenario,
+                            prompt: snapshot.prompt,
+                            config: {
+                              ...snapshot.config,
+                              pin: Number(record.promptVersion),
+                            },
+                            data: emptyData,
+                          }),
+                        );
+                    }}
+                  >
+                    Открыть конфигурацию в песочнице
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+          {snapshot && tab === 'Расходы' && (
+            <>
+              <p>
+                Лимит на запрос / месяц: {snapshot.single} / {snapshot.monthly}{' '}
+                {record.currency}. Вход / выход по тарифу ≈{' '}
+                {snapshot.input ?? '—'} / {snapshot.output ?? '—'}
+              </p>
+              {snapshot.related.map((r) => (
+                <p key={r.id}>
+                  <AdminLink
+                    className="underline"
+                    href={href('generations', undefined, { detail: r.id })}
+                  >
+                    {r.id.slice(0, 8)}
+                  </AdminLink>{' '}
+                  · Вход / выход ≈ {r.input ?? '—'} / {r.output ?? '—'}{' '}
+                  {r.currency} · {label(r.status)} · Резерв {r.ceiling}{' '}
+                  {r.currency} · Подтверждено {r.actual ?? '—'} {r.currency}
+                </p>
+              ))}
+              {snapshot.totals.map(({ currency, amount }) => (
+                <p key={currency}>
+                  Итого подтверждено: {amount} {currency}
+                </p>
+              ))}
+            </>
+          )}
+        </section>
+      )}
       {(['accountId', 'bookId'] as const).map((field) => {
         const id = record[field];
         if (!id) return null;

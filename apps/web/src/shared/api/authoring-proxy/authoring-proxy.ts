@@ -28,6 +28,8 @@ const paths: Record<
   },
   'dictionary-change': { method: 'POST', path: '/api/admin/dictionary' },
   workspace: { method: 'GET', path: '/api/me/creation-workspace' },
+  consent: { method: 'GET', path: '/api/me/ai-consent?id=', query: 'id' },
+  'save-consent': { method: 'PUT', path: '/api/me/ai-consent' },
   save: { method: 'PUT', path: '/api/me/creation-draft' },
   new: { method: 'POST', path: '/api/me/creation-draft/new' },
   start: { method: 'POST', path: '/api/generation-operations' },

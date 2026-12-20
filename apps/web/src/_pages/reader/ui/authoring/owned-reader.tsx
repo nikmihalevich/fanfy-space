@@ -4,6 +4,7 @@ import { Fragment, Suspense, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { BookOpen } from 'lucide-react';
+import { continuationCopy } from '../../config/continuation-copy';
 import {
   operationSchema,
   continuationWorkspaceSchema,
@@ -59,6 +60,7 @@ export function OwnedReader({
   allowPublic?: boolean;
 }) {
   const t = useCopy(ownedReaderCopy);
+  const reason = useCopy(continuationCopy);
   const load = useCallback(
     async (
       signal: AbortSignal,
@@ -180,7 +182,9 @@ export function OwnedReader({
           />
           <h1 className="text-2xl font-medium">{t('failed')}</h1>
           <p role="status" className="text-muted-foreground">
-            {t('failedHint')}
+            {data.operation.aiReason
+              ? reason(data.operation.aiReason)
+              : t('failedHint')}
           </p>
           <Link href="/stories/new/" className={buttonVariants()}>
             {t('returnForm')}

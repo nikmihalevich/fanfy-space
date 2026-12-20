@@ -12,8 +12,10 @@ import type {
 } from '../generated/prisma/client.js';
 import { lockAccount } from './authoring-service.js';
 import type { FirstChapterGenerator } from './authoring-service.js';
+import { claimFirst, handoff, recoverMemory } from '../ai/first.js';
+import { invoke } from '../ai/calls.js';
 
-type Failure = 'GENERATION_FAILED' | 'WORKER_INTERRUPTED' | 'ACCOUNT_BLOCKED';
+import { releaseOperation } from './release-operation.js';
 // Только локальная бесплатная итерация. Не lease/retry-протокол платного провайдера.
 const processingLeaseMs = 30_000;
 
@@ -23,33 +25,7 @@ export class FirstChapterProcessor {
     private readonly generate: FirstChapterGenerator,
   ) {}
 
-  private async release(
-    transaction: Prisma.TransactionClient,
-    id: string,
-    accountId: string,
-    failure: Failure,
-  ) {
-    await transaction.generationOperation.update({
-      where: { id },
-      data: { status: 'failed', completedAt: new Date(), failure },
-    });
-    await transaction.chapterLedger.create({
-      data: {
-        accountId,
-        operationId: id,
-        kind: 'release',
-        availableDelta: 1,
-        reservedDelta: -1,
-      },
-    });
-    await transaction.account.update({
-      where: { id: accountId },
-      data: {
-        availableChapters: { increment: 1 },
-        reservedChapters: { decrement: 1 },
-      },
-    });
-  }
+  private readonly release = releaseOperation;
 
   private async withOperation<T>(
     id: string,
@@ -99,39 +75,93 @@ export class FirstChapterProcessor {
           rewrite?.storyInput ??
           continuation?.storyInput ??
           storySnapshotSchema.parse(operation.input);
+        const job = operation.external
+          ? await claimFirst(transaction, operation)
+          : null;
+        if (job === 'wait') return null;
+        if (job === 'cancel' || (operation.external && !job)) {
+          await this.release(
+            transaction,
+            id,
+            operation.accountId,
+            'GENERATION_FAILED',
+          );
+          return null;
+        }
         await transaction.generationOperation.update({
           where: { id },
           data: {
             status: 'running',
-            leaseUntil: new Date(Date.now() + processingLeaseMs),
+            leaseUntil:
+              job?.deadline ?? new Date(Date.now() + processingLeaseMs),
           },
         });
-        return { creation: parsed, continuation, rewrite };
+        return { creation: parsed, continuation, rewrite, job };
       },
     );
     if (!input) return;
     try {
       // Здесь нет открытой транзакции и нет знания о синтетическом аккаунте.
       const { title, language, fandom, world, characters } = input.creation;
-      const text = await this.generate(
-        { title, language, fandom, world, characters },
-        input.rewrite
-          ? {
-              kind: 'rewrite',
-              instructions: input.rewrite.instructions,
-              chapterNumber: input.rewrite.chapterNumber,
-              baseText: input.rewrite.baseText,
+      const job = input.job;
+      const ready = job
+        ? await this.withOperation(id, async (tx, operation, blocked) => {
+            if (operation.status !== 'running') return null;
+            const checked = blocked
+              ? null
+              : await claimFirst(tx, operation, job.deadline);
+            if (
+              !checked ||
+              typeof checked === 'string' ||
+              !checked.authorized
+            ) {
+              await this.release(
+                tx,
+                id,
+                operation.accountId,
+                blocked ? 'ACCOUNT_BLOCKED' : 'GENERATION_FAILED',
+              );
+              return null;
             }
-          : input.continuation
-            ? {
-                instructions: input.continuation.instructions,
-                chapterNumber: input.continuation.nextChapterNumber,
-              }
-            : undefined,
-      );
-      if (!text.trim()) throw new Error('Пустой результат.');
+            return checked;
+          })
+        : null;
+      if (job && !ready) return;
+      const settle = ready ? await invoke(ready) : null;
+      const prepared = input.job
+        ? null
+        : await this.generate(
+            { title, language, fandom, world, characters },
+            input.rewrite
+              ? {
+                  kind: 'rewrite',
+                  instructions: input.rewrite.instructions,
+                  chapterNumber: input.rewrite.chapterNumber,
+                  baseText: input.rewrite.baseText,
+                }
+              : input.continuation
+                ? {
+                    instructions: input.continuation.instructions,
+                    chapterNumber: input.continuation.nextChapterNumber,
+                  }
+                : undefined,
+          );
       await this.withOperation(id, async (transaction, operation, blocked) => {
-        if (operation.status !== 'running') return;
+        if (operation.status !== 'running') {
+          if (settle && operation.status === 'failed')
+            await settle(transaction);
+          return;
+        }
+        const text = settle ? await settle(transaction) : prepared;
+        if (!text?.trim()) {
+          await this.release(
+            transaction,
+            id,
+            operation.accountId,
+            'GENERATION_FAILED',
+          );
+          return;
+        }
         if (
           blocked ||
           !operation.leaseUntil ||
@@ -196,6 +226,8 @@ export class FirstChapterProcessor {
           };
           if (input.rewrite) await transaction.rewriteDraft.update(draftUpdate);
           else await transaction.continuationDraft.update(draftUpdate);
+          if (operation.external)
+            await handoff(transaction, operation, story.id);
         } else {
           const story = await transaction.story.create({
             data: {
@@ -207,6 +239,8 @@ export class FirstChapterProcessor {
             },
           });
           await classifyNewStory(transaction, story.id, input.creation);
+          if (operation.external)
+            await handoff(transaction, operation, story.id);
         }
         await transaction.chapterLedger.create({
           data: {
@@ -245,20 +279,60 @@ export class FirstChapterProcessor {
     }
   }
 
+  // API может вернуть резерв при остановленном Worker, не получая права генерировать текст.
+  async recoverClosed() {
+    const ids = await this.infrastructure.database.$queryRaw<{ id: string }[]>`
+      SELECT g.id FROM "GenerationOperation" g WHERE g.external AND
+      ((g.status='queued' AND EXISTS (SELECT FROM "AiCall" c WHERE
+        (c."operationId"=g.id AND c.status='cancelled') OR
+        (c."parentId"=g.id AND c.preparation AND c.status IN ('failed','cancelled','unknown'))))
+      OR (g.status='running' AND g."leaseUntil"<=clock_timestamp())) LIMIT 100`;
+    for (const { id } of ids)
+      await this.withOperation(id, async (tx, op) => {
+        if (
+          op.status === 'queued' &&
+          (await tx.aiCall.count({
+            where: {
+              OR: [
+                { operationId: id, status: 'cancelled' },
+                {
+                  parentId: id,
+                  preparation: true,
+                  status: { in: ['cancelled', 'failed', 'unknown'] },
+                },
+              ],
+            },
+          }))
+        )
+          await this.release(tx, id, op.accountId, 'GENERATION_FAILED');
+        if (
+          op.status === 'running' &&
+          op.leaseUntil &&
+          op.leaseUntil.getTime() <= Date.now()
+        )
+          await this.release(tx, id, op.accountId, 'WORKER_INTERRUPTED');
+      });
+  }
   async recover() {
+    await recoverMemory(this.infrastructure.database);
     const operations =
       await this.infrastructure.database.generationOperation.findMany({
         where: {
           OR: [
             { status: 'queued' },
-            { status: 'running', leaseUntil: { lte: new Date() } },
+            { status: 'running', leaseUntil: { lte: new Date(Date.now()) } },
           ],
         },
-        orderBy: { createdAt: 'asc' },
+        orderBy: [
+          { leaseUntil: { sort: 'asc', nulls: 'last' } },
+          { createdAt: 'asc' },
+        ],
         take: 100,
       });
     for (const operation of operations) {
-      if (operation.status === 'queued') await this.process(operation.id);
+      if (operation.status === 'queued' && operation.external)
+        void this.process(operation.id).catch(() => undefined);
+      else if (operation.status === 'queued') await this.process(operation.id);
       else
         await this.withOperation(operation.id, async (transaction, current) => {
           if (

@@ -2,6 +2,23 @@ import { z } from 'zod';
 
 export const storyLanguages = ['ru', 'en', 'es', 'pt-BR'] as const;
 export const storyLanguageSchema = z.enum(storyLanguages);
+const recipient = z.strictObject({ provider: z.string(), model: z.string() });
+export const recipientsSchema = z.strictObject({
+  text: recipient,
+  memory: recipient,
+  continuation: recipient.optional(),
+  rewrite: recipient.optional(),
+});
+export const consentChange = z.strictObject({
+  subject: z.uuid(),
+  revision: z.int().nonnegative(),
+  recipients: recipientsSchema.nullable(),
+  granted: z.boolean(),
+});
+export const consentView = consentChange.extend({
+  required: z.boolean(),
+  processing: z.boolean().optional(),
+});
 const selection = z.strictObject({ entryId: z.uuid() });
 const tagChoice = z.union([
   selection,
@@ -175,7 +192,17 @@ export const balanceSchema = z.strictObject({
   availableChapters: z.int().nonnegative(),
   reservedChapters: z.int().nonnegative(),
 });
+const aiReasons = [
+  'AI_CONTEXT',
+  'AI_CONSENT',
+  'AI_MODEL',
+  'AI_PAUSED',
+  'AI_PREPARATION',
+  'AI_UNKNOWN',
+] as const;
+export type AiReason = (typeof aiReasons)[number];
 export const operationSchema = z.strictObject({
+  aiReason: z.enum(aiReasons).optional(),
   id: z.uuid(),
   requestKey: z.uuid(),
   draftId: z.uuid(),
@@ -199,6 +226,7 @@ export const operationSchema = z.strictObject({
     .nullable(),
 });
 export const workspaceSchema = z.strictObject({
+  aiRequired: z.boolean().optional(),
   accountId: z.uuid(),
   canCreatePrivateStories: z.boolean(),
   balance: balanceSchema,
@@ -206,6 +234,7 @@ export const workspaceSchema = z.strictObject({
   operation: operationSchema.nullable(),
 });
 export const savedStorySchema = z.strictObject({
+  aiConsent: consentView.optional(),
   currentTags: currentTagsSchema.optional(),
   id: z.uuid(),
   input: creationInputSchema,
@@ -311,6 +340,7 @@ export const authoringErrorSchema = z.strictObject({
       'INSUFFICIENT_BALANCE',
       'VALIDATION_FAILED',
       'ACTION_FORBIDDEN',
+      ...aiReasons,
     ]),
   }),
 });
@@ -400,6 +430,20 @@ export function authoringOpenApiPaths() {
     },
     '/api/me/creation-workspace': {
       get: operation('getCreationWorkspace', workspaceSchema),
+    },
+    '/api/me/ai-consent': {
+      get: {
+        ...operation('getAiConsent', consentView),
+        parameters: [
+          {
+            in: 'query',
+            name: 'id',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+      },
+      put: operation('changeAiConsent', consentView, consentChange),
     },
     '/api/me/chapter-balance': {
       get: operation('getChapterBalance', balanceSchema),

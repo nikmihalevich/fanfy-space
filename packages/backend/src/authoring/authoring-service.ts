@@ -45,6 +45,9 @@ import type {
 import { InfrastructureService } from '../infrastructure/infrastructure.service.js';
 import { generationQueue } from './generation-queue.js';
 import { AuthoringError } from './authoring-error.js';
+import { consentChange } from '@fanfy/api-contracts/authoring';
+import { consent, planFirst, decideMemory } from '../ai/first.js';
+import { AdmissionError } from '../ai/calls.js';
 
 type Transaction = Prisma.TransactionClient;
 export function operationView(
@@ -93,6 +96,7 @@ export function operationView(
             ? { storyId: operation.story.id }
             : null,
     failure: operation.failure,
+    aiReason: operation.aiReason ?? undefined,
   });
 }
 const draftView = (draft: {
@@ -117,6 +121,27 @@ export async function lockAccount(transaction: Transaction, accountId: string) {
 
 @Injectable()
 export class AuthoringService {
+  private async externalFirstEnabled(tx: Transaction) {
+    return !!(await tx.aiWork.count({ where: { id: 'activation' } }));
+  }
+  consent(secret: string, subject: string) {
+    return this.authenticated(secret, async (tx, a) =>
+      consent(tx, a.id, subject, await this.externalFirstEnabled(tx)),
+    );
+  }
+  changeConsent(secret: string, body: unknown) {
+    const parsed = consentChange.safeParse(body);
+    if (!parsed.success) throw new AuthoringError('VALIDATION_FAILED', 422);
+    return this.authenticated(secret, async (tx, a) =>
+      consent(
+        tx,
+        a.id,
+        parsed.data.subject,
+        await this.externalFirstEnabled(tx),
+        parsed.data,
+      ),
+    );
+  }
   constructor(
     @Inject(InfrastructureService)
     readonly infrastructure: InfrastructureService,
@@ -162,6 +187,9 @@ export class AuthoringService {
           })
         : null;
       return workspaceSchema.parse({
+        ...((await this.externalFirstEnabled(transaction))
+          ? { aiRequired: true }
+          : {}),
         accountId: account.id,
         canCreatePrivateStories: account.canCreatePrivateStories,
         balance: {
@@ -313,8 +341,18 @@ export class AuthoringService {
           draftId: draft.id,
           draftRevision: draft.revision,
           input: input.data,
+          external: await this.externalFirstEnabled(transaction),
         },
       });
+      if (operation.external) {
+        try {
+          await planFirst(transaction, operation);
+        } catch (error) {
+          if (error instanceof AdmissionError)
+            throw new AuthoringError(error.reason, 403);
+          throw error;
+        }
+      }
       await transaction.account.update({
         where: { id: account.id },
         data: {
@@ -338,7 +376,7 @@ export class AuthoringService {
       const job = await this.infrastructure.queue.send(
         generationQueue,
         { operationId: operation.id },
-        { db: fromPrisma(transaction) },
+        { db: fromPrisma(transaction), expireInSeconds: 360 },
       );
       if (!job) throw new Error('Не удалось поставить операцию.');
       return { accepted: true, operation: operationView(operation) };
@@ -429,11 +467,21 @@ export class AuthoringService {
           requestKey,
           kind: body.kind,
           targetStoryId: storyId,
+          external: await this.externalFirstEnabled(transaction),
           draftId,
           draftRevision: draft.revision,
           input,
         },
       });
+      if (operation.external) {
+        try {
+          await planFirst(transaction, operation);
+        } catch (error) {
+          if (error instanceof AdmissionError)
+            throw new AuthoringError(error.reason, 403);
+          throw error;
+        }
+      }
       await transaction.account.update({
         where: { id: account.id },
         data: {
@@ -460,7 +508,7 @@ export class AuthoringService {
       const job = await this.infrastructure.queue.send(
         generationQueue,
         { operationId: operation.id },
-        { db: fromPrisma(transaction) },
+        { db: fromPrisma(transaction), expireInSeconds: 360 },
       );
       if (!job) throw new Error('Не удалось поставить операцию.');
       return { accepted: true, operation: operationView(operation) };
@@ -648,8 +696,14 @@ export class AuthoringService {
       if (parsed.data.choice === 'accept')
         await transaction.chapter.update({
           where: { id: candidate.chapterId },
-          data: { text: candidate.text },
+          data: { text: candidate.text, textVersion: { increment: 1 } },
         });
+      await decideMemory(
+        transaction,
+        candidate.operationId,
+        candidate.chapterId,
+        parsed.data.choice === 'accept',
+      );
       await transaction.story.update({
         where: { id: storyId },
         data: { revision: { increment: 1 } },
@@ -696,6 +750,19 @@ export class AuthoringService {
     return this.authenticated(secret, async (transaction, account) => {
       const story = await this.ownedStory(transaction, account.id, id);
       return savedStorySchema.parse({
+        ...((await this.externalFirstEnabled(transaction)) ||
+        (await transaction.aiConsent.count({
+          where: { subject: id, accountId: account.id, granted: true },
+        }))
+          ? {
+              aiConsent: await consent(
+                transaction,
+                account.id,
+                id,
+                await this.externalFirstEnabled(transaction),
+              ),
+            }
+          : {}),
         currentTags: (await currentTags(transaction, [id])).get(id),
         id: story.id,
         input: story.input,

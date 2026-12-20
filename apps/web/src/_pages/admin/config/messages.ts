@@ -186,10 +186,10 @@ export const consoleCopy = {
     'Remova o acesso de administrador antes de excluir a conta.',
   ],
   promoteHint: [
-    'Пользователь получит доступ к консоли, управлению аккаунтами и настройкам ИИ. Все его сеансы завершатся.',
-    'Grants console, account and AI settings access. Ends all their sessions.',
-    'Da acceso a la consola, cuentas y ajustes de IA. Cierra todas sus sesiones.',
-    'Concede acesso ao console, contas e ajustes de IA. Encerra todas as sessões.',
+    'Пользователь получит доступ к консоли и управлению аккаунтами. Все его сеансы завершатся.',
+    'Grants console and account access. Ends all their sessions.',
+    'Da acceso a la consola y cuentas. Cierra todas sus sesiones.',
+    'Concede acesso ao console e contas. Encerra todas as sessões.',
   ],
   demoteHint: [
     'Доступ к консоли будет закрыт. Все сеансы этого аккаунта завершатся.',
@@ -528,6 +528,7 @@ export const consoleCopy = {
     'Provedores e modelos',
   ],
   prompts: ['Промпты', 'Prompts', 'Instrucciones', 'Prompts'],
+  scenarios: ['Сценарии', 'Scenarios', 'Escenarios', 'Cenários'],
   testing: ['Тестирование', 'Testing', 'Pruebas', 'Testes'],
   audit: [
     'Журнал действий',

@@ -103,6 +103,8 @@ export function Monitor({
   );
   const problems = [
     w.state !== 'online' && `Worker: ${state}`,
+    w.ai === 'error' &&
+      'ИИ: проверьте формат и совпадение серверных секретов API и Worker.',
     !m.queue && `pg-boss: ${t('unavailable')}`,
     m.expired > 0 && `${t('expiredJobs')}: ${m.expired}`,
   ].filter(Boolean);
@@ -137,6 +139,12 @@ export function Monitor({
           API: `${apiMs} ${t('milliseconds')}`,
           PostgreSQL: `${format(m.dbMs)} ${t('milliseconds')}`,
           Worker: state,
+          'ИИ · секрет API и Worker':
+            w.ai === 'ready'
+              ? 'Совпадение подтверждено'
+              : w.ai === 'error'
+                ? 'Ошибка проверки'
+                : 'Совпадение не подтверждено',
           'pg-boss': t(m.queue ? 'online' : 'unavailable'),
         }).map(([name, value]) => (
           <div key={name} className={panel}>

@@ -37,12 +37,30 @@ import {
 } from './controls';
 const statuses = {
   books: ['public', 'private', 'withdrawn'],
-  generations: ['queued', 'running', 'succeeded', 'failed', 'late'],
+  generations: [
+    'queued',
+    'running',
+    'succeeded',
+    'failed',
+    'late',
+    'unknown',
+    'cancelled',
+    'working',
+    'errors',
+  ],
 };
 const columns: Record<string, (keyof ConsoleRow)[]> = {
   users: ['status', 'available', 'reserved', 'privacy', 'createdAt'],
   books: ['title', 'status', 'accountId', 'chapters', 'createdAt'],
   generations: [
+    'model',
+    'provider',
+    'promptVersion',
+    'input',
+    'output',
+    'source',
+    'charge',
+    'cost',
     'status',
     'kind',
     'accountId',
@@ -125,7 +143,7 @@ function Filters({ query: q }: { query: ConsoleQuery }) {
           choices={[
             '',
             ...(q.section === 'generations'
-              ? operations
+              ? [...operations, 'memory']
               : q.section === 'ledger'
                 ? ['adjust', 'grant', 'capture', 'reserve', 'release']
                 : [
@@ -190,6 +208,8 @@ function value(
 ) {
   const v = r[k];
   if (v == null) return '—';
+  if (k === 'cost') return `${v} ${r.currency}`;
+  if (k === 'source') return label(String(v));
   if (typeof v === 'boolean') return t(v ? 'yes' : 'no');
   if (k === 'createdAt' || k === 'expiresAt') {
     const stamp = String(v);
@@ -344,7 +364,9 @@ export function Records(
       window.removeEventListener('fanfy:admin-navigation', save);
     };
   }, []);
-  const keys = columns[q.section] ?? [];
+  const keys = (columns[q.section] ?? []).filter(
+    (k) => k !== 'cost' || data.actorOwner,
+  );
   const clipboard = useCopyId();
   const [hidden, setHidden] = useState(() => hiddenColumns(q.section, keys));
   const [columnsOpen, setColumnsOpen] = useState(false);
@@ -363,7 +385,8 @@ export function Records(
     target: PreviewTarget;
     query: ConsoleQuery;
   }>();
-  if (linked && linked.query !== q) setLinked(undefined);
+  if (linked && JSON.stringify(linked.query) !== JSON.stringify(q))
+    setLinked(undefined);
   const preview = (target: PreviewTarget) => setLinked({ target, query: q });
   const target =
     linked?.target ??
@@ -392,9 +415,11 @@ export function Records(
       {q.section === 'activity' ? (
         <Activity query={q} data={data} />
       ) : q.book &&
+        subject &&
         new URLSearchParams(location.search).get('tab') !==
           'generations' ? null : (
         <>
+          {q.section === 'generations' && <JournalFilters {...context} />}
           <div className="flex flex-wrap items-start gap-2">
             {q.section === 'users' ? (
               <UserFilters query={q} searchEmail={context.searchEmail}>
@@ -642,7 +667,13 @@ export function Records(
             item && (
               <div className="min-h-0 overflow-y-auto p-5 sm:p-7">
                 {q.section === 'generations' ? (
-                  <GenerationView record={item} open={preview} />
+                  <GenerationView
+                    key={item.id}
+                    actor={data.actor}
+                    snapshot={data.settingsSnapshot}
+                    record={item}
+                    open={preview}
+                  />
                 ) : (
                   <Details record={item} />
                 )}
@@ -652,5 +683,112 @@ export function Records(
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+function JournalFilters({ query: q, data }: Context) {
+  const summary = data.summary ?? [];
+  const sum = (k: 'total' | 'success' | 'errors') =>
+    summary.reduce((n, r) => n + r[k], 0);
+  return (
+    <section className={`${panel} space-y-3`}>
+      <p>
+        Всего: {sum('total')} · Успешные:{' '}
+        {sum('total')
+          ? `${Math.round((100 * sum('success')) / sum('total'))}%`
+          : '—'}{' '}
+        · Ошибки: {sum('errors')}
+        {summary.map(
+          (r) =>
+            r.currency && (
+              <span key={r.currency}>
+                {' '}
+                · Подтверждено: {r.spent ?? '—'} {r.currency}
+              </span>
+            ),
+        )}
+      </p>
+      <div className={rowStyle}>
+        {Object.entries({
+          '': 'Все',
+          working: 'Выполняются',
+          succeeded: 'Успешные',
+          errors: 'Ошибки',
+        }).map(([status, title]) => (
+          <Button
+            key={title}
+            variant={(q.status ?? '') === status ? 'outline' : 'ghost'}
+            onClick={() => navigate({ status })}
+          >
+            {title}
+          </Button>
+        ))}
+      </div>
+      <details>
+        <summary>Дополнительные фильтры</summary>
+        <form
+          key={JSON.stringify(q)}
+          className={rowStyle}
+          onSubmit={(e) => {
+            e.preventDefault();
+            navigate(
+              Object.fromEntries(
+                [...new FormData(e.currentTarget)].map(([k, v]) => [
+                  k,
+                  String(v),
+                ]),
+              ),
+            );
+          }}
+        >
+          <Choice
+            name="Агрегатор"
+            choices={['', 'openrouter', 'polza']}
+            value={q.provider ?? ''}
+            onChange={(provider) => navigate({ provider })}
+          />
+          <Choice
+            name="Источник"
+            choices={['', 'author', 'service', 'sandbox']}
+            value={q.source ?? ''}
+            onChange={(source) => navigate({ source })}
+          />
+          {data.actorOwner && (
+            <Choice
+              name="Валюта"
+              choices={['', 'USD', 'RUB']}
+              value={q.currency ?? ''}
+              onChange={(currency) => navigate({ currency, low: '', high: '' })}
+            />
+          )}
+          {Object.entries({
+            book: 'Книга · ID',
+            aiModel: 'Модель · ID',
+            promptVersion: 'Версия промпта',
+            errorType: 'Причина ошибки',
+            ...(data.actorOwner && q.currency
+              ? { low: 'Сумма от', high: 'Сумма до' }
+              : {}),
+          }).map(([k, v]) => (
+            <label key={k}>
+              {v}
+              <Input
+                name={k}
+                defaultValue={String(q[k as keyof ConsoleQuery] ?? '')}
+                pattern={
+                  k === 'book' || k === 'aiModel'
+                    ? '[0-9a-fA-F\\-]{36}'
+                    : k === 'promptVersion'
+                      ? '[1-9][0-9]{0,8}'
+                      : k === 'low' || k === 'high'
+                        ? '[0-9]{1,7}(\\.[0-9]{1,12})?'
+                        : undefined
+                }
+              />
+            </label>
+          ))}
+          <Button type="submit">Применить фильтры</Button>
+        </form>
+      </details>
+    </section>
   );
 }

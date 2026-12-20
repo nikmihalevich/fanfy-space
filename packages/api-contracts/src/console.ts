@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { studioState } from './studio.js';
+import { configuration, prompt, scenario } from './prompts.js';
 
 const uuid = z.uuid().toLowerCase();
 export const operations = ['first_chapter', 'continuation', 'rewrite'] as const;
@@ -102,6 +104,8 @@ export const consoleQuery = z
       'activity',
       'audit',
       'models',
+      'providers',
+      'scenarios',
       'prompts',
       'testing',
       'monitor',
@@ -110,6 +114,28 @@ export const consoleQuery = z
     ]),
     id: uuid.optional(),
     detail: uuid.optional(),
+    aiModel: uuid.optional(),
+    aiStory: uuid.optional(),
+    aiTests: z.array(uuid).min(1).max(2).optional(),
+    historyPage: z.int().min(0).max(1000000).optional(),
+    storyPage: z.int().min(0).max(1000000).optional(),
+    favorites: z.boolean().optional(),
+    provider: z.enum(['openrouter', 'polza']).optional(),
+    source: z.enum(['author', 'service', 'sandbox']).optional(),
+    promptVersion: z
+      .string()
+      .regex(/^[1-9]\d{0,8}$/)
+      .optional(),
+    errorType: text.optional(),
+    currency: z.enum(['USD', 'RUB']).optional(),
+    low: z
+      .string()
+      .regex(/^\d{1,7}(\.\d{1,12})?$/)
+      .optional(),
+    high: z
+      .string()
+      .regex(/^\d{1,7}(\.\d{1,12})?$/)
+      .optional(),
     account: uuid.optional(),
     book: uuid.optional(),
     q: text.optional(),
@@ -132,6 +158,10 @@ export const consoleQuery = z
         'failed',
         'succeeded',
         'late',
+        'working',
+        'errors',
+        'unknown',
+        'cancelled',
       ])
       .optional(),
     from: z.iso.date().optional(),
@@ -158,6 +188,7 @@ export const consoleQuery = z
           (v) => v === undefined,
         )) &&
       !(q.email && q.q) &&
+      (!(q.low || q.high) || !!q.currency) &&
       (q.minBalance === undefined ||
         q.maxBalance === undefined ||
         q.minBalance <= q.maxBalance),
@@ -236,10 +267,27 @@ export const consoleChange = z.discriminatedUnion('action', [
 ]);
 export type ConsoleChange = z.infer<typeof consoleChange>;
 export const consoleReceipt = z.strictObject({
+  issue: z.string().optional(),
   requestKey: uuid,
   preview: z.string().optional(),
 });
 const row = z.strictObject({
+  model: z.string().nullish(),
+  provider: z.string().nullish(),
+  source: z.string().optional(),
+  aiModel: uuid.nullish(),
+  promptVersion: z.string().nullish(),
+  input: z.int().nullish(),
+  output: z.int().nullish(),
+  chapterNumber: z.int().nullish(),
+  charge: z.string().nullish(),
+  linked: uuid.nullish(),
+  sent: z.string().nullish(),
+  received: z.string().nullish(),
+  ended: z.string().nullish(),
+  cost: z.string().nullish(),
+  ceiling: z.string().nullish(),
+  currency: z.string().nullish(),
   event: eventType.optional(),
   id: uuid,
   createdAt: z.string(),
@@ -264,7 +312,7 @@ const row = z.strictObject({
   reserved: z.int().optional(),
   privacy: z.boolean().optional(),
   expiresAt: z.string().optional(),
-  seconds: z.number().optional(),
+  seconds: z.number().nullish(),
   late: z.boolean().optional(),
   error: z.string().nullish(),
   reason: z.string().nullish(),
@@ -279,11 +327,54 @@ const metrics = z.strictObject({
   failed: z.int(),
 });
 export const consoleResult = z.strictObject({
+  summary: z
+    .array(
+      z.strictObject({
+        currency: z.string().nullish(),
+        spent: z.string().nullish(),
+        total: z.int(),
+        success: z.int(),
+        errors: z.int(),
+      }),
+    )
+    .optional(),
+  settingsSnapshot: z
+    .strictObject({
+      scenario,
+      config: configuration,
+      prompt: prompt.optional(),
+      revision: z.int().optional(),
+      memoryId: uuid.nullish(),
+      contextSize: z.int().nullish(),
+      single: z.string(),
+      monthly: z.string(),
+      input: z.string().nullable(),
+      output: z.string().nullable(),
+      totals: z.array(
+        z.strictObject({ currency: z.string(), amount: z.string() }),
+      ),
+      related: z.array(
+        z.strictObject({
+          id: uuid,
+          input: z.string().nullable(),
+          output: z.string().nullable(),
+          currency: z.string(),
+          actual: z.string().nullable(),
+          ceiling: z.string(),
+          status: z.string(),
+        }),
+      ),
+    })
+    .optional(),
+  studio: studioState.optional(),
+  aiWarnings: z.array(z.string()).optional(),
+  aiStatus: z.array(z.string()).optional(),
   recentActivity: z.array(row).max(3).optional(),
   worker: z
     .strictObject({
       last: z.string().nullable(),
       state: z.enum(['online', 'stale', 'disabled', 'unknown']),
+      ai: z.enum(['ready', 'partial', 'error']).optional(),
       warning: z.boolean(),
     })
     .optional(),

@@ -51,6 +51,14 @@ export class AuthoringController {
   async balance(@Req() request: Request) {
     return (await this.authoring.workspace(this.secret(request))).balance;
   }
+  @Get('/me/ai-consent')
+  consent(@Req() request: Request, @Query('id') id: string) {
+    return this.authoring.consent(this.secret(request), uuid(id));
+  }
+  @Put('/me/ai-consent')
+  changeConsent(@Req() request: Request, @Body() body: unknown) {
+    return this.authoring.changeConsent(this.secret(request, true), body);
+  }
   @Put('/me/creation-draft')
   save(@Req() request: Request, @Body() body: unknown) {
     return this.authoring.saveDraft(this.secret(request, true), body);

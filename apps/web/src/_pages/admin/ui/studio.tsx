@@ -340,16 +340,14 @@ function Templates(context: StudioProps) {
     </>
   );
 }
-export function Studio(context: StudioProps) {
+export function LegacyEditor(context: StudioProps) {
   return (
     <>
-      <p className="rounded-lg bg-muted p-4">
-        {t('unavailable')} {t('noSecrets')}
-      </p>
+      <p>Локальные настройки и подстановка. На внешние запросы не влияют.</p>
       <p>
         {t('revision')} · {context.ai.revision}
       </p>
-      {context.query.section === 'models' ? (
+      {context.query.section === 'scenarios' ? (
         <Configuration key={context.ai.revision} {...context} />
       ) : (
         <Templates key={context.ai.revision} {...context} />

@@ -14,7 +14,11 @@ import {
   dictionaryPage,
   dictionaryPageQuery,
   previewSchema,
+  studioCommand,
 } from '@fanfy/api-contracts/admin';
+import { studioUpdate, maintain } from '../ai/studio.js';
+import { FirstChapterProcessor } from '../authoring/first-chapter-processor.js';
+import { recover } from '../ai/calls.js';
 import { hashSecret } from '../accounts/session-secrets.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { InfrastructureService } from '../infrastructure/infrastructure.service.js';
@@ -40,6 +44,29 @@ async function authorize(tx: Prisma.TransactionClient, secret: string) {
 
 @Injectable()
 export class AdminService {
+  private timers: NodeJS.Timeout[] = [];
+  onModuleInit() {
+    const db = this.infrastructure.database;
+    const processor = new FirstChapterProcessor(
+      this.infrastructure,
+      async () => {
+        throw new Error('В API нет генератора глав.');
+      },
+    );
+    this.timers = [
+      setInterval(
+        () =>
+          void recover(db)
+            .then(() => processor.recoverClosed())
+            .catch(() => undefined),
+        5000,
+      ),
+      setInterval(() => void maintain(db).catch(() => undefined), 60000),
+    ];
+  }
+  onModuleDestroy() {
+    this.timers.forEach(clearInterval);
+  }
   constructor(
     @Inject(InfrastructureService)
     private readonly infrastructure: InfrastructureService,
@@ -58,6 +85,13 @@ export class AdminService {
   }
 
   update(secret: string, body: unknown) {
+    const studio = studioCommand.safeParse(body);
+    if (studio.success)
+      return studioUpdate(
+        this.infrastructure.database,
+        (tx) => authorize(tx, secret),
+        studio.data,
+      );
     return this.infrastructure.database.$transaction(async (tx) => {
       // Берём блокировку до FOR SHARE: при изменении своего аккаунта
       // параллельный запрос иначе помешает переходу к FOR UPDATE.
@@ -65,6 +99,8 @@ export class AdminService {
       const actor = await authorize(tx, secret);
       const parsed = consoleChange.safeParse(body);
       if (!parsed.success) throw new UnprocessableEntityException();
+      if (!actor.owner && !('id' in parsed.data))
+        throw new ForbiddenException();
       return applyChange(tx, actor, parsed.data);
     });
   }

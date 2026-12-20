@@ -8,6 +8,9 @@ import type { OnModuleInit } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import {
   FirstChapterProcessor,
+  aiKeyState,
+  aiStartup,
+  workerProof,
   generationQueue,
 } from '@fanfy/backend/authoring';
 import {
@@ -25,9 +28,9 @@ export class WorkerService implements OnModuleInit, OnModuleDestroy {
     if (this.writing) return;
     const db = this.infrastructure.database;
     this.writing = db.$executeRaw`
-      INSERT INTO "WorkerSignal" (minute,seen,enabled)
-      VALUES(date_trunc('minute',statement_timestamp()),statement_timestamp(),${enabled})
-      ON CONFLICT(minute) DO UPDATE SET seen=excluded.seen, enabled=excluded.enabled
+      INSERT INTO "WorkerSignal" (minute,seen,enabled,"aiProof")
+      VALUES(date_trunc('minute',statement_timestamp()),statement_timestamp(),${enabled},${workerProof()})
+      ON CONFLICT(minute) DO UPDATE SET seen=excluded.seen, enabled=excluded.enabled,"aiProof"=excluded."aiProof"
       WHERE "WorkerSignal".seen < excluded.seen`
       .then(async () => {
         await db.$executeRaw`DELETE FROM "WorkerSignal" WHERE minute < now()-interval '31 days'`;
@@ -54,10 +57,15 @@ export class WorkerService implements OnModuleInit, OnModuleDestroy {
           return { status: 'ok' };
         },
       );
-      if (devFirstChapterEnabled()) {
+      const enabled = devFirstChapterEnabled() || aiKeyState() === 'configured';
+      if (enabled) {
         const processor = new FirstChapterProcessor(
           this.infrastructure,
-          preparedFirstChapter,
+          devFirstChapterEnabled()
+            ? preparedFirstChapter
+            : async () => {
+                throw new Error('Подготовленные ответы отключены.');
+              },
         );
         await this.infrastructure.queue.work<{ operationId: string }>(
           generationQueue,
@@ -88,7 +96,6 @@ export class WorkerService implements OnModuleInit, OnModuleDestroy {
         recover();
         this.recoveryTimer = setInterval(recover, 5000);
       }
-      const enabled = devFirstChapterEnabled();
       this.signal(enabled);
       this.signalTimer = setInterval(() => this.signal(enabled), 15000);
     } catch {
@@ -97,7 +104,7 @@ export class WorkerService implements OnModuleInit, OnModuleDestroy {
       throw new Error('Не удалось запустить обработчик технической очереди.');
     }
     console.log(
-      `Worker готов: техническая очередь${devFirstChapterEnabled() ? ' и бесплатный ответ первой главы' : ', без генерации'}.`,
+      `Worker готов: техническая очередь. Подготовленный ответ: ${devFirstChapterEnabled() ? 'включён' : 'отключён'}. ИИ: ${aiStartup()}.`,
     );
   }
   async onModuleDestroy() {

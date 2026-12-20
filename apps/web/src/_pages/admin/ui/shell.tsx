@@ -8,8 +8,6 @@ import {
   Tags,
   Sparkles,
   Boxes,
-  FileText,
-  FlaskConical,
   History,
   Activity,
   PanelLeft,
@@ -31,7 +29,7 @@ import {
 } from '@/shared/ui/menu';
 import { denied, fetchConsole } from '../api/console';
 import { t } from '../config/labels';
-import { href, sections, type Section } from '../model/navigation';
+import { href, sections, inStudio, type Section } from '../model/navigation';
 const icons = [
   LayoutDashboard,
   Users,
@@ -39,8 +37,6 @@ const icons = [
   Tags,
   Sparkles,
   Boxes,
-  FileText,
-  FlaskConical,
   History,
   Activity,
 ];
@@ -65,6 +61,7 @@ export function Shell({
     [open, setOpen] = useState(false);
   const warning =
     failed ||
+    data.aiWarnings?.length ||
     data.worker?.state !== 'online' ||
     data.worker?.warning ||
     data.monitor?.expired;
@@ -88,11 +85,20 @@ export function Shell({
     return (
       <nav className="flex min-h-full flex-col gap-1">
         {sections.map((key, i) => {
+          if (inStudio(key) && key !== 'providers') return null;
           const Icon = icons[i],
             group =
-              i === 1 ? 'platform' : i === 4 ? 'ai' : i === 8 ? 'system' : null;
+              i === 1
+                ? 'platform'
+                : i === 4
+                  ? 'ai'
+                  : key === 'audit'
+                    ? 'system'
+                    : null;
           const name =
-            t(key) + (key === 'dictionary' ? ` · ${data.pending}` : '');
+            key === 'providers'
+              ? 'AI-студия'
+              : t(key) + (key === 'dictionary' ? ` · ${data.pending}` : '');
           return (
             <div key={key}>
               {group && (
@@ -104,7 +110,11 @@ export function Shell({
                 onNavigate={() => setMobile(false)}
                 title={name}
                 aria-label={name}
-                aria-current={section === key ? 'page' : undefined}
+                aria-current={
+                  section === key || (key === 'providers' && inStudio(section))
+                    ? 'page'
+                    : undefined
+                }
                 href={href(key)}
                 className={link}
               >

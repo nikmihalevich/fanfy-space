@@ -46,7 +46,13 @@ export function useConsole(route: ConsoleQuery, scope: string = route.section) {
     setLoading(undefined);
     setFailure({ query: route, reason: 'login' });
   }, [route]);
-  const interval = delay(query.section);
+  const interval =
+    query.section === 'testing' &&
+    snapshot?.data.studio?.calls.some((c) =>
+      ['queued', 'running'].includes(c.status),
+    )
+      ? 2000
+      : delay(query.section);
   function pause(value: boolean) {
     suspended.current = value ? scope : undefined;
     setPaused(suspended.current);

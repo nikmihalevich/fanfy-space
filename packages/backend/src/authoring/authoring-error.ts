@@ -1,6 +1,8 @@
+import type { AiReason } from '@fanfy/api-contracts/authoring';
 export class AuthoringError extends Error {
   constructor(
     readonly code:
+      | AiReason
       | 'DRAFT_CONFLICT'
       | 'STORY_CONFLICT'
       | 'CANDIDATE_PENDING'

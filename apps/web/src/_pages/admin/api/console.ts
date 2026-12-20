@@ -2,6 +2,7 @@ import {
   consoleResult,
   consoleReceipt,
   type ConsoleChange,
+  type StudioCommand,
   type ConsoleResult,
 } from '@fanfy/api-contracts/admin';
 import { sessionResponseSchema } from '@fanfy/api-contracts/session';
@@ -38,7 +39,10 @@ export async function fetchConsole(
     time: new Date().toLocaleTimeString('ru'),
   };
 }
-export async function changeConsole(body: ConsoleChange, csrf: string) {
+export async function changeConsole(
+  body: ConsoleChange | StudioCommand,
+  csrf: string,
+) {
   const result = await authoringRequest('console-change/', consoleReceipt, {
     method: 'POST',
     body,

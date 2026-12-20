@@ -153,6 +153,48 @@ export const continuationCopy = {
     'Tu cuenta ya tiene una generación activa. Espera a que termine.',
     'Sua conta já tem uma geração ativa. Aguarde a conclusão.',
   ],
+  AI_CONTEXT: [
+    'Не хватает контекста книги. Обратитесь в поддержку. Глава не списана.',
+    'Insufficient context. Contact support. No chapter charged.',
+    'Falta contexto. Contacta con soporte. Sin cargo.',
+    'Contexto insuficiente. Contate o suporte. Sem cobrança.',
+  ],
+  AI_MODEL: [
+    'Модель недоступна. Попробуйте позже. Глава не списана.',
+    'Model unavailable. Try later. No chapter charged.',
+    'Modelo no disponible. Inténtalo más tarde. Sin cargo.',
+    'Modelo indisponível. Tente mais tarde. Sem cobrança.',
+  ],
+  AI_PAUSED: [
+    'Генерация приостановлена. Дождитесь возобновления. Глава не списана.',
+    'Generation paused. Wait for resumption. No chapter charged.',
+    'Generación pausada. Espera. Sin cargo.',
+    'Geração pausada. Aguarde. Sem cobrança.',
+  ],
+  AI_CONSENT: [
+    'Проверьте получателей и дайте согласие на ИИ в книге. Глава не списана.',
+    'Review recipients and grant AI consent. No chapter charged.',
+    'Revisa y acepta los destinatarios. Sin cargo.',
+    'Confira e aceite os destinatários. Sem cobrança.',
+  ],
+  AI_PREPARATION: [
+    'Достигнут лимит подготовки книги. Обратитесь в поддержку. Глава не списана.',
+    'Preparation limit reached. Contact support. No chapter charged.',
+    'Límite de preparación. Contacta con soporte. Sin cargo.',
+    'Limite de preparação. Contate o suporte. Sem cobrança.',
+  ],
+  AI_UNKNOWN: [
+    'Ответ не подтверждён. Проверьте историю перед повтором. Глава не списана.',
+    'Response unconfirmed. Check history first. No chapter charged.',
+    'Respuesta sin confirmar. Revisa el historial. Sin cargo.',
+    'Resposta não confirmada. Confira o histórico. Sem cobrança.',
+  ],
+  aiUnavailable: [
+    'Генерация временно недоступна. Проверьте согласие на ИИ и дождитесь подготовки памяти. Если главы не помещаются целиком, обратитесь в поддержку. Глава не списана.',
+    'Generation is unavailable. Check AI consent and wait for memory preparation. If chapters do not fit, contact support. No chapter charged.',
+    'Generación no disponible. Comprueba el consentimiento y espera la memoria. Si no caben los capítulos, contacta con soporte. Sin cargo.',
+    'Geração indisponível. Verifique o consentimento e aguarde a memória. Se os capítulos não couberem, contate o suporte. Sem cobrança.',
+  ],
   insufficient: [
     'Недостаточно глав баланса.',
     'Not enough balance chapters.',

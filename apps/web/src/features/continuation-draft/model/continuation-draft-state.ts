@@ -1,4 +1,5 @@
 import type {
+  AiReason,
   ContinuationWorkspace,
   ContinuationDraft,
 } from '@fanfy/api-contracts/authoring';
@@ -15,7 +16,15 @@ export type DraftState = ContinuationBackup & {
   launching: boolean;
   storage: boolean;
   backup: ContinuationBackup | null;
-  message: '' | 'uncertain' | 'conflict' | 'error' | 'active' | 'insufficient';
+  message:
+    | AiReason
+    | ''
+    | 'uncertain'
+    | 'conflict'
+    | 'error'
+    | 'active'
+    | 'insufficient'
+    | 'aiUnavailable';
 };
 
 export function initialState(

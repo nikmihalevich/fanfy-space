@@ -25,6 +25,7 @@ import { preparedFirstChapter } from '@fanfy/backend/dev-authoring';
 import { emptyCreationInput } from '@fanfy/api-contracts/authoring';
 import { createApi } from '../../dist/bootstrap.js';
 import { SessionService } from '@fanfy/backend/accounts';
+import { simulate } from './ai-fixture.mjs';
 
 const configuration = readLocalConfiguration();
 if (
@@ -481,7 +482,8 @@ const database = createDatabase(configuration.databaseUrl);
 test(
   'консоль: ошибка генерации → аккаунт → баланс → журнал',
   { timeout: 90000 },
-  async () => {
+  async (t) => {
+    const mock = simulate(t);
     const owner = await database.account.create({ data: {} });
     const admin = await database.account.create({
       data: { access: { create: { role: 'admin' } } },
@@ -658,12 +660,98 @@ test(
         page.getByRole('button', { name: 'Восстановить аккаунт' }),
       ).toHaveCount(0);
       const confirm = async (name, preview = false) => {
-        await page.getByRole('button', { name, exact: true }).first().click();
+        const scope =
+          name === 'Опубликовать'
+            ? page
+                .locator('details')
+                .filter({ hasText: 'Прежние локальные версии' })
+            : page;
+        await scope.getByRole('button', { name, exact: true }).first().click();
         await dialog.getByLabel('Причина').fill('Версия QA');
         await dialog.getByRole('button', { name: 'Подтвердить' }).click();
         if (!preview) await expect(dialog).toHaveCount(0);
       };
-      await page.goto(`${webOrigin}/admin/models/`);
+      await page.goto(`${webOrigin}/admin/providers/`);
+      await expect(page.getByText(/Студия доступна владельцу/)).toBeVisible();
+      await database.accountAccess.update({
+        where: { accountId: admin.id },
+        data: { role: 'owner' },
+      });
+      await page.reload();
+      for (const [index, name] of ['OpenRouter', 'Polza.ai'].entries()) {
+        await page.setViewportSize(
+          index ? { width: 375, height: 812 } : { width: 1440, height: 960 },
+        );
+        await page.emulateMedia({ colorScheme: index ? 'dark' : 'light' });
+        const card = page.getByRole('article').filter({ hasText: name });
+        const connect = card.getByRole('button', { name: 'Подключить' });
+        await connect.focus();
+        await page.keyboard.press('Enter');
+        const input = dialog.getByLabel('API-ключ', { exact: true });
+        await expect(input).toHaveAttribute('type', 'password');
+        await input.fill('qa-not-persisted');
+        await page.keyboard.press('Escape');
+        await connect.click();
+        await expect(input).toHaveValue('');
+        await input.fill(`qa-${randomUUID()}`);
+        await dialog.getByRole('button', { name: 'Подключить' }).click();
+        await card.getByRole('button', { name: 'Настроить' }).click();
+        for (const label of ['На месяц', 'На один запрос', 'Песочница в месяц'])
+          await dialog.getByLabel(label, { exact: false }).fill('1');
+        await dialog.getByRole('button', { name: 'Сохранить' }).click();
+        await expect(card).toContainText('Подключён');
+        await card.getByRole('link', { name: 'Модели →' }).click();
+        await expect(page).toHaveURL(
+          new RegExp(`provider=${index ? 'polza' : 'openrouter'}`),
+        );
+        await expect(page.locator('tbody tr')).toHaveCount(1);
+        await page
+          .getByRole('button', { name: `Добавить Остров · ${name}` })
+          .click();
+        await expect(
+          page.getByRole('button', { name: `Выбрано Остров · ${name}` }),
+        ).toBeVisible();
+        await page
+          .getByRole('button', { name: 'Остров', exact: true })
+          .press('Enter');
+        await expect(dialog).toContainText(
+          `1000 × 0.001512 = 1.512 ${index ? 'RUB' : 'USD'}`,
+        );
+        await dialog.getByRole('link', { name: 'Открыть песочницу' }).click();
+        const run = page.getByRole('button', {
+          name: 'Запустить тестовый запрос',
+        });
+        await expect(run).toBeEnabled();
+        assert.equal(mock.calls.length, index);
+        // Результат предыдущего запуска может оставаться видимым до ответа.
+        mock.content = `Лея увидела свет. Опыт ${index + 1}.`;
+        await run.click();
+        await expect(page.getByText(mock.content, { exact: true })).toBeVisible(
+          {
+            timeout: 12000,
+          },
+        );
+        assert.equal(mock.calls.length, index + 1);
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        await page
+          .getByRole('link', { name: 'Провайдеры', exact: true })
+          .click();
+        await card.getByRole('button', { name: 'Настроить' }).click();
+        await dialog
+          .getByRole('button', { name: 'Отключить', exact: true })
+          .click();
+        await dialog
+          .getByRole('button', { name: 'Подтвердить отключение' })
+          .click();
+        await expect(connect).toBeVisible();
+      }
+      await page.setViewportSize({ width: 1440, height: 960 });
+      await page.goto(`${webOrigin}/admin/scenarios/`);
+      await page.getByText('Прежние локальные назначения и версии').click();
       const groups = page.locator('main section');
       for (const [index, id] of ['demo', 'sample'].entries()) {
         const group = groups.nth(index);
@@ -680,12 +768,56 @@ test(
       }
       await confirm('Сохранить настройки');
       await page.reload();
+      await page.getByText('Прежние локальные назначения и версии').click();
       await expect(groups.nth(1).getByRole('textbox').first()).toHaveValue(
         'sample',
       );
       await page.goto(`${webOrigin}/admin/prompts/`);
+      const system = page.getByLabel('Системный промпт', { exact: true });
+      const user = page.getByLabel('Пользовательский промпт', { exact: true });
+      await system.fill('QA система');
+      await user.fill('QA {{tit');
+      await user.press('Enter');
+      await expect(user).toHaveValue('QA {{title}}');
+      await expect(page.getByText(/^Сохранено \d/)).toBeVisible({
+        timeout: 8000,
+      });
+      await page
+        .getByRole('button', { name: 'Предпросмотр', exact: true })
+        .click();
+      await expect(page.getByText(/QA система/).first()).toBeVisible();
+      await page.getByRole('button', { name: 'Редактор', exact: true }).click();
+      page.once('dialog', (d) => d.accept());
+      await page
+        .getByRole('button', { name: 'Опубликовать', exact: true })
+        .click();
+      await expect(page.getByText(/Опубликовано: №\d/).first()).toBeVisible();
+      await user.fill('Только черновик {{title}}');
+      await page
+        .getByRole('button', { name: 'Тестировать', exact: true })
+        .click();
+      await page.getByText('Промпты эксперимента').click();
+      await expect(
+        page.getByRole('textbox', {
+          name: 'Пользовательский промпт',
+          exact: true,
+        }),
+      ).toHaveValue('Только черновик {{title}}');
+      assert.equal(mock.calls.length, 2);
+      await page.getByRole('button', { name: 'История тестов' }).click();
+      const compare = dialog.getByRole('button', { name: /К сравнению/ });
+      await compare.nth(0).click();
+      await compare.nth(1).click();
+      await dialog.getByRole('button', { name: 'Сравнить два теста' }).click();
+      for (const n of [1, 2])
+        await expect(
+          page.getByText(`Лея увидела свет. Опыт ${n}.`, { exact: true }),
+        ).toHaveCount(1);
+      assert.equal(mock.calls.length, 2);
+      await page.goto(`${webOrigin}/admin/prompts/`);
+      await page.getByText('Прежние локальные версии', { exact: true }).click();
       for (const version of [1, 2]) {
-        await page.locator('textarea').fill(`QA-${version} {{task}}`);
+        await page.locator('details textarea').fill(`QA-${version} {{task}}`);
         await confirm('Сохранить черновик');
         await expect(page.locator('article').first()).toContainText(
           `QA-${version}`,
@@ -707,8 +839,10 @@ test(
       await dialog.getByRole('button', { name: 'Подтвердить' }).click();
       await expect(dialog).toHaveCount(0);
       await page.reload();
+      await page.getByText('Прежние локальные версии', { exact: true }).click();
       await expect(page.getByText(/Опубликовано: 1/).first()).toBeVisible();
       await page.goto(`${webOrigin}/admin/testing/`);
+      await page.getByText('Проверить подстановку без отправки').click();
       await expect(
         page.getByRole('button', { name: 'Генерации', exact: true }),
       ).toBeDisabled();

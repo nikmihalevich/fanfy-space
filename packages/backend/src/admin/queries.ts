@@ -1,5 +1,8 @@
+import { studioView } from '../ai/view.js';
+import { journal, settingsSnapshot } from '../ai/journal.js';
 import {
   NotFoundException,
+  ForbiddenException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
@@ -37,7 +40,21 @@ const sources = {
   sessions: sql`SELECT id,"createdAt","accountId","expiresAt" FROM "Session" WHERE "revokedAt" IS NULL AND "expiresAt">now()`,
 };
 type List = keyof typeof sources;
-async function list(tx: Tx, key: List, q: Partial<ConsoleQuery>, limit = 4) {
+type Summary = {
+  total: number;
+  success: number;
+  errors: number;
+  currency?: string;
+  spent?: string;
+}[];
+async function list(
+  tx: Tx,
+  key: List,
+  q: Partial<ConsoleQuery>,
+  limit = 4,
+  owner = false,
+  summary?: Summary,
+) {
   const clauses = [sql`true`];
   if (key === 'users' && !q.id && !q.account && !q.status)
     clauses.push(sql`status IN ('active','blocked')`);
@@ -68,8 +85,23 @@ async function list(tx: Tx, key: List, q: Partial<ConsoleQuery>, limit = 4) {
     );
   if (q.book && key === 'generations')
     clauses.push(sql`"bookId"=${q.book}::uuid`);
+  if (key === 'generations') {
+    if (q.provider) clauses.push(sql`provider=${q.provider}`);
+    if (q.aiModel) clauses.push(sql`"aiModel"=${q.aiModel}::uuid`);
+    if (q.source) clauses.push(sql`source=${q.source}`);
+    if (q.promptVersion) clauses.push(sql`"promptVersion"=${q.promptVersion}`);
+    if (q.errorType)
+      clauses.push(sql`strpos(lower(error),lower(${q.errorType}))>0`);
+    if (owner && q.currency) clauses.push(sql`currency=${q.currency}`);
+    if (owner && q.low) clauses.push(sql`cost::numeric>=${q.low}::numeric`);
+    if (owner && q.high) clauses.push(sql`cost::numeric<=${q.high}::numeric`);
+  }
   if (q.status && ['users', 'books', 'generations'].includes(key)) {
     if (q.status === 'late' && key === 'generations') clauses.push(sql`late`);
+    else if (q.status === 'working')
+      clauses.push(sql`status IN ('queued','running')`);
+    else if (q.status === 'errors')
+      clauses.push(sql`status IN ('failed','cancelled','unknown')`);
     else clauses.push(sql`status=${q.status}`);
   }
   if (q.kind && ['generations', 'ledger', 'audit'].includes(key))
@@ -102,8 +134,15 @@ async function list(tx: Tx, key: List, q: Partial<ConsoleQuery>, limit = 4) {
         ? sql`id`
         : sql`"createdAt" DESC,id DESC`;
   const tie = key === 'activity' ? sql`,event` : Prisma.empty;
+  const filtered = sql`FROM (${key === 'generations' ? journal(owner) : sources[key]}) r WHERE ${Prisma.join(clauses, ' AND ')}`;
+  if (summary)
+    summary.push(
+      ...(await tx.$queryRaw<Summary>(
+        sql`SELECT count(*)::int total,count(*) FILTER(WHERE status='succeeded')::int success,count(*) FILTER(WHERE status IN ('failed','cancelled','unknown'))::int errors ${owner ? sql`,currency,trim_scale(sum(cost::numeric))::text spent` : Prisma.empty} ${filtered} ${owner ? sql`GROUP BY currency` : Prisma.empty}`,
+      )),
+    );
   const rows = await tx.$queryRaw<ConsoleRow[]>(
-    sql`SELECT * FROM (${sources[key]}) r WHERE ${Prisma.join(clauses, ' AND ')} ORDER BY ${order}${tie} LIMIT ${limit} OFFSET ${((q.page ?? 1) - 1) * (q.size ?? 10)}`,
+    sql`SELECT * ${filtered} ORDER BY ${order}${tie} LIMIT ${limit} OFFSET ${((q.page ?? 1) - 1) * (q.size ?? 10)}`,
   );
   if (key === 'activity')
     for (const row of rows) {
@@ -172,6 +211,10 @@ export async function queryConsole(
   version: string,
 ) {
   const { section } = q;
+  if (!actor.owner && (q.currency || q.low || q.high))
+    throw new ForbiddenException();
+  const summary: Summary | undefined =
+    section === 'generations' ? [] : undefined;
   let rows: ConsoleRow[] = [],
     subject: ConsoleRow | undefined,
     selected: ConsoleRow | undefined;
@@ -187,7 +230,7 @@ export async function queryConsole(
   } else if (Object.hasOwn(sources, section)) {
     if (['ledger', 'sessions', 'activity'].includes(section) && !q.account)
       throw new UnprocessableEntityException();
-    rows = await list(tx, section as List, q, q.size + 1);
+    rows = await list(tx, section as List, q, q.size + 1, actor.owner, summary);
     if (q.detail) {
       selected = rows.find((row) => row.id === q.detail);
       if (!selected)
@@ -196,6 +239,7 @@ export async function queryConsole(
           section as List,
           { id: q.detail, account: q.account, book: q.book },
           1,
+          actor.owner,
         );
     }
   }
@@ -225,10 +269,18 @@ export async function queryConsole(
       if (!subject.blockedAt) delete subject.reason;
     }
   }
-  const ai = ['models', 'prompts', 'testing'].includes(section)
-    ? await readAi(tx, q)
-    : undefined;
+  const ai =
+    actor.owner &&
+    ['models', 'prompts', 'testing', 'scenarios'].includes(section)
+      ? await readAi(tx, q)
+      : undefined;
   const result = {
+    summary,
+    settingsSnapshot:
+      actor.owner && section === 'generations' && selected
+        ? await settingsSnapshot(tx, selected.id)
+        : undefined,
+    ...(await studioView(tx, actor.owner, q)),
     worker: await workerState(tx),
     monitor: section === 'monitor' ? await monitor(tx, q.days) : undefined,
     recentActivity:

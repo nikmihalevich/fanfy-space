@@ -1,18 +1,38 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { generationQueue } from '../authoring/generation-queue.js';
+import { aiKeyState, unlock } from '../ai/vault.js';
 
 type Tx = Prisma.TransactionClient;
 export async function workerState(tx: Tx) {
   const [signal] = await tx.$queryRaw<
-    { last: Date; state: string; warning: boolean }[]
+    { last: Date; state: string; warning: boolean; aiProof: string | null }[]
   >`
-    SELECT seen AS last,
+    SELECT seen AS last,"aiProof",
       (EXISTS(SELECT FROM "GenerationOperation" WHERE status='running' AND "leaseUntil"<=now())
       OR NOT EXISTS(SELECT FROM fanfy_jobs.queue WHERE name=${generationQueue})) warning,
       CASE WHEN seen < clock_timestamp()-interval '45 seconds' THEN 'stale'
       WHEN enabled THEN 'online' ELSE 'disabled' END state
     FROM "WorkerSignal" ORDER BY minute DESC LIMIT 1`;
-  return signal ?? { last: null, state: 'unknown', warning: true };
+  const key = aiKeyState();
+  const ai =
+    key === 'invalid'
+      ? 'error'
+      : !signal || signal.state === 'stale'
+        ? 'partial'
+        : signal.aiProof === 'invalid'
+          ? 'error'
+          : key === 'missing' || !signal.aiProof || signal.aiProof === 'missing'
+            ? 'partial'
+            : unlock('worker-signal', signal.aiProof) === 'ready' &&
+                signal.state === 'online'
+              ? 'ready'
+              : 'error';
+  return {
+    last: signal?.last ?? null,
+    state: signal?.state ?? 'unknown',
+    warning: !signal || signal.warning || ai === 'error',
+    ai,
+  };
 }
 
 export async function monitor(tx: Tx, days: number) {

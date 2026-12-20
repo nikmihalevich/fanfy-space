@@ -30,7 +30,9 @@ async function configuration(tx: Tx) {
   );
 }
 export async function readAi(tx: Tx, q: ConsoleQuery) {
-  const scope = q.section === 'models' ? 'models' : q.operation;
+  const scope = ['models', 'scenarios'].includes(q.section)
+    ? 'models'
+    : q.operation;
   const page = await history(tx, scope, q.size + 1, (q.page - 1) * q.size);
   const [last] = await history(tx, scope);
   const [active] = await tx.$queryRaw<

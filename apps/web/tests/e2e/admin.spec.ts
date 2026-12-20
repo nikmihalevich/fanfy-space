@@ -1,6 +1,104 @@
 import { expect, test } from '@playwright/test';
-import { adminCommandSchema } from '@fanfy/api-contracts/admin';
+import { adminCommandSchema, defaults } from '@fanfy/api-contracts/admin';
 import { accountSession, mockAuthoring } from '../fixtures/authoring';
+
+test('журнал AI: права на расходы и перенос настроек без запуска', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  const id = crypto.randomUUID(),
+    model = crypto.randomUUID();
+  const row = {
+    id,
+    createdAt: new Date().toISOString(),
+    kind: 'continuation',
+    status: 'succeeded',
+    source: 'author',
+    model: 'demo',
+    promptVersion: '3',
+  };
+  const base = {
+    actor: accountSession.account.id,
+    environment: 'local',
+    version: 'test',
+    pending: 0,
+    more: false,
+    rows: [row],
+    selected: row,
+  };
+  let owner = false,
+    changes = 0;
+  await page.route('**/api/authoring/console-change/', (route) => {
+    changes++;
+    return route.abort();
+  });
+  await page.route('**/api/authoring/console/', (route) => {
+    const { section } = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        ...base,
+        actorOwner: owner,
+        ...(section === 'testing'
+          ? {
+              studio: {
+                revision: 1,
+                paused: false,
+                encrypted: true,
+                tested: false,
+                models: [],
+                providers: [],
+                calls: [],
+                books: [],
+              },
+            }
+          : owner
+            ? {
+                settingsSnapshot: {
+                  scenario: 'continuation',
+                  config: defaults('continuation', model),
+                  prompt: { system: 'Правила версии 3', user: '{{title}}' },
+                  revision: 2,
+                  monthly: '10',
+                  single: '1',
+                  input: null,
+                  output: null,
+                  related: [],
+                  totals: [],
+                },
+              }
+            : {}),
+      },
+    });
+  });
+  const dialog = page.getByRole('dialog');
+  for (const role of [false, true]) {
+    owner = role;
+    await page.goto(`/admin/generations/?detail=${id}`);
+    await dialog.getByRole('button', { name: 'Подробнее' }).click();
+    await expect(dialog.getByRole('button', { name: 'Расходы' })).toHaveCount(
+      role ? 1 : 0,
+    );
+    await expect(dialog.getByRole('button', { name: 'Параметры' })).toHaveCount(
+      role ? 1 : 0,
+    );
+  }
+  await dialog.getByRole('button', { name: 'Параметры' }).click();
+  await dialog
+    .getByRole('button', { name: 'Открыть конфигурацию в песочнице' })
+    .click();
+  await page.getByText('Промпты эксперимента').click();
+  await expect(
+    page.getByRole('textbox', { name: 'Системный промпт', exact: true }),
+  ).toHaveValue('Правила версии 3');
+  await page
+    .getByText(/^Данные ·/)
+    .first()
+    .click();
+  await expect(
+    page.getByRole('textbox', { name: 'Название книги', exact: true }),
+  ).toHaveValue('');
+  expect(changes).toBe(0);
+});
 
 test('активность: фильтры, ссылки и мониторинг с предупреждением', async ({
   page,
@@ -381,6 +479,19 @@ test('просмотр книги сохраняет прокрутку табл
   const position = () =>
     table.evaluate((node) => node.parentElement?.scrollTop);
   const top = await position();
+  const geometry = () =>
+    button.evaluate((el) => {
+      const box = el.closest('table')!.parentElement!;
+      return [
+        box.scrollTop,
+        box.scrollHeight,
+        box.clientHeight,
+        el.getBoundingClientRect().top,
+        document.activeElement?.tagName,
+        document.activeElement === el,
+      ];
+    });
+  const before = await geometry();
   await button.click();
   const panel = page.getByRole('dialog');
   await expect(
@@ -395,6 +506,7 @@ test('просмотр книги сохраняет прокрутку табл
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/books\/\?sort=oldest$/);
+  console.log('R5', before, await geometry());
   expect(await position()).toBe(top);
 });
 

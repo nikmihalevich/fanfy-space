@@ -38,6 +38,9 @@ try {
   );
   const environment = {
     ...process.env,
+    FNF_AI_MASTER_KEY: '',
+    NODE_OPTIONS: `--import=${new URL('../apps/api/tests/integration/local-only.mjs', import.meta.url).href}`,
+    NEXT_TELEMETRY_DISABLED: '1',
     NODE_ENV: 'test',
     FNF_SERVER_MODE: 'local',
     FNF_DATABASE_URL: `postgresql://fanfy_local:local-only-not-a-secret@127.0.0.1:${port}/fanfy_next_qa`,
@@ -59,7 +62,16 @@ try {
     cwd: root,
   }).sort();
   if (!suites.length) throw new Error('Не найдены интеграционные тесты API.');
-  for (const suite of suites) integration(suite);
+  if (process.argv.includes('--studio-browser')) {
+    run(
+      [
+        '--test',
+        '--test-name-pattern=^R6:',
+        'apps/api/tests/integration/first-chapter.test.mjs',
+      ],
+      { ...environment, FNF_STUDIO_BROWSER: '1' },
+    );
+  } else for (const suite of suites) integration(suite);
   run([maintenance, 'check'], environment);
 } finally {
   // Только уникальный одноразовый проект с tmpfs; dev-том здесь не используется.

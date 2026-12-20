@@ -7,14 +7,14 @@ import type { ConsoleQuery } from '@fanfy/api-contracts/admin';
 import { GoogleLoginButton } from '@/features/account-access';
 import { Button } from '@/shared/ui/button';
 import { t } from '../config/labels';
-import { route, href, type Section } from '../model/navigation';
+import { route, href, inStudio, type Section } from '../model/navigation';
 import { useConsole } from '../model/use-console';
 import { AdminPage } from './admin-page';
 import { Shell } from './shell';
 import { Records } from './records';
 import { Overview } from './overview';
 import { Monitor } from './monitor';
-import { Studio } from './studio';
+import { Studio } from './ai/studio';
 import { Feedback } from './loading';
 import styles from './transition.module.css';
 
@@ -114,7 +114,7 @@ function Workspace({
       {(section !== 'dictionary' || !ready) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">
-            {t(section)}
+            {inStudio(section) ? 'AI-студия' : t(section)}
           </h1>
           {ready && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -149,6 +149,12 @@ function Workspace({
         </p>
       )}
       {message === query && <p role="status">{t('saved')}</p>}
+      {section === 'monitor' &&
+        data.aiWarnings?.map((w) => (
+          <p role="status" key={w}>
+            {w}
+          </p>
+        ))}
       {!error && (!ready || (loading && section !== 'dictionary')) && (
         <Feedback
           key={`loading:${scope}`}
@@ -174,8 +180,8 @@ function Workspace({
               query={query}
               pending={data.pending}
             />
-          ) : data.ai ? (
-            <Studio {...context} ai={data.ai} />
+          ) : inStudio(section) ? (
+            <Studio {...context} refresh={refresh} />
           ) : section === 'monitor' ? (
             <Monitor data={data} days={query.days} apiMs={snapshot.apiMs} />
           ) : (

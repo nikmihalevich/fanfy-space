@@ -1,4 +1,22 @@
 import { z } from 'zod';
+import { studioCommand } from './studio.js';
+export {
+  studioCommand,
+  testStory,
+  type TestStory,
+  testStep,
+  missingChapters,
+  modelInfo,
+  limitsSchema,
+  example,
+  exampleTokens,
+} from './studio.js';
+export type {
+  StudioCommand,
+  StudioState,
+  Provider,
+  ModelInfo,
+} from './studio.js';
 import {
   consoleQuery,
   consoleResult,
@@ -127,7 +145,9 @@ export function adminOpenApiPaths() {
   });
   return {
     '/api/admin/query': { post: operation(consoleResult, consoleQuery) },
-    '/api/admin/change': { post: operation(consoleReceipt, consoleChange) },
+    '/api/admin/change': {
+      post: operation(consoleReceipt, z.union([consoleChange, studioCommand])),
+    },
     '/api/admin/dictionary': {
       get: operation(adminDataSchema),
       post: operation(receiptSchema, adminCommandSchema),
@@ -140,3 +160,4 @@ export function adminOpenApiPaths() {
     },
   };
 }
+export * from './prompts.js';

@@ -1,0 +1,540 @@
+import { useState } from 'react';
+import {
+  assemble,
+  memoryInput,
+  configuration,
+  parameters,
+  sections,
+  starters,
+  scenarios,
+  type Scenario,
+  type Experiment,
+  type Configuration,
+} from '@fanfy/api-contracts/admin';
+import { Button } from '@/shared/ui/button';
+import { Input } from '@/shared/ui/input';
+import { Dialog, DialogContent } from '@/shared/ui/dialog';
+import { Select } from '@/shared/ui/select';
+import { Choice, disclosure, panel, rowStyle, anchor } from '../controls';
+import { AdminLink } from '../admin-link';
+import { href } from '../../model/navigation';
+import {
+  features,
+  providers,
+  status,
+  estimate,
+  type Workspace,
+  type Model,
+} from '../../model/studio';
+import {
+  names,
+  compatible,
+  initial,
+  published,
+  copySettings,
+  type Lab,
+} from '../../model/prompts';
+
+export function unavailable(w: Workspace, m?: Model) {
+  const p = w.studio.providers.find((p) => p.id === m?.provider);
+  if (!m?.chosen || !m.available || !p)
+    return 'Выберите доступную модель из «Моих моделей».';
+  return (
+    m.blocked ??
+    (status(p, w.studio) !== 'Подключён'
+      ? (p.issue ?? status(p, w.studio))
+      : '')
+  );
+}
+export function ScenarioChoice({
+  value,
+  onChange,
+}: {
+  value: Scenario;
+  onChange: (s: Scenario) => void;
+}) {
+  return (
+    <Choice
+      name="Сценарий"
+      choices={scenarios}
+      value={value}
+      format={(s) => names[s as Scenario]}
+      onChange={(s) => onChange(s as Scenario)}
+    />
+  );
+}
+export function Settings({
+  w,
+  x,
+  set,
+}: {
+  w: Workspace;
+  x: Experiment;
+  set: (x: Experiment) => void;
+}) {
+  const { scenario: s, config: c } = x,
+    m = w.studio.models.find((v) => v.id === c.model),
+    book = w.studio.books?.find((b) => b.scenario === s);
+  const change = (patch: Partial<Configuration>) =>
+    set({ ...x, config: { ...c, ...patch } });
+  const memory = s === 'memory',
+    prior = s !== 'first_chapter';
+  const option = (k: keyof typeof parameters) => {
+    const [min, max] = parameters[k];
+    return (
+      <label key={k}>
+        {features[k]} · {min}…{max}
+        <Input
+          type="number"
+          disabled={!m?.features.includes(k)}
+          placeholder={
+            m?.features.includes(k) ? 'По умолчанию' : 'Не поддерживается'
+          }
+          min={min}
+          max={max}
+          step={k === 'seed' || k === 'top_k' ? 1 : 0.01}
+          value={c.options[k] ?? ''}
+          onChange={(e) => {
+            const options = { ...c.options };
+            if (e.target.value) options[k] = Number(e.target.value);
+            else delete options[k];
+            change({ options });
+          }}
+        />
+      </label>
+    );
+  };
+  const number = (
+    k:
+      | 'minWords'
+      | 'maxWords'
+      | 'maxTokens'
+      | 'timeout'
+      | 'chapters'
+      | 'recentLimit'
+      | 'memoryLimit',
+    label: string,
+  ) => (
+    <label>
+      {label}
+      <Input
+        type="number"
+        value={c[k]}
+        onChange={(e) => change({ [k]: Number(e.target.value) })}
+      />
+    </label>
+  );
+  const planned =
+    c.maxTokens +
+    (prior ? c.recentLimit : 0) +
+    (s === 'first_chapter' ? 0 : c.memoryLimit);
+  return (
+    <div className="grid min-w-0 gap-3 text-sm">
+      <label>
+        Модель · вход / выход за миллион
+        <Select
+          aria-label="Модель для теста"
+          className="w-full min-w-0"
+          value={c.model}
+          items={w.studio.models
+            .filter((v) => v.chosen)
+            .map((v) => ({
+              value: v.id,
+              label: `${v.name} · ${providers[v.provider].name} · ${v.context} · ${estimate(v, 1e6, 0)}/${estimate(v, 0, 1e6)} ${providers[v.provider].unit} ${unavailable(w, v)}`,
+              disabled: !!unavailable(w, v),
+            }))}
+          onValueChange={(id) => {
+            const model = w.studio.models.find((v) => v.id === id);
+            if (model && !unavailable(w, model))
+              change(compatible({ ...c, model: model.id }, model));
+          }}
+        />
+      </label>
+      {unavailable(w, m) && <p role="status">{unavailable(w, m)}</p>}
+      <Choice
+        name="Промпт"
+        choices={[
+          'latest',
+          ...(book?.publications.map((p) => String(p.version)) ?? []),
+        ]}
+        value={String(c.pin ?? 'latest')}
+        format={(v) =>
+          v === 'latest'
+            ? `Следовать публикациям · ${book?.publications[0]?.version ?? 'нет версий'}`
+            : `Закрепить №${v}`
+        }
+        onChange={(v) => {
+          const config = { ...c, pin: v === 'latest' ? null : Number(v) };
+          set({
+            ...x,
+            config,
+            prompt: published(book, config) ?? book?.draft ?? starters[s],
+          });
+        }}
+      />
+      <div className="grid grid-cols-2 gap-3">
+        {!memory && (
+          <>
+            {number('minWords', 'Слов от')}
+            {number('maxWords', 'Слов до')}
+          </>
+        )}
+        {option('temperature')}
+        {number('maxTokens', `Токены ответа · до ${m?.max ?? '—'}`)}
+      </div>
+      {m?.features.includes('temperature') && (
+        <Input
+          type="range"
+          aria-label="Ползунок температуры"
+          min={0}
+          max={2}
+          step={0.01}
+          value={c.options.temperature ?? 1}
+          onChange={(e) =>
+            change({
+              options: { ...c.options, temperature: Number(e.target.value) },
+            })
+          }
+        />
+      )}
+      {memory && (
+        <p>
+          После каждой сохранённой главы · {Object.values(sections).join(' · ')}
+          . В памяти «Последние главы» передаёт только пропуски перед новой
+          главой.
+        </p>
+      )}
+      <details>
+        <summary className={disclosure}>Дополнительные параметры</summary>
+        <div className="grid grid-cols-2 gap-3">
+          {number('timeout', 'Таймаут, 10–300 с')}
+          {(Object.keys(parameters) as (keyof typeof parameters)[])
+            .slice(1)
+            .map(option)}
+        </div>
+      </details>
+      {s !== 'first_chapter' && (
+        <details>
+          <summary className={disclosure}>Контекст книги</summary>
+          {prior && (
+            <>
+              {number('chapters', 'Последних глав')}
+              {number('recentLimit', 'Лимит токенов глав')}
+            </>
+          )}
+          {number('memoryLimit', 'Лимит токенов памяти')}
+          <p>
+            План с ответом: {planned} / {m?.context ?? '—'} · ещё нужны анкета и
+            шаблон.
+          </p>
+          {m && planned >= m.context && <p>Контекста может не хватить.</p>}
+        </details>
+      )}
+      {!configuration.safeParse(c).success && (
+        <p role="alert">Проверьте диапазоны, порядок границ слов и модель.</p>
+      )}
+    </div>
+  );
+}
+export function Cost({
+  missing = 0,
+  x,
+  w,
+  pair = false,
+  sandbox = false,
+}: {
+  x: Experiment;
+  w: Workspace;
+  pair?: boolean;
+  sandbox?: boolean;
+  missing?: number;
+}) {
+  function price(test: Experiment, extra = 0) {
+    const m = w.studio.models.find((v) => v.id === test.config.model);
+    if (!m || m.blocked) return null;
+    return {
+      value: estimate(m, assemble(test).input + extra, test.config.maxTokens),
+      unit: providers[m.provider].unit,
+    };
+  }
+  const service = w.studio.books?.find((b) => b.scenario === 'memory');
+  const config = service?.activations[0]?.config ?? service?.config;
+  const text = price(x),
+    memory =
+      pair && x.scenario !== 'memory' && config
+        ? price(
+            {
+              scenario: 'memory',
+              config,
+              prompt:
+                published(service, config) ?? service?.draft ?? starters.memory,
+              data: memoryInput(x, missing),
+            },
+            x.config.maxTokens,
+          )
+        : null;
+  return (
+    <p>
+      Оценка {x.scenario === 'memory' ? 'памяти' : 'текста'}:{' '}
+      {text ? `${text.value} ${text.unit}` : '—'}
+      {pair && x.scenario !== 'memory' && (
+        <>
+          {' '}
+          · память: {memory ? `${memory.value} ${memory.unit}` : '—'}
+          {memory &&
+            text &&
+            memory.unit === text.unit &&
+            ` · вместе ≈ ${Number((Number(text.value) + Number(memory.value)).toPrecision(6))} ${text.unit}`}{' '}
+          {sandbox ? '· без списания глав' : '· автору 1 глава'}
+        </>
+      )}
+      . По лимиту ответа, фактическая цена может отличаться.
+    </p>
+  );
+}
+function Configure({
+  w,
+  s,
+  close,
+}: {
+  w: Lab;
+  s: Scenario;
+  close: () => void;
+}) {
+  const [x, set] = useState(() => initial(w, s)),
+    [revision] = useState(w.studio.revision);
+  const b = w.studio.books?.find((v) => v.scenario === s),
+    last = b?.activations[0],
+    previous = b?.activations[1],
+    m = w.studio.models.find((v) => v.id === x.config.model);
+  const report = assemble(x, m);
+  async function save(activate: boolean) {
+    if (activate) {
+      const describe = (c: Configuration) => {
+        const model = w.studio.models.find((m) => m.id === c.model);
+        return [
+          model
+            ? `${providers[model.provider].name} · ${model.name} (${model.remote})`
+            : c.model,
+          `промпт ${c.pin ? `№${c.pin}` : `№${b?.publications[0]?.version}, следовать публикациям`}`,
+          `${c.minWords}–${c.maxWords} слов`,
+          `${c.maxTokens} токенов`,
+          `${c.timeout} с`,
+          `глав ${c.chapters}, лимиты ${c.recentLimit}/${c.memoryLimit}`,
+          ...Object.entries(c.options).map(([k, v]) => `${features[k]} ${v}`),
+        ].join(' · ');
+      };
+      const pauses = w.studio.providers
+        .filter((p) => p.paused)
+        .map((p) => providers[p.id].name);
+      if (
+        !confirm(
+          `${names[s]} · активировать новую версию?\nБыло: ${last ? describe(last.config) : 'нет активной версии'}\nСтанет: ${describe(x.config)}\nАвторская генерация ${w.studio.bookLimit ? 'включена' : 'выключена'}. Общая пауза: ${w.studio.paused ? 'да' : 'нет'}. На паузе: ${pauses.join(', ') || 'нет провайдеров'}.\nНастройки действуют со следующего запуска. Начатые операции сохраняют свои версии; при смене получателя отправка может остановиться до нового согласия. Подтверждение не отправляет запрос и не меняет режим генерации или паузы.`,
+        )
+      )
+        return;
+    }
+    if (
+      await w.send(
+        { type: 'configureScenario', scenario: s, config: x.config, activate },
+        revision,
+      )
+    )
+      close();
+  }
+  return (
+    <DialogContent
+      placement="right"
+      className="sm:w-[min(44rem,95vw)] sm:max-w-none"
+      title={names[s]}
+    >
+      <div className="grid min-w-0 gap-4">
+        {s !== 'memory' && (
+          <Choice
+            name="Скопировать настройки из…"
+            value=""
+            choices={[
+              '',
+              ...scenarios.filter(
+                (k) =>
+                  k !== s &&
+                  k !== 'memory' &&
+                  w.studio.books?.find((b) => b.scenario === k)?.config,
+              ),
+            ]}
+            format={(v) => names[v as Scenario]}
+            onChange={(v) => {
+              if (!v) return;
+              const source = initial(w, v as Scenario).config;
+              set({
+                ...x,
+                config: copySettings(
+                  x.config,
+                  source,
+                  w.studio.models.find((m) => m.id === source.model),
+                ),
+              });
+            }}
+          />
+        )}
+        <Settings w={w} x={x} set={set} />
+        <AdminLink
+          className={anchor}
+          href={href('prompts', undefined, { scenario: s })}
+        >
+          Редактор промпта →
+        </AdminLink>
+        <Cost w={w} x={x} pair />
+        {[...report.warnings, ...report.blocks].map((t) => (
+          <p key={t}>{t}</p>
+        ))}
+        {w.error && <p role="alert">{w.error}</p>}
+        <div className={rowStyle}>
+          {previous && (
+            <Button
+              variant="ghost"
+              onClick={() =>
+                set({
+                  ...x,
+                  config: previous.config,
+                  prompt: published(b, previous.config) ?? x.prompt,
+                })
+              }
+            >
+              Вернуть настройки №{previous.version}
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => w.open(x)}>
+            Тестировать
+          </Button>
+          <Button
+            variant="outline"
+            disabled={w.busy || !configuration.safeParse(x.config).success}
+            onClick={() => save(false)}
+          >
+            Сохранить черновик
+          </Button>
+          <Button
+            disabled={
+              w.busy ||
+              !configuration.safeParse(x.config).success ||
+              !b?.publications.length
+            }
+            onClick={() => save(true)}
+          >
+            Активировать
+          </Button>
+        </div>
+        {!b?.publications.length && <p>Для активации опубликуйте промпт.</p>}
+      </div>
+    </DialogContent>
+  );
+}
+export function Scenarios(w: Lab) {
+  const [selected, select] = useState<Scenario>();
+  const [limit, setLimit] = useState(w.studio.bookLimit ?? '');
+  return (
+    <div className="space-y-3">
+      <div className={panel}>
+        <strong>
+          {w.studio.bookLimit
+            ? 'Авторская генерация включена'
+            : 'Авторская генерация выключена'}
+          {w.studio.paused ? ' · общая пауза' : ''}
+        </strong>
+        <label>
+          Лимит подготовки одной старой книги в валюте модели памяти
+          <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
+        </label>
+        <Button
+          disabled={w.busy || !Number(limit)}
+          onClick={() => {
+            if (
+              confirm(
+                w.studio.bookLimit
+                  ? `Обновить лимит подготовки книги до ${limit}? Новый лимит применяется и к ожидающим шагам. Запрос не отправляется.`
+                  : 'Разрешить платные авторские запросы после согласия на книгу? Подтверждение не отправит запрос. Для остановки используйте общую паузу.',
+              )
+            )
+              void w.send({ type: 'activate', bookLimit: limit });
+          }}
+        >
+          {w.studio.bookLimit
+            ? 'Проверить и обновить лимит'
+            : 'Проверить и включить платную генерацию'}
+        </Button>
+      </div>
+      {scenarios.map((s) => {
+        const b = w.studio.books?.find((v) => v.scenario === s),
+          active = b?.activations[0],
+          c = active?.config ?? b?.config,
+          m = w.studio.models.find((v) => v.id === c?.model);
+        return (
+          <div key={s}>
+            {(s === 'first_chapter' || s === 'memory') && (
+              <h2 className="py-3 font-semibold">
+                {s === 'memory' ? 'Служебные операции' : 'Генерация книги'}
+              </h2>
+            )}
+            <article className={`${panel} ${rowStyle} justify-between text-sm`}>
+              <div className="space-y-1">
+                <strong>{names[s]}</strong> ·{' '}
+                {active
+                  ? `Активен №${active.version}`
+                  : c
+                    ? 'Черновик'
+                    : 'Выберите модель и опубликуйте промпт'}
+                {c && unavailable(w, m) && (
+                  <p role="status">{unavailable(w, m)}</p>
+                )}
+                <p>
+                  {m ? `${m.name} · ${providers[m.provider].name}` : '—'} ·
+                  промпт №{c?.pin ?? b?.publications[0]?.version ?? '—'} ·{' '}
+                  {s === 'memory'
+                    ? 'после каждой главы'
+                    : c
+                      ? `${c.minWords}–${c.maxWords} слов · t ${c.options.temperature ?? 'по умолчанию'}`
+                      : '—'}
+                </p>
+                <p>
+                  Средняя стоимость / время: {b?.average ?? '—'} /{' '}
+                  {b?.ms == null ? '—' : `${b.ms} мс`}
+                </p>
+              </div>
+              <div className={rowStyle}>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const x = initial(w, s);
+                    w.open(
+                      c
+                        ? {
+                            ...x,
+                            config: c,
+                            prompt: published(b, c) ?? x.prompt,
+                          }
+                        : x,
+                    );
+                  }}
+                >
+                  Тестировать
+                </Button>
+                <Button onClick={() => select(s)}>Настроить</Button>
+              </div>
+            </article>
+          </div>
+        );
+      })}
+      <Dialog
+        open={!!selected}
+        onOpenChange={(v) => {
+          if (!v) select(undefined);
+        }}
+      >
+        {selected && (
+          <Configure w={w} s={selected} close={() => select(undefined)} />
+        )}
+      </Dialog>
+    </div>
+  );
+}

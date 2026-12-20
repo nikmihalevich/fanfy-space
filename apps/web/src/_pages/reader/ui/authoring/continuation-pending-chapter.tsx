@@ -42,7 +42,7 @@ export function ContinuationPendingChapter({
           {t('chapter', { number: operation.chapterNumber ?? nextNumber })}
         </h2>
         {failed ? (
-          <Notice role="status">{t('failed')}</Notice>
+          <Notice role="status">{t(operation.aiReason ?? 'failed')}</Notice>
         ) : (
           <>
             <p role="status">
