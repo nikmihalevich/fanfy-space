@@ -18,6 +18,7 @@ export const consentChange = z.strictObject({
 export const consentView = consentChange.extend({
   required: z.boolean(),
   processing: z.boolean().optional(),
+  memoryFailed: z.boolean().optional(),
 });
 const selection = z.strictObject({ entryId: z.uuid() });
 const tagChoice = z.union([
@@ -193,6 +194,9 @@ export const balanceSchema = z.strictObject({
   reservedChapters: z.int().nonnegative(),
 });
 const aiReasons = [
+  'AI_TRUNCATED',
+  'AI_EMPTY',
+  'AI_REFUSED',
   'AI_CONTEXT',
   'AI_CONSENT',
   'AI_MODEL',

@@ -10,11 +10,40 @@ import {
   starters,
   memoryFacts,
   memoryInput,
+  includesChapter,
   testStory,
   covered,
   experiment,
 } from '@fanfy/api-contracts/admin';
 const model = randomUUID();
+test('N5: новая глава должна попасть в раскрытый SYSTEM или USER', () => {
+  for (const field of ['system', 'user']) {
+    for (const [condition, memory, expected] of [
+      ['', {}, true],
+      ['new_chapter', {}, true],
+      ['memory', {}, false],
+      ['memory', { events: '  ' }, false],
+      ['memory', { events: 'Факт' }, true],
+      ['memory.events', { events: '' }, false],
+      ['recent_chapters', {}, false],
+    ]) {
+      const source = '{{new_chapter}}';
+      const prompt = {
+        system: '',
+        user: 'QA',
+        [field]:
+          'QA ' + (condition ? `{{#if ${condition}}}${source}{{/if}}` : source),
+      };
+      const report = assemble({
+        scenario: 'memory',
+        prompt,
+        config: defaults('memory', model),
+        data: { ...emptyData, memory, new_chapter: 'Глава' },
+      });
+      assert.equal(includesChapter(report), expected);
+    }
+  }
+});
 test('S2: только раскрытые источники, без повторов', async () => {
   const config = defaults('continuation', model);
   const check = (

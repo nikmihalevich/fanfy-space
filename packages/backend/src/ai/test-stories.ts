@@ -6,6 +6,7 @@ import {
   experiment,
   memoryFacts,
   memoryInput,
+  includesChapter,
   covered,
   missingChapters,
   testStep,
@@ -37,6 +38,9 @@ async function save(tx: Tx, content: TestStory) {
   });
 }
 type Command = StudioCommand['command'];
+export function testRevision(id: string, revision: unknown) {
+  return testStory.shape.revision.safeParse(revision).data ?? id;
+}
 export async function planTest(
   tx: Tx,
   c: Extract<Command, { type: 'run' }>,
@@ -117,12 +121,7 @@ export async function planTest(
   };
   await validateExperiment(tx, memory);
   const preview = assemble(memory);
-  if (
-    !covered(preview, missing, config) ||
-    ![...preview.parts.system, ...preview.parts.user].some(
-      (p) => p.source === 'new_chapter',
-    )
-  )
+  if (!covered(preview, missing, config) || !includesChapter(preview))
     throw new AdmissionError('Проверьте лимиты глав и промпт памяти.');
   await reserve(tx, [
     request,
@@ -162,9 +161,9 @@ async function enable(tx: Tx, id: string, text: string) {
     data: { test: parsed.data, chapterId: id, expires: null },
   });
 }
-async function cancel(tx: Tx, parentId: string) {
+async function cancel(tx: Tx, parentId: string, testBook?: string) {
   await tx.aiCall.updateMany({
-    where: { parentId, sandbox: true, status: 'queued' },
+    where: { parentId, testBook, sandbox: true, status: 'queued' },
     data: {
       status: 'cancelled',
       ended: new Date(),
@@ -213,6 +212,13 @@ export async function testDecision(
   tx: Tx,
   c: Extract<Command, { type: 'testDecision' }>,
 ) {
+  const [book] = await tx.$queryRaw<{ revision: string | null }[]>`
+    SELECT content->>'revision' revision FROM "AiWork"
+    WHERE id=${`test:${c.id}`} FOR UPDATE`;
+  if (!book || testRevision(c.id, book.revision) !== c.revision)
+    throw new AdmissionError(
+      'Книга изменилась или удалена. Обновите данные и проверьте книгу перед решением.',
+    );
   if (
     await tx.aiCall.count({
       where: {
@@ -224,16 +230,6 @@ export async function testDecision(
   )
     throw new AdmissionError('Дождитесь завершения теста.');
   if (c.choice === 'remove') {
-    if (c.revision) {
-      const current = await tx.$queryRaw<{ revision: string }[]>`
-        SELECT CASE WHEN content->>'revision' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
-          THEN content->>'revision' ELSE substring(id from 6) END revision
-        FROM "AiWork" WHERE id=${`test:${c.id}`} FOR UPDATE`;
-      if (current[0]?.revision !== c.revision)
-        throw new AdmissionError(
-          'Книга изменилась. Проверьте её перед удалением.',
-        );
-    }
     await tx.aiCall.updateMany({
       where: { testBook: c.id, sandbox: true, status: 'queued' },
       data: { status: 'cancelled', ended: new Date(), error: 'Книга удалена.' },
@@ -242,14 +238,35 @@ export async function testDecision(
     return;
   }
   const story = await load(tx, c.id);
-  if (c.revision && c.revision !== (story.revision ?? story.id))
-    throw new AdmissionError('Кандидат изменился. Откройте книгу заново.');
-  if (!story.candidate) throw new AdmissionError('Кандидат недоступен.');
+  if (
+    !story.candidate?.text.trim() ||
+    !story.chapters.length ||
+    story.chapters.some((chapter) => chapter.id === story.candidate?.id)
+  )
+    throw new AdmissionError('Кандидат недоступен.');
   const { id, text } = story.candidate;
   if (c.choice === 'accept') {
+    // Удаление истории очищает текст, но сохраняет связь с вызовом.
+    const source = await tx.aiCall.findFirst({
+      where: {
+        id,
+        testBook: c.id,
+        sandbox: true,
+        background: false,
+        status: 'succeeded',
+        snapshot: { path: ['scenario'], equals: 'rewrite' },
+      },
+      select: { result: true },
+    });
+    if (
+      !source ||
+      (source.result !== null && source.result !== text) ||
+      story.candidate.memory
+    )
+      throw new AdmissionError('Кандидат повреждён. Проверьте историю тестов.');
     story.chapters.splice(-1, 1, story.candidate);
     await enable(tx, id, text);
-  } else await cancel(tx, id);
+  } else await cancel(tx, id, c.id);
   delete story.candidate;
   await save(tx, story);
 }

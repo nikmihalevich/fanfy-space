@@ -26,6 +26,9 @@ function failureMessage(error: unknown) {
   if (!(error instanceof AuthoringRequestError) || error.status >= 500)
     return 'uncertain';
   switch (error.code) {
+    case 'AI_TRUNCATED':
+    case 'AI_EMPTY':
+    case 'AI_REFUSED':
     case 'AI_CONTEXT':
     case 'AI_MODEL':
     case 'AI_PAUSED':

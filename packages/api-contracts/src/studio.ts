@@ -111,7 +111,7 @@ export const studioCommand = z.strictObject({
     }),
     z.strictObject({
       type: z.literal('testDecision'),
-      revision: z.uuid().optional(),
+      revision: z.uuid(),
       id: z.uuid(),
       choice: z.enum(['accept', 'reject', 'remove']),
     }),
@@ -176,6 +176,7 @@ export const studioState = z.strictObject({
   moreStories: z.boolean().optional(),
   moreTests: z.boolean().optional(),
   readyRoutes: count.optional(),
+  memoryIssue: z.string().optional(),
   verifiedRoutes: count.optional(),
   historical: z.boolean().optional(),
   books: z.array(notebook).optional(),

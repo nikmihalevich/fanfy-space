@@ -16,6 +16,7 @@ import {
   cleanup,
   control,
   deliver,
+  expenseReference,
   lock,
   unavailable,
   type Tx,
@@ -23,6 +24,7 @@ import {
 import { configured, seal, unlock } from './vault.js';
 import { units } from './money.js';
 import { activate } from './first.js';
+import { outputReason } from './diagnostics.js';
 import { planTest, testDecision } from './test-stories.js';
 import { edit } from './notebooks.js';
 
@@ -272,7 +274,7 @@ async function reconcile(db: PrismaClient) {
     >`
       SELECT c.id,c.provider,c.external,c."sealedExpense",p.sealed,c.ceiling,c.checks FROM "AiCall" c
       JOIN "AiProvider" p ON p.id=c.provider
-      WHERE c.status='unknown' AND c.actual IS NULL
+      WHERE c.status IN ('unknown','succeeded') AND c.actual IS NULL
       AND (c."sealedExpense" IS NOT NULL OR c.external ~ '^gen[-_][a-zA-Z0-9_-]{1,124}$')
       AND c.checks<3 AND p.sealed IS NOT NULL AND NOT p.removing
       AND coalesce(c."checkedCost",c.ended)<=clock_timestamp()-
@@ -281,11 +283,17 @@ async function reconcile(db: PrismaClient) {
     const jobs = [];
     for (const row of rows) {
       const key = unlock(row.provider, row.sealed);
-      const external =
-        row.external ?? unlock(`expense:${row.id}`, row.sealedExpense);
+      const external = expenseReference(row);
       if (!key || !external) continue;
-      await tx.$executeRaw`UPDATE "AiCall" SET checks=checks+1,"checkedCost"=clock_timestamp() WHERE id=${row.id}::uuid`;
-      jobs.push({ ...row, key, reference: external });
+      const [attempt] = await tx.$queryRaw<
+        { checkedCost: Date }[]
+      >`UPDATE "AiCall" SET checks=checks+1,"checkedCost"=clock_timestamp() WHERE id=${row.id}::uuid RETURNING "checkedCost"`;
+      jobs.push({
+        ...row,
+        key,
+        reference: external,
+        checkedCost: attempt!.checkedCost,
+      });
     }
     return jobs;
   });
@@ -295,23 +303,48 @@ async function reconcile(db: PrismaClient) {
       .catch(() => null);
     await db.$transaction(async (tx) => {
       await lock(tx);
+      // Очистка могла зашифровать ссылку во время GET. Проверяем её смысл
+      // и фиксируем именно прочитанную форму и попытку в условии записи.
+      const current = await tx.aiCall.findUnique({
+        where: { id: job.id },
+        select: {
+          id: true,
+          external: true,
+          sealedExpense: true,
+          status: true,
+          error: true,
+        },
+      });
+      if (
+        !current ||
+        expenseReference(current) !== job.reference ||
+        (current.status !== 'unknown' && current.status !== 'succeeded')
+      )
+        return;
       const changed = await tx.aiCall.updateMany({
         where: {
           id: job.id,
-          external: job.external,
-          sealedExpense: job.sealedExpense,
+          provider: job.provider,
+          checks: job.checks + 1,
+          checkedCost: job.checkedCost,
+          external: current.external,
+          sealedExpense: current.sealedExpense,
           actual: null,
-          status: 'unknown',
+          status: current.status,
         },
         data: {
           actual,
+          external: actual === null ? undefined : null,
           sealedExpense: actual === null ? undefined : null,
-          error:
-            actual === null
+          error: outputReason(current.error)
+            ? current.error
+            : actual === null
               ? job.checks === 2
                 ? 'Три проверки истории завершены без подтверждения. Резерв сохранён.'
                 : `Проверка истории ${job.checks + 1} из 3: расход не подтверждён. Резерв сохранён.`
-              : 'Расход подтверждён по истории. Результат не применён.',
+              : current.status === 'succeeded'
+                ? null
+                : 'Расход подтверждён по истории. Результат не применён.',
         },
       });
       if (changed.count && actual !== null && actual > job.ceiling)
@@ -326,7 +359,7 @@ export async function maintain(db: PrismaClient) {
   await reconcile(db);
   // expires нужен для повторного резерва при позднем принятии кандидата.
   await db.$executeRaw`UPDATE "AiCall" SET received=NULL,finish=NULL,deadline=NULL,
-    external=CASE WHEN actual IS NULL AND status='unknown' THEN external END,
+    external=CASE WHEN actual IS NULL AND status IN ('unknown','succeeded') THEN external END,
     "sealedExpense"=CASE WHEN actual IS NULL THEN "sealedExpense" END
     WHERE ended<=clock_timestamp()-interval '90 days' AND
       (received IS NOT NULL OR finish IS NOT NULL OR deadline IS NOT NULL
@@ -336,7 +369,7 @@ export async function maintain(db: PrismaClient) {
       await lock(tx);
       const rows = await tx.$queryRaw<
         { id: string; external: string }[]
-      >`SELECT id,external FROM "AiCall" WHERE status='unknown' AND actual IS NULL AND external IS NOT NULL AND ended<=clock_timestamp()-interval '90 days' ORDER BY ended LIMIT 100 FOR UPDATE`;
+      >`SELECT id,external FROM "AiCall" WHERE status IN ('unknown','succeeded') AND actual IS NULL AND external IS NOT NULL AND "sealedExpense" IS NULL AND ended<=clock_timestamp()-interval '90 days' ORDER BY ended LIMIT 100 FOR UPDATE`;
       for (const row of rows)
         await tx.aiCall.update({
           where: { id: row.id },

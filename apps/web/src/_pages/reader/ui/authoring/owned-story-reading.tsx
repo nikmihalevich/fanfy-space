@@ -26,12 +26,11 @@ export function OwnedStoryReading(props: OwnedReaderProps) {
       navigation={reader.navigation}
       headerExtra={
         <>
-          {operation?.aiReason && <p role="status">{t(operation.aiReason)}</p>}
-          {workspace.rewrite?.operation?.aiReason && (
-            <p role="status">{t(workspace.rewrite.operation.aiReason)}</p>
-          )}
           {story.aiConsent?.processing && (
             <span role="status">Подготовка памяти книги…</span>
+          )}
+          {story.aiConsent?.memoryFailed && (
+            <p role="status">{t('memoryFailed')}</p>
           )}
           {story.aiConsent && (
             <Button
@@ -119,6 +118,7 @@ export function OwnedStoryReading(props: OwnedReaderProps) {
           />
           <AuthoringPanel
             panel={reader.panel}
+            reason={reader.reason}
             storyId={story.id}
             latestId={latest.id}
             refresh={refresh}

@@ -133,7 +133,7 @@ export function useOwnedReader({
     nextNumber: workspace.nextChapterNumber,
   });
   const future =
-    operation && (isActive(operation) || operation.status === 'failed')
+    operation && isActive(operation)
       ? [
           {
             id: operation.id,
@@ -161,7 +161,17 @@ export function useOwnedReader({
         ...future,
       ],
     },
-    navigation: { ...navigation, requestedChapterId },
+    navigation: {
+      ...navigation,
+      requestedChapterId:
+        waiting && operation?.status === 'failed'
+          ? latest.id
+          : requestedChapterId,
+    },
+    reason:
+      panel.kind === 'form' && panel.mode === 'rewrite'
+        ? rewriteOperation?.aiReason
+        : operation?.aiReason,
     pendingCandidate,
     decision,
     settling,

@@ -749,20 +749,36 @@ export class AuthoringService {
   story(secret: string, id: string) {
     return this.authenticated(secret, async (transaction, account) => {
       const story = await this.ownedStory(transaction, account.id, id);
-      return savedStorySchema.parse({
-        ...((await this.externalFirstEnabled(transaction)) ||
+      const last = story.chapters.at(-1)!;
+      const required = await this.externalFirstEnabled(transaction);
+      const aiConsent =
+        required ||
         (await transaction.aiConsent.count({
           where: { subject: id, accountId: account.id, granted: true },
         }))
-          ? {
-              aiConsent: await consent(
-                transaction,
-                account.id,
-                id,
-                await this.externalFirstEnabled(transaction),
-              ),
-            }
-          : {}),
+          ? await consent(transaction, account.id, id, required)
+          : undefined;
+      const memory =
+        aiConsent && !aiConsent.processing
+          ? await transaction.aiCall.findFirst({
+              where: {
+                storyId: id,
+                chapterId: last.id,
+                textVersion: last.textVersion,
+                background: true,
+                preparation: false,
+              },
+              orderBy: { createdAt: 'desc' },
+              select: { status: true },
+            })
+          : null;
+      return savedStorySchema.parse({
+        aiConsent: aiConsent && {
+          ...aiConsent,
+          memoryFailed:
+            !!memory &&
+            ['failed', 'unknown', 'cancelled'].includes(memory.status),
+        },
         currentTags: (await currentTags(transaction, [id])).get(id),
         id: story.id,
         input: story.input,

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { AuthoringRequestError } from '@/shared/api';
 import type {
   Provider,
   StudioCommand,
@@ -76,7 +77,9 @@ export function useStudio(
       else {
         refresh();
         setError(
-          'Не удалось подтвердить изменение. Обновите данные и проверьте журнал перед повтором.',
+          e instanceof AuthoringRequestError && e.status === 409
+            ? 'Не удалось подтвердить изменение: версия устарела. Обновите данные и проверьте текущую версию перед выбором.'
+            : 'Не удалось подтвердить изменение. Обновите данные и проверьте журнал перед повтором.',
         );
       }
       return false;

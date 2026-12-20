@@ -45,10 +45,10 @@ export const formCopy = {
     'Não foi possível salvar',
   ],
   generationFailed: [
-    'Первая глава не создана. Резерв возвращён, ввод сохранён; можно исправить форму или явно повторить попытку.',
-    'The first chapter failed. Your reservation was released and input saved. Edit the form or explicitly try again.',
-    'No se creó el primer capítulo. Se devolvió la reserva y se guardaron los datos. Edita o reintenta.',
-    'O primeiro capítulo não foi criado. A reserva foi devolvida e os dados salvos. Edite ou tente novamente.',
+    'Первая глава не создана. Резерв возвращён, ввод сохранён.',
+    'The first chapter failed. Your reservation was released and input saved.',
+    'No se creó el primer capítulo. Se devolvió la reserva y se guardaron los datos.',
+    'O primeiro capítulo não foi criado. A reserva foi devolvida e os dados salvos.',
   ],
   conflict: [
     'Форма изменена в другом браузере',

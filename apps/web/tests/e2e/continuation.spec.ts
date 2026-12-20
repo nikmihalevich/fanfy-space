@@ -233,6 +233,7 @@ test('продолжение: технический неуспех сохран
   await expect(page.getByLabel('Что произойдёт дальше?')).toHaveValue(
     'Дойти до маяка.',
   );
+  await expect(page.getByText('Глав: 1', { exact: true })).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Продолжить историю', exact: true }),
   ).toBeEnabled();

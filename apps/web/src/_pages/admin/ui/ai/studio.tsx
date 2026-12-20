@@ -132,7 +132,11 @@ function Owner(props: Context & { refresh: () => void; studio: StudioState }) {
         ))}
       </nav>
       <div className={`${rowStyle} justify-between`}>
-        {done < steps.length && (
+        {done === steps.length ? (
+          <span className="text-sm font-medium">
+            Проверены все сценарии · 4/4
+          </span>
+        ) : (
           <Button
             variant="ghost"
             aria-expanded={!hidden}
@@ -161,17 +165,42 @@ function Owner(props: Context & { refresh: () => void; studio: StudioState }) {
         </Button>
       </div>
       {!hidden && done < steps.length && (
-        <ol className={`${rowStyle} text-xs`}>
+        <ol className="grid gap-1 rounded-xl border border-border p-2 text-sm sm:grid-cols-2 xl:flex xl:flex-wrap">
           {steps.map(([name, tab, ready], i) => (
-            <li key={name}>
-              <AdminLink href={href(tab)} className={anchor}>
+            <li
+              key={name}
+              className={ready ? 'text-muted-foreground' : 'font-medium'}
+            >
+              <AdminLink href={href(tab)} className={`${anchor} max-w-full`}>
                 {ready ? '✓' : `${i + 1}.`} {name}
               </AdminLink>
             </li>
           ))}
         </ol>
       )}
-      {workspace.error && <p role="alert">{workspace.error}</p>}
+      <p className="text-sm text-muted-foreground">
+        {studio.bookLimit
+          ? 'Авторский режим включён'
+          : 'Авторский режим выключен'}
+        {studio.paused ? ' · все генерации на паузе' : ''}
+        {studio.providers
+          .filter((p) => p.paused && p.suffix)
+          .map((p) => ` · ${providers[p.id].name} на паузе`)}
+      </p>
+      {studio.memoryIssue && (
+        <div
+          role="status"
+          className="rounded-xl border border-border p-3 text-sm [overflow-wrap:anywhere]"
+        >
+          {studio.memoryIssue}{' '}
+          <AdminLink className={anchor} href="/admin/prompts/?scenario=memory">
+            Открыть промпт памяти →
+          </AdminLink>
+        </div>
+      )}
+      {workspace.error && workspace.error !== studio.memoryIssue && (
+        <p role="alert">{workspace.error}</p>
+      )}
       {section === 'providers' && <Providers {...workspace} />}
       {section === 'models' && <Models {...workspace} />}
       {section === 'testing' && (

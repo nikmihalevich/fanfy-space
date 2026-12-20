@@ -35,12 +35,25 @@ export function simulate(t) {
     if (pathname === '/api/v1/credits')
       return Response.json({ data: { total_credits: 5, total_usage: 2 } });
     if (pathname === '/api/v2/balance') return Response.json({ amount: '300' });
-    if (pathname === '/api/v1/history/generations/gen-123') {
+    if (
+      pathname === '/api/v1/history/generations/gen-123' ||
+      (router && pathname === '/api/v1/generation')
+    ) {
+      assert.equal(options.method, 'GET');
       mock.reads = (mock.reads ?? 0) + 1;
       mock.readStarted?.resolve();
       if (mock.readGate) await mock.readGate;
+      if (router && mock.history)
+        return Response.json({
+          data: { id: 'gen-123', total_cost: '0.00006', ...mock.expense },
+        });
       return mock.history
-        ? Response.json({ id: 'gen-123', status: 'completed', cost: '0.00006' })
+        ? Response.json({
+            id: 'gen-123',
+            status: 'completed',
+            cost: '0.00006',
+            ...mock.expense,
+          })
         : new Response(null, { status: 503 });
     }
     if (pathname === '/api/v1/models')
@@ -78,22 +91,25 @@ export function simulate(t) {
         ],
       });
     assert.equal(pathname, '/api/v1/chat/completions');
+    assert.equal(options.method, 'POST');
     mock.calls.push(JSON.parse(options.body));
     mock.started?.resolve();
     if (mock.wait) await mock.wait;
     if (mock.timeout) throw new Error(auth);
+    const body = mock.calls.at(-1);
     return Response.json({
       id: 'gen-123',
       choices: [
         {
-          finish_reason: mock.finish,
-          message: { content: mock.reply?.(mock.calls.at(-1)) ?? mock.content },
+          finish_reason: mock.finishFor?.(body) ?? mock.finish,
+          message: { content: mock.reply?.(body) ?? mock.content },
         },
       ],
       usage: {
         prompt_tokens: 40,
         completion_tokens: 10,
         [router ? 'cost' : 'cost_rub']: mock.noCost ? undefined : 0.00006,
+        ...mock.usage,
       },
     });
   });

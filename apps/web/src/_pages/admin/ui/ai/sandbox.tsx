@@ -5,6 +5,7 @@ import {
   covered,
   missingChapters,
   memoryInput,
+  includesChapter,
   testStep,
   type TestStory,
   experiment,
@@ -476,6 +477,9 @@ export function Sandbox({
       ? 'Включите последнюю память и все пропущенные главы целиком, без повторов.'
       : '') ||
     next?.blocks[0] ||
+    (next && !includesChapter(next)
+      ? 'В промпт памяти не попала новая глава. Проверьте условия вокруг {{new_chapter}}.'
+      : '') ||
     (cycle &&
       x.scenario !== 'memory' &&
       (!memory
@@ -549,7 +553,7 @@ export function Sandbox({
           <Button
             variant="outline"
             aria-expanded={browse.row?.id === b.id}
-            className="h-auto break-all whitespace-normal"
+            className="h-auto min-w-0 justify-start text-left [overflow-wrap:anywhere] whitespace-normal"
             onClick={() => browse.open(browse.row?.id === b.id ? '' : b.id)}
           >
             Тестовая книга · {b.title || 'Без названия'} · глав: {b.count}
@@ -608,7 +612,11 @@ export function Sandbox({
           </div>
         )}
       {browse.story.data?.stories?.map((b) => (
-        <details key={b.id} className={panel} open>
+        <details
+          key={b.id}
+          className={`${panel} [overflow-wrap:anywhere]`}
+          open
+        >
           <summary className={disclosure}>
             Главы и память · {b.data.title || 'Без названия'}
           </summary>
@@ -793,7 +801,11 @@ export function Sandbox({
               {providers[m.provider].unit}.
             </p>
           )}
-          {calls.some((c) => c.status === 'unknown' && c.actual === null) && (
+          {calls.some(
+            (c) =>
+              (c.status === 'unknown' || c.status === 'succeeded') &&
+              c.actual === null,
+          ) && (
             <p role="status">
               Есть неподтверждённый расход. Повторный запуск оплачивается
               отдельно.
@@ -866,134 +878,138 @@ export function Sandbox({
       </div>
       <Dialog open={history} onOpenChange={show}>
         <DialogContent placement="right" title="История тестов">
-          <div className={rowStyle}>
+          <div className="space-y-3 px-4 pb-5 text-sm [overflow-wrap:anywhere] sm:px-5">
+            <div className={rowStyle}>
+              <Button
+                variant="outline"
+                aria-pressed={browse.favorites}
+                onClick={() => {
+                  browse.page(0);
+                  browse.filter(!browse.favorites);
+                }}
+              >
+                Избранное
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={!browse.historyPage}
+                onClick={() => browse.page(browse.historyPage - 1)}
+              >
+                Назад
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={!browse.summary.moreTests}
+                onClick={() => browse.page(browse.historyPage + 1)}
+              >
+                Дальше
+              </Button>
+            </div>
+            {browse.list.loading ? (
+              <p role="status">Обновляем историю…</p>
+            ) : browse.list.error ? (
+              <Button onClick={browse.list.retry}>
+                Не удалось загрузить историю · Повторить
+              </Button>
+            ) : (
+              !browse.summary.calls.length && <p>Тестов пока нет.</p>
+            )}
             <Button
-              variant="outline"
-              aria-pressed={browse.favorites}
+              disabled={selected.length !== 2}
               onClick={() => {
-                browse.page(0);
-                browse.filter(!browse.favorites);
+                compareMode(true);
+                show(false);
+                result(true);
               }}
             >
-              Избранное
+              Сравнить два теста
             </Button>
-            <Button
-              variant="ghost"
-              disabled={!browse.historyPage}
-              onClick={() => browse.page(browse.historyPage - 1)}
-            >
-              Назад
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={!browse.summary.moreTests}
-              onClick={() => browse.page(browse.historyPage + 1)}
-            >
-              Дальше
-            </Button>
-          </div>
-          {browse.list.loading ? (
-            <p role="status">Обновляем историю…</p>
-          ) : browse.list.error ? (
-            <Button onClick={browse.list.retry}>
-              Не удалось загрузить историю · Повторить
-            </Button>
-          ) : (
-            !browse.summary.calls.length && <p>Тестов пока нет.</p>
-          )}
-          <Button
-            disabled={selected.length !== 2}
-            onClick={() => {
-              compareMode(true);
-              show(false);
-              result(true);
-            }}
-          >
-            Сравнить два теста
-          </Button>
-          {browse.summary.calls.map((c) => (
-            <article
-              className="space-y-2 border-b border-border py-3"
-              key={c.id}
-            >
-              <p>
-                {date(c.createdAt)} · {c.scenario ? names[c.scenario] : 'Тест'}{' '}
-                · {c.tariff?.name} · {providers[c.provider].name}
-              </p>
-              <div className={rowStyle}>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    select([c.id]);
-                    compareMode(false);
-                    show(false);
-                    result(true);
-                  }}
-                >
-                  Просмотр
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    if (!current?.test || c.id !== current.id) {
+            {browse.summary.calls.map((c) => (
+              <article
+                className="space-y-2 border-b border-border py-3"
+                key={c.id}
+              >
+                <p className="font-medium">
+                  {c.scenario ? names[c.scenario] : 'Тест'} · {c.tariff?.name} ·{' '}
+                  {providers[c.provider].name}
+                </p>
+                <p className="text-muted-foreground">{date(c.createdAt)}</p>
+                {c.error && <p>{c.error}</p>}
+                <div className={rowStyle}>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
                       select([c.id]);
                       compareMode(false);
-                      return;
+                      show(false);
+                      result(true);
+                    }}
+                  >
+                    Просмотр
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      if (!current?.test || c.id !== current.id) {
+                        select([c.id]);
+                        compareMode(false);
+                        return;
+                      }
+                      set(current.test);
+                      setBook(undefined);
+                      restore(crypto.randomUUID());
+                      select([c.id]);
+                      compareMode(false);
+                      show(false);
+                      result(false);
+                    }}
+                  >
+                    {current?.id === c.id
+                      ? 'Восстановить'
+                      : 'Загрузить настройки'}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    aria-pressed={selected.includes(c.id)}
+                    onClick={() =>
+                      select(
+                        selected.includes(c.id)
+                          ? selected.filter((v) => v !== c.id)
+                          : [...selected.slice(-1), c.id],
+                      )
                     }
-                    set(current.test);
-                    setBook(undefined);
-                    restore(crypto.randomUUID());
-                    select([c.id]);
-                    compareMode(false);
-                    show(false);
-                    result(false);
-                  }}
-                >
-                  {current?.id === c.id
-                    ? 'Восстановить'
-                    : 'Загрузить настройки'}
-                </Button>
-                <Button
-                  variant="ghost"
-                  aria-pressed={selected.includes(c.id)}
-                  onClick={() =>
-                    select(
-                      selected.includes(c.id)
-                        ? selected.filter((v) => v !== c.id)
-                        : [...selected.slice(-1), c.id],
-                    )
-                  }
-                >
-                  {selected.includes(c.id) ? '✓ ' : ''}К сравнению
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() =>
-                    w.send({
-                      type: 'history',
-                      id: c.id,
-                      action: c.favorite ? 'unfavorite' : 'favorite',
-                    })
-                  }
-                >
-                  {c.favorite ? 'Из избранного' : 'В избранное'}
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    if (confirm('Удалить тест из истории?'))
-                      void w.send({
+                  >
+                    {selected.includes(c.id) ? '✓ ' : ''}К сравнению
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      w.send({
                         type: 'history',
                         id: c.id,
-                        action: 'delete',
-                      });
-                  }}
-                >
-                  Удалить
-                </Button>
-              </div>
-            </article>
-          ))}
+                        action: c.favorite ? 'unfavorite' : 'favorite',
+                      })
+                    }
+                  >
+                    {c.favorite ? 'Из избранного' : 'В избранное'}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      if (confirm('Удалить тест из истории?'))
+                        void w.send({
+                          type: 'history',
+                          id: c.id,
+                          action: 'delete',
+                        });
+                    }}
+                  >
+                    Удалить
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

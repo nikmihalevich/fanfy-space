@@ -1,4 +1,8 @@
-import { configuration, scenarios } from '@fanfy/api-contracts/admin';
+import {
+  configuration,
+  scenarios,
+  firstMemoryIssue,
+} from '@fanfy/api-contracts/admin';
 import { AdmissionError, usage, type Tx } from './calls.js';
 import { resolvePrompt, validateModel } from './notebooks.js';
 import { units } from './money.js';
@@ -8,7 +12,8 @@ export async function readiness(tx: Tx, paused: boolean) {
     string,
     { provider: string; price: bigint; remaining: bigint }
   >();
-  let verifiedRoutes = 0;
+  const verified = new Set<string>();
+  let memoryIssue;
   for (const s of scenarios) {
     const active = await tx.aiRevision.findFirst({
       where: { scope: `route:${s}` },
@@ -18,11 +23,10 @@ export async function readiness(tx: Tx, paused: boolean) {
     const config = configuration.parse(active.payload);
     try {
       const { prompt, version } = await resolvePrompt(tx, s, config);
-      if (
-        s === 'memory' &&
-        !/{{\s*new_chapter\s*}}/.test(prompt.system + prompt.user)
-      )
-        continue;
+      if (s === 'memory') {
+        memoryIssue = firstMemoryIssue(prompt, config);
+        if (memoryIssue) continue;
+      }
       const { provider, info } = await validateModel(tx, config);
       const p = await tx.aiProvider.findUniqueOrThrow({
         where: { id: provider },
@@ -44,7 +48,7 @@ export async function readiness(tx: Tx, paused: boolean) {
         AND (c.favorite OR c.ended>now()-interval '90 days')
         AND c.test->>'scenario'=${s} AND c.test->'config'=${JSON.stringify(config)}::jsonb
         AND c.test->'prompt'=${JSON.stringify(prompt)}::jsonb LIMIT 1`;
-      if (hit) verifiedRoutes++;
+      if (hit) verified.add(s);
     } catch (error) {
       if (!(error instanceof AdmissionError)) throw error;
     }
@@ -58,7 +62,11 @@ export async function readiness(tx: Tx, paused: boolean) {
         r.price + memory.price > r.remaining
       )
         ready.delete(s);
+  const verifiedRoutes = [...ready.keys()].filter((s) =>
+    verified.has(s),
+  ).length;
   return {
+    memoryIssue,
     readyRoutes: ready.size,
     verifiedRoutes,
     tested: !paused && ready.size === 4 && verifiedRoutes === 4,

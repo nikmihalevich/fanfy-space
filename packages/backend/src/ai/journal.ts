@@ -8,9 +8,16 @@ import {
 import { amount, units } from './money.js';
 import { resolvePrompt } from './notebooks.js';
 import type { Tx } from './calls.js';
+import { diagnoses } from './diagnostics.js';
 
 const sql = Prisma.sql;
 export function journal(owner: boolean) {
+  const cases = Prisma.join(
+    [...diagnoses(owner)].map(
+      ([key, message]) => sql`WHEN ${key} THEN ${message}::text`,
+    ),
+    ' ',
+  );
   return sql`SELECT coalesce(c.id,g.id) id,coalesce(g."accountId",b."accountId") "accountId",
   coalesce(g."targetStoryId",b.id) "bookId",coalesce(g."createdAt",c."createdAt") "createdAt",
   CASE WHEN c.status='unknown' THEN c.status ELSE coalesce(g.status,c.status) END status,coalesce(g.kind,c.snapshot->'route'->>'scenario',c.snapshot->>'scenario',c.test->>'scenario','—') kind,
@@ -25,8 +32,14 @@ export function journal(owner: boolean) {
   CASE WHEN g.id IS NOT NULL THEN CASE g.status WHEN 'succeeded' THEN 'Списана 1' WHEN 'failed' THEN 'Возвращена 1' ELSE 'Резерв 1' END END charge,
   CASE WHEN c.background THEN coalesce(c."operationId",c."parentId") ELSE (SELECT m.id FROM "AiCall" m WHERE m.background AND NOT m.preparation AND (m."operationId"=c.id OR m."parentId"=c.id) ORDER BY m."createdAt" DESC LIMIT 1) END linked,
   ${owner ? sql`c.currency,trim_scale(c.actual::numeric/1000000000000)::text cost,trim_scale(c.ceiling::numeric/1000000000000)::text ceiling,` : sql``}
-  coalesce(CASE g."aiReason" WHEN 'AI_UNKNOWN' THEN 'Исход неизвестен. Не повторять автоматически.' WHEN 'AI_PAUSED' THEN 'Пауза генерации' WHEN 'AI_MODEL' THEN 'Модель недоступна или запрос отклонён' WHEN 'AI_CONTEXT' THEN 'Недостаточно контекста' WHEN 'AI_CONSENT' THEN 'Требуется актуальное согласие' WHEN 'AI_PREPARATION' THEN 'Достигнуто ограничение подготовки книги' END,
-  ${owner ? sql`coalesce(c.error,CASE WHEN g.status='failed' THEN 'GENERATION_FAILED' END)` : sql`CASE WHEN c.error IS NULL AND g.status='failed' THEN 'GENERATION_FAILED' WHEN c.error IS NULL THEN NULL WHEN c.status='unknown' THEN 'Исход неизвестен. Не повторять автоматически.' WHEN c.error LIKE '%подготовки книги%' THEN 'Ограничение подготовки книги' WHEN c.error LIKE '%согласие%' THEN 'Требуется актуальное согласие' WHEN c.error LIKE '%контекст%' THEN 'Недостаточно контекста' WHEN c.error LIKE 'Нарушена схема%' THEN 'Нарушена схема памяти' WHEN c.error LIKE '%обрезан%' THEN 'Ответ обрезан' WHEN c.error LIKE 'Отказ%' THEN 'Отказ модели' ELSE 'Запрос не выполнен. Обратитесь к владельцу.' END`}) AS error
+  coalesce(
+    CASE split_part(c.error,'. Расход неизвестен',1) ${cases} END,
+    CASE g."aiReason" ${cases} END,
+    CASE WHEN c.status='unknown' THEN ${owner ? 'Исход неизвестен. Не повторяйте запрос. Сверьте историю провайдера.' : 'Исход неизвестен. Не повторяйте запрос. Сообщите владельцу.'}::text
+      WHEN g.status='failed' AND c.id IS NULL THEN 'Генерация не завершена (GENERATION_FAILED). Проверьте состояние Worker.'
+      WHEN g.status='failed' OR c.status='failed' THEN 'Запрос не выполнен. Проверьте связанные вызовы.'
+      WHEN c.status='cancelled' THEN 'Вызов отменён. Проверьте состояние связанной операции.' END
+  ) AS error
   FROM "GenerationOperation" g FULL JOIN "AiCall" c ON c.id=g.id AND c."operationId"=g.id
   LEFT JOIN "Story" b ON b.id=c."storyId" OR b."operationId"=g.id`;
 }

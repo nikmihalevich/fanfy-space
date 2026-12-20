@@ -38,6 +38,7 @@ type ReadingResult = {
 };
 const poll = (value: ReadingResult) =>
   Boolean(
+    value.story?.aiConsent?.processing ||
     (value.operation &&
       ['queued', 'running'].includes(value.operation.status)) ||
     (value.continuation?.operation &&

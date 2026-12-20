@@ -20,8 +20,8 @@ export function Providers(work: Workspace) {
     <>
       {!work.studio.encrypted && (
         <p role="status">
-          Для шифрования ключей задайте отдельный секрет FNF_AI_MASTER_KEY на
-          сервере и перезапустите API.
+          Задайте одинаковый секрет FNF_AI_MASTER_KEY для API и Worker.
+          Перезапустите оба процесса.
         </p>
       )}
       <div className="grid gap-4 lg:grid-cols-2">

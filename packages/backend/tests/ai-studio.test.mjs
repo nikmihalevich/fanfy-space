@@ -38,6 +38,72 @@ const row = {
   supported_parameters: ['max_tokens'],
 };
 const pricing = { prompt: '0.0000004', completion: '0.0000012' };
+test('N1: подтверждение суммы в генерации и истории обоих адаптеров', async (t) => {
+  let usage;
+  const id = 'gen-qa';
+  const methods = { GET: 0, POST: 0 };
+  t.mock.method(globalThis, 'fetch', async (url, { method }) => {
+    methods[method]++;
+    if (method === 'POST')
+      return Response.json({
+        id,
+        usage,
+        choices: [{ finish_reason: 'stop', message: { content: 'Ответ' } }],
+      });
+    const history = { id, status: 'completed', ...usage };
+    return Response.json(
+      url.includes('openrouter') ? { data: history } : history,
+    );
+  });
+  const rub = adapter('polza', 'qa-token'),
+    usd = adapter('openrouter', 'qa-token');
+  const generate = async (api) => {
+    const result = await api.generate(
+      row.id,
+      { input: '0', output: '0' },
+      [],
+      1,
+      1000,
+    );
+    assert.equal(result.result, 'Ответ');
+    return result.actual;
+  };
+  const cases = [
+    [{ cost_rub: 0, cost: 0.03 }, null],
+    [{ cost_rub: 0.03, cost: 0 }, null],
+    [{ cost_rub: 0.02, cost: 0.03 }, null],
+    [{ cost_rub: '3e-2', cost: '0.030000' }, 30000000000n],
+    [{ cost_rub: '0.000000000001' }, 1n],
+    [{ cost: 0 }, 0n],
+    [{ cost_rub: 0 }, 0n],
+    [{ cost: '0.04', currency: 'RUB' }, 40000000000n],
+    [{ cost: 0, currency: 'USD' }, null],
+    [{ cost: 0, unit: 'credits' }, null],
+    [{}, null],
+    ...[null, false, '', -1, '1e-13', 'NaN', '9223372.036854775808'].flatMap(
+      (cost) => [
+        [{ cost, cost_rub: 0 }, null],
+        [{ cost_rub: cost, cost: 0 }, null],
+      ],
+    ),
+  ];
+  for (const [fields, expected] of cases) {
+    usage = fields;
+    assert.equal(await generate(rub), expected, JSON.stringify(fields));
+    assert.equal(await rub.expense(id), expected, JSON.stringify(fields));
+  }
+  usage = { cost_rub: 0, cost: '1e-12', total_cost: '0.02' };
+  assert.equal(await generate(usd), 1n);
+  assert.equal(await usd.expense(id), 20000000000n);
+  usage = { cost_rub: 0 };
+  assert.equal(await generate(usd), null);
+  assert.equal(await usd.expense(id), null);
+  usage = { cost: 0, total_cost: 0, currency: 'RUB' };
+  assert.equal(await generate(usd), null);
+  assert.equal(await usd.expense(id), null);
+  assert.equal(await rub.expense('../bad'), null);
+  assert.deepEqual(methods, { GET: cases.length + 3, POST: cases.length + 3 });
+});
 test('B3: обе единицы и оба источника обязаны подтверждать цену', () => {
   const rub = {
     currency: 'RUB',

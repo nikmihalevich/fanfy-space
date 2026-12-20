@@ -1279,10 +1279,30 @@ for (const viewport of [
         await expect(second.page.locator('#continuation-save')).toHaveText(
           'Сохранено',
         );
+        const conflict = page.getByRole('button', {
+          name: 'Загрузить актуальную версию',
+        });
+        const measure = async (event) =>
+          console.log(
+            'conflict:',
+            viewport.name,
+            event,
+            await page.locator('#continuation-save').innerText(),
+            await conflict.count(),
+            await instructions.boundingBox(),
+          );
+        await measure('before');
         await instructions.fill('Несохранённый местный ввод');
-        await expect(
-          page.getByRole('button', { name: 'Загрузить актуальную версию' }),
-        ).toBeVisible();
+        await measure('input');
+        try {
+          await expect(
+            page.getByRole('button', { name: 'Загрузить актуальную версию' }),
+          ).toBeVisible();
+        } finally {
+          await measure('save');
+          if (await conflict.count())
+            console.log('conflict:', await conflict.boundingBox());
+        }
         await page
           .getByRole('button', { name: 'Загрузить актуальную версию' })
           .click();

@@ -508,6 +508,7 @@ test('просмотр книги сохраняет прокрутку табл
   await expect(page).toHaveURL(/books\/\?sort=oldest$/);
   console.log('R5', before, await geometry());
   expect(await position()).toBe(top);
+  await expect(button).toBeFocused();
 });
 
 test('быстрый просмотр: связанные записи, возврат к строке и отзыв доступа', async ({

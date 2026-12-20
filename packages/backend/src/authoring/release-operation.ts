@@ -1,4 +1,5 @@
 import { lock, type Tx } from '../ai/calls.js';
+import { failureReason } from '../ai/diagnostics.js';
 
 export async function releaseCalls(tx: Tx, operationId: string) {
   await lock(tx);
@@ -35,25 +36,13 @@ export async function releaseOperation(
     where: { OR: [{ operationId: id }, { parentId: id, preparation: true }] },
     select: { status: true, error: true },
   });
-  const aiReason = calls.some((c) => c.status === 'unknown')
-    ? 'AI_UNKNOWN'
-    : calls.some((c) => c.error === 'Генерация приостановлена.')
-      ? 'AI_PAUSED'
-      : calls.some((c) => c.error?.includes('подготовки книги'))
-        ? 'AI_PREPARATION'
-        : calls.some((c) => c.error?.includes('согласие'))
-          ? 'AI_CONSENT'
-          : calls.some((c) => c.error?.includes('контекст'))
-            ? 'AI_CONTEXT'
-            : null;
   const changed = await transaction.generationOperation.updateMany({
     where: { id, accountId, status: { in: ['queued', 'running'] } },
     data: {
       status: 'failed',
       completedAt: new Date(),
       failure,
-      aiReason:
-        active.aiReason ?? aiReason ?? (calls.length ? 'AI_MODEL' : null),
+      aiReason: active.aiReason ?? failureReason(calls),
     },
   });
   if (!changed.count)

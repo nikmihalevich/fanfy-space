@@ -1,4 +1,5 @@
 import type { AiReason } from '@fanfy/api-contracts/authoring';
+import { outputReason } from './diagnostics.js';
 import {
   modelInfo,
   memoryFacts,
@@ -41,7 +42,7 @@ export async function usage(tx: Tx, provider: string) {
   >`
     SELECT coalesce(sum(actual),0)::bigint spent,
       coalesce(sum(ceiling) FILTER(WHERE status IN ('queued','running')),0)::bigint held,
-      coalesce(sum(ceiling) FILTER(WHERE status='unknown' AND actual IS NULL),0)::bigint unknown,
+      coalesce(sum(ceiling) FILTER(WHERE status IN ('unknown','succeeded') AND actual IS NULL),0)::bigint unknown,
       coalesce(sum(coalesce(actual,ceiling)) FILTER(WHERE sandbox),0)::bigint test
     FROM "AiCall" WHERE provider=${provider} AND status<>'cancelled'
       AND (coalesce(sent,"createdAt")>=date_trunc('month',clock_timestamp(),'UTC') OR actual IS NULL)`;
@@ -366,6 +367,17 @@ export async function deliver(db: PrismaClient, id: string) {
   const complete = await invoke(ready);
   await db.$transaction(async (tx) => recordTest(tx, id, await complete(tx)));
 }
+export function expenseReference(call: {
+  id: string;
+  external: string | null;
+  sealedExpense: string | null;
+}) {
+  if (call.sealedExpense !== null)
+    return call.external === null
+      ? unlock(`expense:${call.id}`, call.sealedExpense)
+      : null;
+  return call.external;
+}
 export async function invoke(
   job: Extract<Awaited<ReturnType<typeof claim>>, { authorized: true }>,
 ) {
@@ -434,11 +446,12 @@ export async function invoke(
     await lock(tx);
     const ended = new Date(Date.now());
     const late = ended >= deadline;
-    const unknown = late || response.actual === null;
+    const usable = !late && !response.error && !!response.result;
+    const unknown = late || (!usable && response.actual === null);
     const exceeded = response.actual !== null && response.actual > job.ceiling;
     const error = late
       ? 'Таймаут'
-      : exceeded
+      : exceeded && !response.error
         ? 'Расход превысил резерв'
         : response.error;
     const changed = await tx.aiCall.updateMany({
@@ -448,9 +461,9 @@ export async function invoke(
         received,
         actual: response.actual,
         ended,
-        status: unknown ? 'unknown' : error ? 'failed' : 'succeeded',
+        status: usable ? 'succeeded' : unknown ? 'unknown' : 'failed',
         error:
-          response.actual === null
+          response.actual === null && !outputReason(error)
             ? `${error ?? 'Нет стоимости'}. Расход неизвестен, резерв сохранён. ${
                 'external' in response &&
                 response.external &&
@@ -459,7 +472,7 @@ export async function invoke(
                   : 'Нет ID для сверки.'
               }`
             : error,
-        result: !job.sandbox || unknown || error ? null : response.result,
+        result: job.sandbox && usable ? response.result : null,
       },
     });
     // Ответ может прийти уже после возврата главы. Сверяем только расход.
@@ -484,16 +497,37 @@ export async function invoke(
         },
       });
     }
-    if (!changed.count && response.actual !== null) {
-      await tx.aiCall.updateMany({
-        where: { id, status: 'unknown', actual: null },
-        data: {
-          actual: response.actual,
-          error: 'Поздний ответ. Расход подтверждён.',
-        },
-      });
+    let recorded = changed.count;
+    if (!recorded && response.actual !== null) {
+      const current = await tx.aiCall.findUnique({ where: { id } });
+      if (
+        !current ||
+        ((current.external !== null || current.sealedExpense !== null) &&
+          (!('external' in response) ||
+            !response.external ||
+            expenseReference(current) !== response.external))
+      )
+        return null;
+      recorded = (
+        await tx.aiCall.updateMany({
+          where: {
+            id,
+            provider: p.id,
+            status: 'unknown',
+            actual: null,
+            external: current.external,
+            sealedExpense: current.sealedExpense,
+          },
+          data: {
+            actual: response.actual,
+            sealedExpense: null,
+            external: null,
+            error: 'Поздний ответ. Расход подтверждён.',
+          },
+        })
+      ).count;
     }
-    if (exceeded || (changed.count && error === invalid)) {
+    if (recorded && (exceeded || error === invalid)) {
       await tx.aiProvider.updateMany({
         where: { id: p.id, ...(!exceeded ? { sealed: p.sealed } : {}) },
         data: {
@@ -503,7 +537,7 @@ export async function invoke(
       });
     }
     await cleanup(tx);
-    return changed.count && !unknown && !error ? response.result : null;
+    return changed.count && usable ? response.result : null;
   };
 }
 export async function recover(db: PrismaClient) {

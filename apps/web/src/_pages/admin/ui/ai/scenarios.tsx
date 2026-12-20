@@ -463,6 +463,12 @@ export function Scenarios(w: Lab) {
             ? 'Проверить и обновить лимит'
             : 'Проверить и включить платную генерацию'}
         </Button>
+        {w.studio.memoryIssue && w.error === w.studio.memoryIssue && (
+          <p role="alert" className="mt-2 text-sm">
+            Изменения не применены. Исправьте промпт памяти перед включением или
+            обновлением лимита.
+          </p>
+        )}
       </div>
       {scenarios.map((s) => {
         const b = w.studio.books?.find((v) => v.scenario === s),

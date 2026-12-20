@@ -153,6 +153,30 @@ export const continuationCopy = {
     'Tu cuenta ya tiene una generación activa. Espera a que termine.',
     'Sua conta já tem uma geração ativa. Aguarde a conclusão.',
   ],
+  memoryFailed: [
+    'Глава сохранена, но память книги не обновилась. Не создавайте главу повторно. Если продолжение недоступно, обратитесь в поддержку.',
+    'Chapter saved, but memory was not updated. Do not regenerate. Contact support if you cannot continue.',
+    'Capítulo guardado sin actualizar la memoria. No lo regeneres. Contacta con soporte si no puedes continuar.',
+    'Capítulo salvo sem atualizar a memória. Não gere novamente. Contate o suporte se não conseguir continuar.',
+  ],
+  AI_TRUNCATED: [
+    'Ответ обрезан: достигнут лимит длины. Обратитесь в поддержку. Глава не списана.',
+    'Output length limit reached. Contact support. No chapter charged.',
+    'Se alcanzó el límite de respuesta. Contacta con soporte. Sin cargo.',
+    'Limite de resposta atingido. Contate o suporte. Sem cobrança.',
+  ],
+  AI_EMPTY: [
+    'Модель вернула пустой ответ. Обратитесь в поддержку. Глава не списана.',
+    'Empty model response. Contact support. No chapter charged.',
+    'Respuesta vacía. Contacta con soporte. Sin cargo.',
+    'Resposta vazia. Contate o suporte. Sem cobrança.',
+  ],
+  AI_REFUSED: [
+    'Модель отклонила запрос. Пересмотрите пожелания. Глава не списана.',
+    'The model declined. Review your instructions. No chapter charged.',
+    'El modelo rechazó la solicitud. Revisa las instrucciones. Sin cargo.',
+    'O modelo recusou o pedido. Revise as instruções. Sem cobrança.',
+  ],
   AI_CONTEXT: [
     'Не хватает контекста книги. Обратитесь в поддержку. Глава не списана.',
     'Insufficient context. Contact support. No chapter charged.',
@@ -160,10 +184,10 @@ export const continuationCopy = {
     'Contexto insuficiente. Contate o suporte. Sem cobrança.',
   ],
   AI_MODEL: [
-    'Модель недоступна. Попробуйте позже. Глава не списана.',
-    'Model unavailable. Try later. No chapter charged.',
-    'Modelo no disponible. Inténtalo más tarde. Sin cargo.',
-    'Modelo indisponível. Tente mais tarde. Sem cobrança.',
+    'Модель недоступна. Обратитесь в поддержку. Глава не списана.',
+    'Model unavailable. Contact support. No chapter charged.',
+    'Modelo no disponible. Contacta con soporte. Sin cargo.',
+    'Modelo indisponível. Contate o suporte. Sem cobrança.',
   ],
   AI_PAUSED: [
     'Генерация приостановлена. Дождитесь возобновления. Глава не списана.',
@@ -184,10 +208,10 @@ export const continuationCopy = {
     'Limite de preparação. Contate o suporte. Sem cobrança.',
   ],
   AI_UNKNOWN: [
-    'Ответ не подтверждён. Проверьте историю перед повтором. Глава не списана.',
-    'Response unconfirmed. Check history first. No chapter charged.',
-    'Respuesta sin confirmar. Revisa el historial. Sin cargo.',
-    'Resposta não confirmada. Confira o histórico. Sem cobrança.',
+    'Исход запроса неизвестен. Не повторяйте запрос, обратитесь в поддержку. Глава не списана.',
+    'Outcome unknown. Do not retry. Contact support. No chapter charged.',
+    'Resultado desconocido. No repitas la solicitud. Contacta con soporte. Sin cargo.',
+    'Resultado desconhecido. Não repita o pedido. Contate o suporte. Sem cobrança.',
   ],
   aiUnavailable: [
     'Генерация временно недоступна. Проверьте согласие на ИИ и дождитесь подготовки памяти. Если главы не помещаются целиком, обратитесь в поддержку. Глава не списана.',

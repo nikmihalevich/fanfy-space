@@ -131,6 +131,22 @@ export function memoryInput(x: Experiment, missing: number) {
     new_chapter: 'Глава',
   };
 }
+export function includesChapter(check: ReturnType<typeof assemble>) {
+  return [...check.parts.system, ...check.parts.user].some(
+    (p) => p.source === 'new_chapter',
+  );
+}
+export function firstMemoryIssue(prompt: Prompt, config: Configuration) {
+  const check = assemble({
+    scenario: 'memory',
+    prompt,
+    config,
+    data: { ...emptyData, new_chapter: 'Глава' },
+  });
+  if (!includesChapter(check))
+    return 'У первой главы ещё нет памяти. Вынесите {{new_chapter}} за пределы условий в промпте памяти и опубликуйте исправленную версию.';
+  return check.errors[0]?.reason ?? check.blocks[0];
+}
 export function covered(
   check: ReturnType<typeof assemble>,
   missing: number,

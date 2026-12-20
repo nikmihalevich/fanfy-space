@@ -13,6 +13,8 @@ import {
   modelInfo,
   emptyData,
   assemble,
+  includesChapter,
+  firstMemoryIssue,
   memoryFacts,
   covered,
   scenario as scenarioSchema,
@@ -205,11 +207,10 @@ export async function activate(tx: Tx, bookLimit: string) {
         throw new AdmissionError(
           `Увеличьте лимит на запрос, месяц или подготовку книги: ${provider}.`,
         );
-      if (
-        scenario === 'memory' &&
-        !prompt.user.concat(prompt.system).match(/{{\s*new_chapter\s*}}/)
-      )
-        throw new AdmissionError('Добавьте новую главу в промпт памяти.');
+      if (scenario === 'memory') {
+        const issue = firstMemoryIssue(prompt, config);
+        if (issue) throw new AdmissionError(issue, 'AI_CONTEXT');
+      }
     }
   }
   const data = {
@@ -342,10 +343,7 @@ export async function planFirst(tx: Tx, op: GenerationOperation) {
     if (
       check.errors.length ||
       check.blocks.length ||
-      (background &&
-        ![...check.parts.system, ...check.parts.user].some(
-          (p) => p.source === 'new_chapter',
-        )) ||
+      (background && !includesChapter(check)) ||
       (!ctx.legacy && !covered(check, ctx.missing, config)) ||
       (background &&
         check.input + routes.text.config.maxTokens + config.maxTokens >
@@ -872,9 +870,7 @@ async function claimMemory(tx: Tx, id: string, permit?: Date) {
     check.blocks.length ||
     test.data.previous.length !== missing ||
     !covered(check, missing, config) ||
-    ![...check.parts.system, ...check.parts.user].some(
-      (p) => p.source === 'new_chapter',
-    )
+    !includesChapter(check)
   )
     return cancel('Проверьте контекст и переменную новой главы.');
   await tx.aiCall.update({

@@ -23,6 +23,25 @@ export const issueOf = (e: unknown) =>
     : 'Поставщик временно недоступен. Повторите проверку.';
 export const invalid = 'Ключ недействителен. Замените ключ.';
 export const supportsExpense = (id: string) => /^gen[-_][\w-]{1,124}$/.test(id);
+// Сопоставляем только поля одного назначения в валюте конкретного API.
+function expenseAmount(
+  row: Record<string, unknown>,
+  router: boolean,
+  history = false,
+  envelope?: Record<string, unknown>,
+) {
+  const currency = router ? 'USD' : 'RUB';
+  for (const source of [row, envelope]) {
+    if (!source) continue;
+    for (const field of ['currency', 'cost_currency', 'unit', 'cost_unit'])
+      if (Object.hasOwn(source, field) && source[field] !== currency)
+        return null;
+  }
+  if (router) return units(history ? row.total_cost : row.cost);
+  if (!Object.hasOwn(row, 'cost_rub')) return units(row.cost);
+  const rub = units(row.cost_rub);
+  return Object.hasOwn(row, 'cost') && units(row.cost) !== rub ? null : rub;
+}
 const extras = new Set([
   'image',
   'audio',
@@ -268,12 +287,15 @@ export function adapter(provider: string, key: string) {
     async expense(id: string) {
       if (!supportsExpense(id) || id.includes(key)) return null;
       if (router) {
-        const row = fields((await request(`v1/generation?id=${id}`)).data);
-        return row.id === id ? units(row.total_cost) : null;
+        const raw = await request(`v1/generation?id=${id}`);
+        const row = fields(raw.data);
+        return row.id === id && !raw.error && !row.error
+          ? expenseAmount(row, true, true, raw)
+          : null;
       }
       const row = await request(`v1/history/generations/${id}`);
-      return row.id === id && row.status === 'completed'
-        ? units(row.cost)
+      return row.id === id && row.status === 'completed' && !row.error
+        ? expenseAmount(row, false, true)
         : null;
     },
     async generate(
@@ -310,9 +332,7 @@ export function adapter(provider: string, key: string) {
         deadline,
       );
       const usage = fields(raw.usage);
-      const actual = units(
-        router ? usage.cost : (usage.cost_rub ?? usage.cost),
-      );
+      const actual = expenseAmount(usage, router, false, raw);
       const choice = fields(Array.isArray(raw.choices) ? raw.choices[0] : null);
       const message = fields(choice.message);
       const content =
@@ -321,11 +341,11 @@ export function adapter(provider: string, key: string) {
         raw.error || choice.error
           ? 'Ошибка генерации'
           : choice.finish_reason === 'length'
-            ? 'Ответ обрезан'
+            ? 'AI_TRUNCATED'
             : message.refusal || choice.finish_reason !== 'stop'
-              ? 'Отказ или незавершённый ответ'
+              ? 'AI_REFUSED'
               : !content
-                ? 'Пустой ответ'
+                ? 'AI_EMPTY'
                 : null;
       return {
         actual,

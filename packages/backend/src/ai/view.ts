@@ -5,10 +5,12 @@ import {
 } from '@fanfy/api-contracts/admin';
 import { Prisma } from '../generated/prisma/client.js';
 import { readiness } from './readiness.js';
+import { sandboxDiagnosis } from './diagnostics.js';
 import { control, currentTariff, usage, type Tx } from './calls.js';
 import { amount } from './money.js';
 import { configured, unlock } from './vault.js';
 import { notebooks } from './notebooks.js';
+import { testRevision } from './test-stories.js';
 
 export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
   const full = [
@@ -200,7 +202,7 @@ export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
     modelId: c.modelId,
     provider: c.provider,
     status: c.status,
-    error: c.error,
+    error: sandboxDiagnosis(c),
     createdAt: c.createdAt,
     ms:
       c.sent && c.ended && c.ended > cutoff
@@ -226,13 +228,13 @@ export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
         {
           id: string;
           title: string;
-          revision: string;
+          revision: string | null;
           candidate: boolean;
           count: number;
         }[]
       >`
     SELECT substring(id from 6) id, left(coalesce(content#>>'{data,title}',''),200) title,
-      CASE WHEN content->>'revision' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' THEN content->>'revision' ELSE substring(id from 6) END revision,
+      content->>'revision' revision,
       content ? 'candidate' candidate,
       CASE WHEN jsonb_typeof(content->'chapters')='array' THEN jsonb_array_length(content->'chapters') ELSE 0 END count
     FROM "AiWork" WHERE id LIKE 'test:%' ORDER BY updated DESC,id LIMIT 21 OFFSET ${(q.storyPage ?? 0) * 20}`
@@ -257,7 +259,10 @@ export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
             books: await notebooks(tx),
             stories:
               story?.success && story.data.id === q.aiStory ? [story.data] : [],
-            storyIndex: index.slice(0, 20),
+            storyIndex: index.slice(0, 20).map((row) => ({
+              ...row,
+              revision: testRevision(row.id, row.revision),
+            })),
             moreStories: index.length > 20,
             moreTests: rows.length > 20,
             samples: (

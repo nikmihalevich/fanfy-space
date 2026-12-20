@@ -8,7 +8,6 @@ import {
   starters,
   emptyData,
   defaults,
-  assemble,
   testStep,
 } from '@fanfy/api-contracts/admin';
 import { withWeb } from './ai-browser.mjs';
@@ -28,6 +27,10 @@ async function longBook(page, owner, mock) {
       memory: { events: 'Последний факт' },
     })),
   };
+  const regularBook = structuredClone(book);
+  regularBook.id = randomUUID();
+  regularBook.revision = randomUUID();
+  regularBook.data.title = 'Длинная серия ' + 'Север'.repeat(16);
   const shortData = testStep(book, 'continuation', 'Дальше');
   book.chapters[0].text = 'А'.repeat(40001);
   await db.aiWork.create({ data: { id: `test:${book.id}`, content: book } });
@@ -113,20 +116,59 @@ async function longBook(page, owner, mock) {
     assert.ok(rejection.issue);
   }
   assert.equal(mock.calls.length, 7);
-  const result = await send(request);
-  assert.equal(result.status, 200);
-  assert.equal(result.issue, undefined);
-  assert.equal((await send(request)).status, 200);
-  assert.equal(
-    (await send({ ...request, requestKey: randomUUID() })).status,
-    409,
-  );
-  await expect.poll(() => mock.calls.length, ok).toBe(8);
-  assert.deepEqual(
-    mock.calls.at(-1).messages,
-    assemble({ scenario, config, prompt: step.prompt, data }).messages,
-  );
-  return request.requestKey;
+  await db.aiWork.create({
+    data: { id: `test:${regularBook.id}`, content: regularBook },
+  });
+  let latest;
+  for (const sample of [regularBook, book]) {
+    await page.reload();
+    await page
+      .getByRole('button', { name: `Тестовая книга · ${sample.data.title}` })
+      .click();
+    await button(page, 'Продолжить историю').click();
+    await page.getByText('Контекст книги', { exact: true }).click();
+    await page.getByLabel('Последних глав').fill('1');
+    await page.getByLabel('Пожелания к шагу').fill(step.instructions);
+    await page.getByText('Предпросмотр', { exact: true }).click();
+    const preview = await page
+      .locator('details')
+      .filter({ has: page.getByText('Предпросмотр', { exact: true }) })
+      .locator('pre')
+      .allTextContents();
+    assert.equal(preview.length, 2);
+    const before = mock.calls.length;
+    const pending = page.waitForResponse(
+      (r) =>
+        r.url().endsWith('/console-change/') && r.request().method() === 'POST',
+    );
+    await button(page, 'Запустить тестовый запрос').click();
+    const response = await pending,
+      body = response.request().postDataJSON();
+    const size = response.request().postDataBuffer().length;
+    console.log('S5 click', sample.chapters[0].text.length, size);
+    assert.ok(size < 256 * 1024);
+    assert.equal(response.status(), 200);
+    assert.equal((await response.json()).issue, undefined);
+    assert.equal(body.command.step.revision, sample.revision ?? sample.id);
+    assert.equal(body.command.last, sample.chapters.at(-1).id);
+    assert.equal(body.command.step.config.chapters, 1);
+    assert.equal(body.command.test, undefined);
+    await expect.poll(() => mock.calls.length, ok).toBe(before + 1);
+    const sent = mock.calls.at(-1).messages;
+    assert.equal(sent.length, preview.length);
+    assert.ok(
+      sent.every((message, index) => message.content === preview[index]),
+      'Отправленные сообщения отличаются от предпросмотра',
+    );
+    assert.equal((await send(body)).status, 200);
+    assert.equal(
+      (await send({ ...body, requestKey: randomUUID() })).status,
+      409,
+    );
+    assert.equal(mock.calls.length, before + 1);
+    latest = body.requestKey;
+  }
+  return latest;
 }
 export async function studioBrowser({
   url,
@@ -158,6 +200,11 @@ export async function studioBrowser({
         },
       ]);
       const page = await context.newPage();
+      page.on('response', (response) => {
+        const path = new URL(response.url()).pathname;
+        if (path.startsWith('/api/authoring/') && !response.ok())
+          console.log('R6 HTTP', path, response.status());
+      });
       page.setDefaultTimeout(15000);
       page.on('pageerror', (e) => errors.push(e.name));
       return page;
@@ -175,6 +222,14 @@ export async function studioBrowser({
       );
       assert.equal(geometry[0], geometry[1]);
     }
+    async function capture(target, name) {
+      await layout(target);
+      if (process.env.FNF_QA_SHOTS)
+        await target.screenshot({
+          path: `${process.env.FNF_QA_SHOTS}/${name}.png`,
+          animations: 'disabled',
+        });
+    }
     const page = await sign(owner.secret, 1440, 'light');
     const dialog = page.getByRole('dialog');
     const go = (section) => page.goto(`${url}/admin/${section}/`);
@@ -187,6 +242,7 @@ export async function studioBrowser({
     await page
       .getByRole('button', { name: /Настройка .*Показать/ })
       .press('Enter');
+    await expect(page.getByText(/Настроить сценарии · 0\/4/)).toBeVisible();
     const card = page.getByRole('article').filter({ hasText: 'Polza.ai' });
     const connect = button(card, 'Подключить');
     await connect.press('Enter');
@@ -222,6 +278,9 @@ export async function studioBrowser({
       await expect(
         page.getByRole('article').filter({ hasText: 'Активен №1' }),
       ).toHaveCount(i + 1);
+      await expect(
+        page.getByText(new RegExp(`Настроить сценарии · ${i + 1}/4`)),
+      ).toBeVisible();
       await layout(page);
     }
     assert.equal(mock.calls.length, 0);
@@ -248,6 +307,9 @@ export async function studioBrowser({
     const run = () => click('Запустить тестовый запрос');
     await run();
     await expect(page.getByText(mock.content, { exact: true })).toBeVisible(ok);
+    await expect(
+      page.getByText(/Проверить активные версии · 1\/4/),
+    ).toBeVisible();
     mock.reply = (body) =>
       body.messages[0].content.includes('JSON-объект')
         ? JSON.stringify({
@@ -268,9 +330,58 @@ export async function studioBrowser({
     await expect(page.getByText(/Глава 2 · память готова/)).toBeVisible(ok);
     await click('Переписать главу');
     await run();
+    await expect(button(page, 'Принять вариант')).toBeVisible(ok);
+    const rival = await page.context().newPage();
+    await rival.goto(`${url}/admin/testing/`);
+    await expect(button(rival, 'Отклонить')).toBeVisible(ok);
+    const blocked = Promise.withResolvers(),
+      release = Promise.withResolvers();
+    await rival.route('**/api/authoring/console-change/**', async (route) => {
+      blocked.resolve(route.request().postDataJSON().command);
+      await release.promise;
+      await route.continue();
+    });
+    await button(rival, 'Отклонить').click();
+    const decision = await blocked.promise;
+    assert.equal(decision.choice, 'reject');
+    assert.ok(decision.revision);
     await click('Принять вариант');
     await expect.poll(() => mock.calls.length, ok).toBe(7);
     await expect(page.getByText(/Глава 2 · память готова/)).toBeVisible(ok);
+    release.resolve();
+    await expect(rival.getByText(/Обновите данные/).first()).toBeVisible(ok);
+    await rival.reload();
+    await expect(button(rival, 'Продолжить историю')).toBeVisible(ok);
+    await expect(button(rival, 'Отклонить')).toHaveCount(0);
+    await rival.close();
+    const savedBook = async () =>
+      (await owner.query('testing', { aiStory: decision.id })).studio
+        .stories[0];
+    const accepted = await savedBook();
+    assert.equal(accepted.chapters.at(-1).text, 'Глава QA 6');
+    assert.ok(accepted.chapters.at(-1).memory);
+    const clone = {
+      ...accepted,
+      id: randomUUID(),
+      data: { ...accepted.data, title: 'Проверка решений' },
+      candidate: { id: randomUUID(), text: 'Пробный вариант' },
+    };
+    await db.aiWork.create({
+      data: { id: `test:${clone.id}`, content: clone },
+    });
+    await page.reload();
+    await page
+      .getByRole('button', { name: /Тестовая книга · Проверка решений/ })
+      .click();
+    await click('Отклонить');
+    await expect(button(page, 'Отклонить')).toHaveCount(0, ok);
+    page.once('dialog', (d) => d.accept());
+    await click('Удалить книгу');
+    await expect(
+      page.getByRole('button', { name: /Тестовая книга · Проверка решений/ }),
+    ).toHaveCount(0, ok);
+    assert.deepEqual(await savedBook(), accepted);
+    assert.equal(mock.calls.length, 7);
     await layout(page);
     await click('История тестов');
     for (const name of ['Переписывание', 'Продолжение'])
@@ -287,6 +398,9 @@ export async function studioBrowser({
     assert.equal(mock.calls.length, 7);
     assert.equal(await db.chapterLedger.count(), ledger);
     assert.equal((await owner.query('testing')).studio.verifiedRoutes, 4);
+    await expect(page.getByText(/Проверены все сценарии · 4\/4/)).toBeVisible(
+      ok,
+    );
     const longId = await longBook(page, owner, mock);
     await go('generations');
     await button(page, 'Быстрый просмотр').first().click();
@@ -324,6 +438,27 @@ export async function studioBrowser({
     await layout(mobile);
     await mobile.keyboard.press('Escape');
     await expect(history).toBeFocused();
+    for (const width of [375, 1440])
+      for (const colorScheme of ['light', 'dark']) {
+        const screen = await sign(owner.secret, width, colorScheme);
+        const key = `${width}-${colorScheme}`;
+        await screen.goto(`${url}/admin/testing/`);
+        const history = button(screen, 'История тестов');
+        await expect(
+          screen.getByRole('button', { name: /Длинная серия/ }),
+        ).toBeVisible();
+        await capture(screen, `books-${key}`);
+        await history.press('Enter');
+        const modal = screen.getByRole('dialog');
+        await expect(modal.getByRole('article').first()).toBeVisible();
+        await capture(screen, `history-${key}`);
+        assert.ok(
+          await modal.evaluate((el) => el.scrollWidth <= el.clientWidth),
+        );
+        await screen.keyboard.press('Escape');
+        await expect(history).toBeFocused();
+        await screen.close();
+      }
     await mobile.close();
     await go('scenarios');
     await page.getByLabel(/Лимит подготовки/).fill('1');
@@ -389,6 +524,36 @@ export async function studioBrowser({
         'text',
         'memory',
       ]);
+      await writer.getByLabel('Что произойдёт дальше?').fill('QA-обрезка');
+      await button(writer, 'Продолжить историю').click();
+      const notice = writer
+        .getByText(/Ответ обрезан.*Глава не списана/)
+        .first();
+      await expect(notice).toBeVisible(ok);
+      await notice.scrollIntoViewIfNeeded();
+      await capture(writer, 'author-length');
+      const failed = await db.generationOperation.findFirstOrThrow({
+        where: { accountId: author.account.id, status: 'failed' },
+      });
+      assert.equal(failed.aiReason, 'AI_TRUNCATED');
+      assert.deepEqual(calls.slice(7), ['length']);
+      assert.equal(await memory(), 3);
+      assert.equal(await db.chapter.count({ where: { storyId: book.id } }), 2);
+      await expect(writer.getByText('Глав: 2', { exact: true })).toBeVisible();
+      for (const width of [375, 1440])
+        for (const colorScheme of ['light', 'dark']) {
+          const screen = await sign(owner.secret, width, colorScheme);
+          await screen.goto(`${url}/admin/generations/?detail=${failed.id}`);
+          const modal = screen.getByRole('dialog');
+          await expect(modal).toContainText('Ответ обрезан', ok);
+          await expect(modal).toContainText('RUB');
+          await modal
+            .getByText(/Ответ обрезан/)
+            .first()
+            .scrollIntoViewIfNeeded();
+          await capture(screen, `error-${width}-${colorScheme}`);
+          await screen.close();
+        }
       writer.once('dialog', (d) => d.accept());
       await button(writer, 'Отозвать согласие на ИИ').click();
       await expect(button(writer, 'Дать согласие на ИИ')).toBeVisible();
@@ -401,12 +566,15 @@ export async function studioBrowser({
         2,
       );
       const admin = await sign(support.secret, 375, 'dark');
-      await admin.goto(`${url}/admin/generations/`);
-      await button(admin, 'Быстрый просмотр').first().click();
+      await admin.goto(`${url}/admin/generations/?detail=${failed.id}`);
+      await expect(admin.getByRole('dialog')).toContainText(
+        'Ответ обрезан',
+        ok,
+      );
       await button(admin.getByRole('dialog'), 'Подробнее').click();
       assert.doesNotMatch(
         await admin.locator('body').innerText(),
-        /QA-приватное|QA-текст|QA-факт|Расходы|RUB|USD/,
+        /QA-приватное|QA-текст|QA-факт|QA-скрытый|QA-обрезка|Расходы|RUB|USD/,
       );
       await layout(admin);
       const subject = second.draft.id;
@@ -430,7 +598,7 @@ export async function studioBrowser({
         fresh.getByText(/Генерация приостановлена.*Глава не списана/),
       ).toBeVisible(ok);
       await layout(fresh);
-      assert.equal(calls.length, 7);
+      assert.equal(calls.length, 8);
       assert.equal(
         (await authoring.workspace(second.secret)).balance.availableChapters,
         2,
@@ -460,11 +628,15 @@ export async function studioBrowser({
         (await authoring.consent(second.secret, transferred)).granted,
         false,
       );
-      assert.deepEqual(calls.slice(7), ['text', 'memory']);
+      assert.deepEqual(calls.slice(8), ['text', 'memory']);
       await go('providers');
       await button(card, 'Настроить').click();
       await button(dialog, 'Приостановить').click();
       await expect(card).toContainText('Приостановлен');
+      await expect(page.getByText(/Настроить сценарии · 0\/4/)).toBeVisible();
+      await expect(
+        page.getByText(/Проверить активные версии · 0\/4/),
+      ).toBeVisible();
       await click('Приостановить все AI-генерации');
       await expect(button(page, 'Возобновить AI-генерации')).toBeVisible();
       assert.equal((await owner.query('testing')).studio.tested, false);
@@ -473,14 +645,17 @@ export async function studioBrowser({
         button(page, 'Приостановить все AI-генерации'),
       ).toBeVisible();
       await expect(card).toContainText('Приостановлен');
-      assert.equal(calls.length, 9);
-      assert.equal(mock.calls.length, 8);
+      assert.equal(calls.length, 10);
+      assert.equal(mock.calls.length, 9);
       const progress = async () => (await owner.query('testing')).studio;
       assert.equal((await progress()).tested, false);
       await button(card, 'Настроить').click();
       await button(dialog, 'Возобновить').click();
       await expect(card).toContainText('Подключён');
       assert.equal((await progress()).tested, true);
+      await expect(
+        page.getByText(/Проверены все сценарии · 4\/4/),
+      ).toBeVisible();
       await page.goto(`${url}/admin/prompts/?scenario=continuation`);
       await page
         .getByLabel('Пользовательский промпт', { exact: true })
@@ -490,8 +665,45 @@ export async function studioBrowser({
       await click('Опубликовать');
       await expect(page.getByText(/Опубликовано: №2/).first()).toBeVisible();
       assert.equal((await progress()).verifiedRoutes, 3);
-      assert.equal(mock.calls.length, 8);
-      assert.equal(calls.length, 9);
+      await expect(
+        page.getByText(/Проверить активные версии · 3\/4/),
+      ).toBeVisible(ok);
+      await page.goto(`${url}/admin/prompts/?scenario=memory`);
+      await page
+        .getByLabel('Пользовательский промпт', { exact: true })
+        .fill('QA {{#if memory}}{{new_chapter}}{{/if}}');
+      await expect(page.getByText(/^Сохранено \d/)).toBeVisible(ok);
+      page.once('dialog', (d) => d.accept());
+      await click('Опубликовать');
+      await expect(page.getByText(/У первой главы ещё нет памяти/)).toBeVisible(
+        ok,
+      );
+      await go('scenarios');
+      page.once('dialog', (d) => d.accept());
+      await click('Проверить и обновить лимит');
+      await expect(
+        page.getByRole('alert').filter({ hasText: 'Изменения не применены' }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(/У первой главы ещё нет памяти/),
+      ).toBeVisible();
+      assert.equal((await progress()).readyRoutes, 3);
+      assert.equal((await progress()).verifiedRoutes, 2);
+      for (const width of [375, 1440])
+        for (const colorScheme of ['light', 'dark']) {
+          const screen = await sign(owner.secret, width, colorScheme);
+          await screen.goto(`${url}/admin/providers/`);
+          await expect(
+            screen.getByText(/Проверить активные версии · 2\/4/),
+          ).toBeVisible();
+          await screen
+            .getByRole('link', { name: /Открыть промпт памяти/ })
+            .focus();
+          await capture(screen, `checklist-${width}-${colorScheme}`);
+          await screen.close();
+        }
+      assert.equal(mock.calls.length, 9);
+      assert.equal(calls.length, 10);
     } finally {
       if (worker.exitCode === null) {
         const done = once(worker, 'exit');

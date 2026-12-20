@@ -126,6 +126,22 @@ export function GenerationView({
   return (
     <div className="space-y-5">
       <Identity record={record} section="generations" />
+      {record.error && (
+        <p
+          role="status"
+          className="rounded-lg bg-muted p-3 text-sm [overflow-wrap:anywhere]"
+        >
+          {record.error}
+        </p>
+      )}
+      {record.currency &&
+        record.cost == null &&
+        ['succeeded', 'unknown'].includes(record.status ?? '') && (
+          <p>
+            Расход не подтверждён. Сохранён резерв {record.ceiling}{' '}
+            {record.currency}. Сверьте историю провайдера.
+          </p>
+        )}
       <Facts
         record={record}
         fields={[
@@ -141,7 +157,6 @@ export function GenerationView({
           'charge',
           'seconds',
           'late',
-          'error',
         ]}
       />
       {record.sent && (

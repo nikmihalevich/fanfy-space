@@ -45,6 +45,24 @@ const props = {
   reload: vi.fn(),
   chapterNumber: 3,
 };
+it.each(['continuation', 'rewrite'] as const)(
+  'объясняет обрезку без предложения повтора: %s',
+  (kind) => {
+    render(
+      <ContinuationForm
+        {...props}
+        kind={kind}
+        model={model()}
+        failed
+        reason="AI_TRUNCATED"
+      />,
+    );
+    expect(screen.getByText(/Ответ обрезан/)).toHaveTextContent(
+      'Глава не списана',
+    );
+    expect(screen.queryByText(/повторить попытку/)).not.toBeInTheDocument();
+  },
+);
 
 it('автосохранение меняет только статус: кнопка запуска не изображает генерацию', () => {
   render(
