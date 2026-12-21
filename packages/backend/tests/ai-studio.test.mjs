@@ -186,6 +186,125 @@ test('N1: подтверждение суммы в генерации и ист�
   assert.equal(await rub.expense('../bad'), null);
   assert.deepEqual(methods, { GET: cases.length + 3, POST: cases.length + 3 });
 });
+test('Текст: цена чтения кеша сравнивается за миллион без округления', () => {
+  const check = (extra) =>
+    catalog(
+      {
+        data: [
+          {
+            ...row,
+            pricing: {
+              prompt_per_million: '2.46153600',
+              completion_per_million: '12.30768000',
+              input_cache_read_per_million: '1.72307520',
+              ...extra,
+            },
+          },
+        ],
+      },
+      false,
+    ).models[0].info;
+  assert.equal(check({}).blocked, null);
+  assert.equal(check({}).input, '0.000002461536');
+  assert.equal(
+    check({
+      input_cache_read_per_million: '2.46153600',
+      input_cache_read: '0.000002461536',
+    }).blocked,
+    null,
+  );
+  for (const extra of [
+    { input_cache_read_per_million: '2.46153601' },
+    { input_cache_read: '0.0000017' },
+    { input_cache_read_per_million: 'invalid' },
+  ])
+    assert.match(check(extra).blocked, /кеш/);
+});
+test('Текст: опциональные услуги не меняют тариф чата, обязательные доплаты блокируют', () => {
+  for (const router of [true, false]) {
+    const optional = router
+      ? { web_search: '0.01', image: '0.1', audio: '1', input_audio_cache: '1' }
+      : {
+          web_search_per_thousand: '615.384',
+          image_input_per_million: '5',
+          audio_per_million: '1',
+        };
+    const check = (extra = {}, model = {}) =>
+      catalog(
+        {
+          data: [
+            {
+              ...row,
+              pricing: { ...pricing, ...optional, ...extra },
+              ...model,
+            },
+          ],
+        },
+        router,
+      ).models[0].info.blocked;
+    assert.equal(check(), null);
+    assert.match(check({}, { id: 'perplexity/sonar-pro' }), /поиск/);
+    assert.match(check({}, { id: 'vendor/model_search_preview' }), /поиск/);
+    assert.match(
+      check(
+        {},
+        {
+          architecture: {
+            ...row.architecture,
+            output_modalities: ['text', 'image'],
+          },
+        },
+      ),
+      /вывод/,
+    );
+    for (const [extra, reason] of [
+      [{ request: '1' }, /запрос/],
+      [{ internal_reasoning: '1' }, /рассужден/],
+      [{ input_cache_write: '1' }, /кеш/],
+      [{ overrides: [{}] }, /услов/],
+      [{ future: '0' }, /неизвестн/i],
+      [{ web_search: 'bad' }, /тариф/i],
+      [{ image_output: '1' }, /вывод/],
+    ])
+      assert.match(check(extra), reason);
+  }
+});
+test('Текст: адаптер не передаёт вложения, поиск и инструменты', async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    calls.push(JSON.parse(init.body));
+    return Response.json({});
+  });
+  for (const provider of ['polza', 'openrouter']) {
+    const api = adapter(provider, 'qa-token');
+    const send = (options, content = 'Глава') =>
+      api.generate(
+        row.id,
+        { input: '0', output: '0' },
+        [{ role: 'user', content }],
+        100,
+        1000,
+        options,
+      );
+    await assert.rejects(send({ plugins: [{ id: 'web' }] }));
+    await assert.rejects(send({ tools: [] }));
+    await assert.rejects(send({}, [{ type: 'image_url' }]));
+    await send({ temperature: 0.7 });
+  }
+  assert.equal(calls.length, 2);
+  for (const body of calls) {
+    assert.deepEqual(Object.keys(body).sort(), [
+      'max_tokens',
+      'messages',
+      'model',
+      'provider',
+      'stream',
+      'temperature',
+    ]);
+    assert.deepEqual(body.messages, [{ role: 'user', content: 'Глава' }]);
+    assert.equal(body.provider.max_price.request, 0);
+  }
+});
 test('B3: обе единицы и оба источника обязаны подтверждать цену', () => {
   const rub = {
     currency: 'RUB',
