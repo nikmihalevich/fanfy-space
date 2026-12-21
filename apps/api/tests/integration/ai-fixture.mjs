@@ -87,6 +87,8 @@ export function simulate(t) {
                     prompt_per_million: '1',
                     completion_per_million: '2',
                     currency: 'RUB',
+                    web_search_per_thousand: '615.384',
+                    input_cache_read_per_million: '0.72307520',
                     ...mock.overrides,
                   },
             },

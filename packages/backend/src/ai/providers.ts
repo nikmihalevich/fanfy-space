@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import type { ModelInfo } from '@fanfy/api-contracts/admin';
+import {
+  configuration,
+  requestMessages,
+  type ModelInfo,
+} from '@fanfy/api-contracts/admin';
 import { amount, units } from './money.js';
 
 const record = z.record(z.string(), z.unknown());
@@ -42,17 +46,68 @@ function expenseAmount(
   const rub = units(row.cost_rub);
   return Object.hasOwn(row, 'cost') && units(row.cost) !== rub ? null : rub;
 }
-const extras = new Set([
+// Текстовый чат не отправляет вложения и не включает поиск или инструменты.
+const optionalServices = new Set([
   'image',
   'audio',
-  'web_search',
-  'internal_reasoning',
-  'input_cache_write',
-  'request',
-  'image_output',
-  'audio_output',
   'image_token',
+  'input_audio_cache',
+  'web_search',
 ]);
+const polzaServices = new Set([
+  'web_search_per_thousand',
+  'image_input_per_million',
+  'audio_per_million',
+  'input_audio_cache_per_million',
+]);
+const conditional = 'Цена зависит от условий запроса';
+function surcharge(price: Record<string, unknown>, router: boolean) {
+  for (const [k, v] of Object.entries(price)) {
+    if (
+      [
+        'prompt',
+        'completion',
+        'prompt_per_million',
+        'completion_per_million',
+        'input_cache_read',
+        'input_cache_read_per_million',
+      ].includes(k)
+    )
+      continue;
+    if (k === 'currency') {
+      if (v !== (router ? 'USD' : 'RUB'))
+        return 'Валюта тарифа не совпадает с валютой провайдера';
+      continue;
+    }
+    if (['overrides', 'tiers', 'pricing_tiers'].includes(k)) return conditional;
+    const fee = units(v);
+    if (fee === null) return 'Некорректный тариф дополнительной услуги';
+    if (optionalServices.has(k) || (!router && polzaServices.has(k))) continue;
+    if (
+      k === 'request' ||
+      (!router && ['request_per_thousand', 'per_request'].includes(k))
+    ) {
+      if (fee) return 'Отдельная плата за запрос';
+    } else if (
+      k === 'internal_reasoning' ||
+      (!router && k === 'internal_reasoning_per_million')
+    ) {
+      if (fee) return 'Отдельная плата за рассуждения';
+    } else if (
+      [
+        'input_cache_write',
+        'input_cache_write_1h',
+        'input_cache_write_per_million',
+        'input_cache_write_12h_per_million',
+      ].includes(k)
+    ) {
+      if (fee) return 'Отдельная плата за запись в кеш';
+    } else if (['image_output', 'audio_output'].includes(k)) {
+      if (fee) return 'Платный вывод изображений или аудио';
+    } else return 'Неизвестный компонент тарифа';
+  }
+  return null;
+}
 function rate(value: string | null) {
   const n = units(value);
   if (n === null) return null;
@@ -74,39 +129,31 @@ function tariff(price: Record<string, unknown>, router: boolean) {
   }
   const input = token('prompt'),
     output = token('completion');
-  const extra = Object.entries(price).some(([k, v]) => {
-    if (
-      [
-        'prompt',
-        'completion',
-        'prompt_per_million',
-        'completion_per_million',
-      ].includes(k)
-    )
-      return false;
-    if (k === 'currency') return v !== (router ? 'USD' : 'RUB');
-    if (k === 'input_cache_read' || k === 'input_cache_read_per_million') {
-      const read = token('input_cache_read');
-      return input === null || read === null || read > input;
-    }
-    if (
-      !router &&
-      [
-        'request_per_thousand',
-        'per_request',
-        'internal_reasoning_per_million',
-        'input_cache_write_per_million',
-      ].includes(k)
-    )
-      return units(v) !== 0n;
-    return !extras.has(k) || units(v) !== 0n;
-  });
-  return { input, output, extra };
+  // Резерв покрывает весь ввод по полной ставке. Скидку не вычитаем:
+  // за миллион её можно сравнить точно даже при долях единицы за токен.
+  const cache = units(price.input_cache_read);
+  const perMillion = units(price.input_cache_read_per_million);
+  const invalidRead =
+    (Object.hasOwn(price, 'input_cache_read') &&
+      (cache === null || input === null || cache > input)) ||
+    (Object.hasOwn(price, 'input_cache_read_per_million') &&
+      (perMillion === null ||
+        input === null ||
+        perMillion > input * 1000000n ||
+        (cache !== null && cache * 1000000n !== perMillion)));
+  return {
+    input,
+    output,
+    issue: invalidRead
+      ? 'Цена чтения кеша не подтверждена или выше цены ввода'
+      : surcharge(price, router),
+  };
 }
 function normalize(
   item: Record<string, unknown>,
   remote: string,
   router: boolean,
+  textOnly: boolean,
 ): ModelInfo {
   const top = fields(item.top_provider);
   const sources = [item.pricing, top.pricing]
@@ -121,26 +168,35 @@ function normalize(
       .array(z.string())
       .safeParse(item.supported_parameters ?? top.supported_parameters).data ??
     [];
-  const blocked =
-    input === null ||
-    output === null ||
-    sources.some((s) => s.input !== input || s.output !== output) ||
-    rate(amount(input)) === null ||
-    rate(amount(output)) === null ||
-    (router && item.pricing === undefined)
-      ? 'Тариф неполный, противоречивый или неточный. Обновите каталог.'
-      : sources.some((s) => s.extra) ||
-          item.pricing_tiers ||
-          item.tiers ||
-          top.pricing_tiers ||
-          top.tiers
-        ? 'Возможны дополнительные списания'
-        : !context || !max || !supported.includes('max_tokens')
-          ? 'Не подтверждены ограничения токенов'
-          : !/^[\w.-]+\/[\w.-]+(:free)?$/.test(remote) ||
-              remote.startsWith('openrouter/')
-            ? 'Маршрутизация не подтверждена'
-            : null;
+  function blockReason() {
+    if (
+      input === null ||
+      output === null ||
+      sources.some((s) => s.input !== input || s.output !== output) ||
+      rate(amount(input)) === null ||
+      rate(amount(output)) === null ||
+      (router && item.pricing === undefined)
+    )
+      return 'Тариф неполный, противоречивый или неточный. Обновите каталог.';
+    if (item.pricing_tiers || item.tiers || top.pricing_tiers || top.tiers)
+      return conditional;
+    if (
+      /^(?:perplexity\/)|(?:^|[/.:_-])(?:sonar|search|online|research)(?:[/.:_-]|$)/i.test(
+        remote,
+      )
+    )
+      return 'Модель может использовать встроенный поиск';
+    for (const source of sources) if (source.issue) return source.issue;
+    if (!textOnly) return 'Модель поддерживает не только текстовый вывод';
+    if (!context || !max || !supported.includes('max_tokens'))
+      return 'Не подтверждены ограничения токенов';
+    if (
+      !/^[\w.-]+\/[\w.-]+(:free)?$/.test(remote) ||
+      remote.startsWith('openrouter/')
+    )
+      return 'Маршрутизация не подтверждена';
+    return null;
+  }
   return {
     tariffVersion: 2,
     name: typeof item.name === 'string' ? item.name.slice(0, 240) : remote,
@@ -151,7 +207,7 @@ function normalize(
     developer: remote.split('/')[0] ?? '',
     context,
     max,
-    blocked,
+    blocked: blockReason(),
     input: input === null ? null : amount(input),
     output: output === null ? null : amount(output),
     features: supported.filter((s) =>
@@ -206,7 +262,15 @@ export function catalog(data: Record<string, unknown>, router: boolean) {
       continue;
     }
     if (!input.data.includes('text')) continue;
-    models.push({ remote, info: normalize(row, remote, router) });
+    models.push({
+      remote,
+      info: normalize(
+        row,
+        remote,
+        router,
+        output.data.every((x) => x === 'text'),
+      ),
+    });
   }
   if (!models.length) throw new Error();
   return { models, skippedModels };
@@ -356,8 +420,8 @@ export function adapter(provider: string, key: string) {
         'v1/chat/completions',
         {
           model,
-          messages,
-          ...options,
+          messages: requestMessages.parse(messages),
+          ...configuration.shape.options.parse(options),
           max_tokens: maxTokens,
           stream: false,
           provider: {
