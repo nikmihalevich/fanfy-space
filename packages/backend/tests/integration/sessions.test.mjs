@@ -23,6 +23,35 @@ const tokenOf = (link) => new URL(link).hash.slice(1);
 before(() => database.$connect());
 after(() => database.$disconnect());
 
+test('сессия показывает ссылку на консоль только администратору и владельцу', async () => {
+  const account = await database.account.create({ data: {} });
+  const { secret } = await database.$transaction((tx) =>
+    sessions.issue(tx, account.id),
+  );
+  try {
+    for (const role of [null, 'user', 'admin', 'owner', 'user']) {
+      if (role)
+        await database.accountAccess.upsert({
+          where: { accountId: account.id },
+          create: { accountId: account.id, role },
+          update: { role },
+        });
+      const current = await sessions.current(secret);
+      assert.equal(
+        current.account.canAccessAdmin,
+        role === 'admin' || role === 'owner' ? true : undefined,
+      );
+      assert.equal(Object.hasOwn(current.account, 'role'), false);
+    }
+  } finally {
+    await database.session.deleteMany({ where: { accountId: account.id } });
+    await database.accountAccess.deleteMany({
+      where: { accountId: account.id },
+    });
+    await database.account.delete({ where: { id: account.id } });
+  }
+});
+
 test('конкурентная выдача ссылок сохраняет одну постоянную локальную личность', async () => {
   const links = await Promise.all(
     Array.from({ length: 5 }, () => issueDevLogin(database, webOrigin)),

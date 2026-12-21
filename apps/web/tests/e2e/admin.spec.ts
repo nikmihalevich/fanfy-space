@@ -1,6 +1,61 @@
 import { expect, test } from '@playwright/test';
 import { adminCommandSchema, defaults } from '@fanfy/api-contracts/admin';
-import { accountSession, mockAuthoring } from '../fixtures/authoring';
+import {
+  accountSession,
+  accountWorkspace,
+  mockAuthoring,
+} from '../fixtures/authoring';
+
+test('профиль и консоль открывают друг друга в новых вкладках', async ({
+  page,
+  isMobile,
+}) => {
+  await page.context().route('**/api/authoring/session/', (route) =>
+    route.fulfill({
+      json: {
+        ...accountSession,
+        account: { ...accountSession.account, canAccessAdmin: true },
+      },
+    }),
+  );
+  await page
+    .context()
+    .route('**/api/authoring/workspace/', (route) =>
+      route.fulfill({ json: accountWorkspace }),
+    );
+  await page.context().route('**/api/authoring/console/', (route) =>
+    route.fulfill({
+      json: {
+        actor: accountSession.account.id,
+        environment: 'local',
+        version: 'test',
+        pending: 0,
+        more: false,
+        rows: [],
+      },
+    }),
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Открыть профиль' }).click();
+  const admin = page.getByRole('link', { name: 'Админ-панель' });
+  await expect(admin).toHaveAttribute('target', '_blank');
+  const popup = page.waitForEvent('popup');
+  await admin.click();
+  const tab = await popup;
+  await expect(page).toHaveURL('/');
+  await expect(tab).toHaveURL('/admin/');
+  if (isMobile) await tab.getByRole('button', { name: 'Навигация' }).click();
+  const site = tab.getByRole('link', { name: 'На сайт', exact: true });
+  await expect(site).toHaveAttribute('target', '_blank');
+  await expect(site).toHaveAttribute('rel', 'noopener noreferrer');
+  const opened = tab.waitForEvent('popup');
+  await site.click();
+  const home = await opened;
+  await expect(home).toHaveURL('/');
+  await expect(tab).toHaveURL('/admin/');
+  await home.close();
+  await tab.close();
+});
 
 for (const status of [401, 403]) {
   test(`без доступа к консоли (${status}) переход на главную`, async ({

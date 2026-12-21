@@ -47,6 +47,7 @@ export class SessionService {
         account: {
           select: {
             blockedAt: true,
+            access: { select: { role: true } },
             identities: {
               where: { provider: 'google' },
               select: { email: true },
@@ -62,8 +63,15 @@ export class SessionService {
       session.account.blockedAt
     )
       return null;
+    const role = session.account.access?.role;
     return {
-      account: { id: session.accountId, ...session.account.identities[0] },
+      account: {
+        id: session.accountId,
+        ...session.account.identities[0],
+        ...(role === 'admin' || role === 'owner'
+          ? { canAccessAdmin: true as const }
+          : {}),
+      },
       csrfToken: csrfForSession(secret),
       expiresAt: session.expiresAt.toISOString(),
     };

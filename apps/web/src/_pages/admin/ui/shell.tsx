@@ -127,6 +127,8 @@ export function Shell({
         <Link
           className={`${link} mt-auto`}
           href="/"
+          target="_blank"
+          rel="noopener noreferrer"
           title={t('site')}
           aria-label={t('site')}
         >
