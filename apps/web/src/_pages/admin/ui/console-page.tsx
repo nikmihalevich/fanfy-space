@@ -1,10 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { redirect, usePathname, useSearchParams } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import type { ConsoleQuery } from '@fanfy/api-contracts/admin';
-import { GoogleLoginButton } from '@/features/account-access';
 import { Button } from '@/shared/ui/button';
 import { t } from '../config/labels';
 import { route, href, inStudio, type Section } from '../model/navigation';
@@ -25,7 +24,7 @@ export function ConsolePage() {
     () => route(path, search),
     [path, search],
   );
-  if (!query) return <Link href={href(section)}>{t('reset')}</Link>;
+  if (!query) redirect(href(section));
   return (
     <Workspace
       scope={`${path}:${query.section}:${query.operation}`}
@@ -77,6 +76,7 @@ function Workspace({
       window.removeEventListener('fanfy:admin-navigation', save);
     };
   }, [ready, scope]);
+  if (error === 'login') redirect('/');
   if (!snapshot && !error)
     return (
       <main lang="ru">
@@ -87,7 +87,6 @@ function Workspace({
     return (
       <main lang="ru" className="mx-auto grid max-w-md gap-4 p-8">
         <p role="status">{t(error ?? 'loading')}</p>
-        {error === 'login' && <GoogleLoginButton />}
         {error && <Button onClick={refresh}>{t('refresh')}</Button>}
         <Link href="/">{t('site')}</Link>
       </main>

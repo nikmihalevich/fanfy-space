@@ -75,9 +75,7 @@ for (const viewport of [
       try {
         const page = await context.newPage();
         await page.goto(`${webOrigin}/admin/dictionary/`);
-        await expect(
-          page.getByText('Войдите в аккаунт администратора.'),
-        ).toBeVisible({ timeout: 15000 });
+        await expect(page).toHaveURL(`${webOrigin}/`, { timeout: 15000 });
         await context.addCookies([
           {
             name: 'fnf_session',
@@ -902,9 +900,7 @@ test(
         data: { role: 'user' },
       });
       await page.getByRole('button', { name: 'Обновить', exact: true }).click();
-      await expect(
-        page.getByText('Войдите в аккаунт администратора.'),
-      ).toBeVisible();
+      await expect(page).toHaveURL(`${webOrigin}/`, { timeout: 15000 });
       await expect(page.locator('table')).toHaveCount(0);
     } finally {
       await context.close();

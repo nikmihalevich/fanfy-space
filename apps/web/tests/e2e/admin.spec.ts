@@ -2,6 +2,22 @@ import { expect, test } from '@playwright/test';
 import { adminCommandSchema, defaults } from '@fanfy/api-contracts/admin';
 import { accountSession, mockAuthoring } from '../fixtures/authoring';
 
+for (const status of [401, 403]) {
+  test(`без доступа к консоли (${status}) переход на главную`, async ({
+    page,
+  }) => {
+    await mockAuthoring(page);
+    await page.route('**/api/authoring/console/', (route) =>
+      route.fulfill({ status, json: { error: { code: 'ACCESS_DENIED' } } }),
+    );
+    await page.goto('/admin/providers/');
+    await expect(page).toHaveURL('/');
+    await expect(
+      page.getByText('Войдите в аккаунт администратора.'),
+    ).toHaveCount(0);
+  });
+}
+
 test('журнал AI: права на расходы и перенос настроек без запуска', async ({
   page,
 }) => {
@@ -613,9 +629,7 @@ test('быстрый просмотр: связанные записи, возв
   response = 'denied';
   await trigger.click();
   await user.click();
-  await expect(
-    page.getByText('Войдите в аккаунт администратора.'),
-  ).toBeVisible();
+  await expect(page).toHaveURL('/');
   await expect(page.locator('table,[role=dialog]')).toHaveCount(0);
 });
 
@@ -676,9 +690,7 @@ test('переход сохраняет оболочку, отменяет ус�
   await expect(page.getByRole('progressbar')).toHaveCount(0);
   expect(sessions).toBe(count);
   await go('Мониторинг');
-  await expect(
-    page.getByText('Войдите в аккаунт администратора.'),
-  ).toBeVisible();
+  await expect(page).toHaveURL('/');
   await expect(page.locator('aside,table')).toHaveCount(0);
 });
 
