@@ -1,4 +1,7 @@
 .git
+# Only the Stage checkout pointer and its loose ref, never config or objects.
+!.git/HEAD
+!.git/refs/heads/dev
 .next
 node_modules
 coverage

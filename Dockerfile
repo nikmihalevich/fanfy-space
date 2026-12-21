@@ -84,7 +84,13 @@ ENV FNF_COMMIT_SHA=$FNF_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV FNF_STANDALONE=1
 COPY apps/web apps/web
-RUN npm run build
+RUN --mount=type=bind,target=/context set -eu; \
+    if [ "$FNF_COMMIT_SHA" = auto-dev ]; then \
+      test "$(cat /context/.git/HEAD)" = 'ref: refs/heads/dev'; \
+      FNF_COMMIT_SHA=$(cat /context/.git/refs/heads/dev); \
+      node -e 'if (!/^[a-f0-9]{40}$/.test(process.env.FNF_COMMIT_SHA)) process.exit(1)'; \
+    fi; \
+    npm run build
 
 FROM node:24.17.0-bookworm-slim AS production
 WORKDIR /app

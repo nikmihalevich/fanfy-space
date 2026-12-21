@@ -3,25 +3,17 @@ import test from 'node:test';
 
 import { getCiScope } from './ci-scope.mjs';
 
-test('только документация не требует сборки и браузера', () => {
-  assert.deepEqual(getCiScope(['README.md', 'docs/deployment.md']), {
-    e2e: false,
-  });
+test('PR в dev и push в dev выполняют только быстрые проверки', () => {
+  assert.deepEqual(getCiScope('pull_request', 'dev'), { e2e: false });
+  assert.deepEqual(getCiScope('push', ''), { e2e: false });
 });
 
-test('изменения кода и окружения требуют сборки, E2E и серверной интеграции', () => {
-  for (const path of [
-    'apps/web/src/_pages/reader/ui/reader-page.tsx',
-    'apps/api/src/main.ts',
-    'apps/worker/src/main.ts',
-    'packages/backend/prisma/schema.prisma',
-    'packages/api-contracts/src/health.ts',
-    'scripts/lib/server-docker.mjs',
-    'package-lock.json',
-    '.github/workflows/ci.yml',
-    'compose.server.yaml',
-    'new-config.json',
-  ]) {
-    assert.deepEqual(getCiScope(['docs/deployment.md', path]), { e2e: true });
-  }
+test('PR в main и ручной запуск выполняют полный набор', () => {
+  assert.deepEqual(getCiScope('pull_request', 'main'), { e2e: true });
+  assert.deepEqual(getCiScope('workflow_dispatch', ''), { e2e: true });
+});
+
+test('при неизвестном событии или отсутствии базы PR проверки не сокращаются', () => {
+  assert.deepEqual(getCiScope('pull_request', ''), { e2e: true });
+  assert.deepEqual(getCiScope('unknown', ''), { e2e: true });
 });
