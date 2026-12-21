@@ -1,4 +1,15 @@
 import { useState } from 'react';
+import {
+  Blocks,
+  BookOpenText,
+  Cable,
+  Check,
+  ChevronDown,
+  FlaskConical,
+  Pause,
+  Play,
+  Workflow,
+} from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Editor } from './editor';
 import { Scenarios } from './scenarios';
@@ -22,6 +33,13 @@ export function transferSettings(actor: string, x: Experiment) {
   transfer = { actor, id, x };
   return href('testing', undefined, { experiment: id });
 }
+const icons = {
+  providers: Cable,
+  models: Blocks,
+  scenarios: Workflow,
+  prompts: BookOpenText,
+  testing: FlaskConical,
+};
 const names = {
   providers: 'Провайдеры',
   models: 'Модели',
@@ -116,77 +134,114 @@ function Owner(props: Context & { refresh: () => void; studio: StudioState }) {
   const done = steps.filter((s) => s[2]).length;
   return (
     <>
-      <nav
-        aria-label="AI-студия"
-        className="flex flex-wrap gap-x-4 border-b border-border"
-      >
-        {studioTabs.map((tab) => (
-          <AdminLink
-            key={tab}
-            href={href(tab)}
-            aria-current={section === tab ? 'page' : undefined}
-            className="border-b-2 border-transparent py-3 text-sm font-medium hover:text-accent aria-[current=page]:border-accent aria-[current=page]:text-accent"
-          >
-            {names[tab]}
-          </AdminLink>
-        ))}
-      </nav>
-      <div className={`${rowStyle} justify-between`}>
-        {done === steps.length ? (
-          <span className="text-sm font-medium">
-            Проверены все сценарии · 4/4
-          </span>
-        ) : (
-          <Button
-            variant="ghost"
-            aria-expanded={!hidden}
-            onClick={() => {
-              hide(!hidden);
-              try {
-                writeLocalText(progressKey, hidden ? '0' : '1');
-              } catch {
-                /* Настройка останется в текущей вкладке. */
-              }
-            }}
-          >
-            Настройка · {done}/5 · {hidden ? 'Показать' : 'Скрыть'}
-          </Button>
-        )}
-        <Button
-          variant="outline"
-          disabled={workspace.busy}
-          onClick={() =>
-            workspace.send({ type: 'pause', paused: !studio.paused })
-          }
+      <header className="min-w-0 space-y-1 text-sm [overflow-wrap:anywhere]">
+        <nav
+          aria-label="AI-студия"
+          className="flex flex-wrap gap-x-1 border-b border-border"
         >
-          {studio.paused
-            ? 'Возобновить AI-генерации'
-            : 'Приостановить все AI-генерации'}
-        </Button>
-      </div>
-      {!hidden && done < steps.length && (
-        <ol className="grid gap-1 rounded-xl border border-border p-2 text-sm sm:grid-cols-2 xl:flex xl:flex-wrap">
-          {steps.map(([name, tab, ready], i) => (
-            <li
-              key={name}
-              className={ready ? 'text-muted-foreground' : 'font-medium'}
-            >
-              <AdminLink href={href(tab)} className={`${anchor} max-w-full`}>
-                {ready ? '✓' : `${i + 1}.`} {name}
+          {studioTabs.map((tab) => {
+            const Icon = icons[tab];
+            return (
+              <AdminLink
+                key={tab}
+                href={href(tab)}
+                aria-current={section === tab ? 'page' : undefined}
+                className="flex min-h-11 items-center gap-2 rounded-t-lg border-b-2 border-transparent px-2 font-medium hover:bg-muted aria-[current=page]:border-accent aria-[current=page]:bg-accent/5 aria-[current=page]:text-accent sm:px-4"
+              >
+                <Icon aria-hidden size={17} />
+                {names[tab]}
               </AdminLink>
-            </li>
-          ))}
-        </ol>
-      )}
-      <p className="text-sm text-muted-foreground">
-        {studio.bookLimit
-          ? 'Авторский режим включён'
-          : 'Авторский режим выключен'}
-        {studio.paused ? ' · все генерации на паузе' : ''}
-        {studio.providers
-          .filter((p) => p.paused && p.suffix)
-          .map((p) => ` · ${providers[p.id].name} на паузе`)}
-      </p>
+            );
+          })}
+        </nav>
+        <div className={`${rowStyle} gap-y-0`}>
+          <p className="mr-auto flex min-h-11 items-center gap-2 font-medium">
+            <span
+              className={`size-2 shrink-0 rounded-full ${studio.paused ? 'bg-destructive' : studio.bookLimit ? 'bg-success' : 'bg-dot'}`}
+            />
+            {studio.bookLimit
+              ? 'Авторский режим включён'
+              : 'Авторский режим выключен'}
+            {studio.paused ? ' · все генерации на паузе' : ''}
+            {studio.providers
+              .filter((p) => p.paused && p.suffix)
+              .map((p) => ` · ${providers[p.id].name} на паузе`)}
+          </p>
+          {done === steps.length ? (
+            <span className="text-sm font-medium">
+              Проверены все сценарии · 4/4
+            </span>
+          ) : (
+            <Button
+              variant="ghost"
+              aria-expanded={!hidden}
+              onClick={() => {
+                hide(!hidden);
+                try {
+                  writeLocalText(progressKey, hidden ? '0' : '1');
+                } catch {
+                  /* Настройка останется в текущей вкладке. */
+                }
+              }}
+            >
+              Настройка · {done}/5{' '}
+              <span className="hidden sm:inline">
+                · {hidden ? 'Показать' : 'Скрыть'}
+              </span>
+              <ChevronDown
+                aria-hidden
+                size={16}
+                className={hidden ? '' : 'rotate-180'}
+              />
+            </Button>
+          )}
+          <Button
+            variant={studio.paused ? 'outline' : 'ghost'}
+            className="h-auto min-h-11 max-w-full whitespace-normal"
+            disabled={workspace.busy}
+            onClick={() =>
+              workspace.send({ type: 'pause', paused: !studio.paused })
+            }
+          >
+            {studio.paused ? (
+              <Play aria-hidden size={16} />
+            ) : (
+              <Pause aria-hidden size={16} />
+            )}
+            {studio.paused
+              ? 'Возобновить AI-генерации'
+              : 'Приостановить все AI-генерации'}
+          </Button>
+        </div>
+        {!hidden && done < steps.length && (
+          <ol className="grid grid-cols-2 rounded-xl bg-surface px-2 xl:grid-cols-[1fr_1fr_1fr_1.2fr_1.6fr] max-xl:[&>li:last-child]:col-span-2">
+            {steps.map(([name, tab, ready], i) => (
+              <li
+                key={name}
+                className={
+                  ready ? 'text-muted-foreground' : 'font-medium text-accent'
+                }
+              >
+                <AdminLink
+                  href={href(tab)}
+                  className={`${anchor} h-full max-w-full gap-2`}
+                >
+                  {ready ? (
+                    <Check
+                      aria-label="Готово"
+                      className="shrink-0 text-success"
+                      size={16}
+                    />
+                  ) : (
+                    `${i + 1}.`
+                  )}{' '}
+                  {name}
+                </AdminLink>
+              </li>
+            ))}
+          </ol>
+        )}
+      </header>
       {studio.memoryIssue && (
         <div
           role="status"

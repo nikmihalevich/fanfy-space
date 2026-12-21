@@ -161,6 +161,7 @@ export function Editor({
     [time, stamp] = useState(book?.saved),
     [revision, advance] = useState(w.studio.revision);
   const [failed, fail] = useState(false),
+    [hints, showHints] = useState(false),
     [nextScenario, switchAfterSave] = useState<Scenario>(),
     [compareTo, compare] = useState('draft'),
     [saving, saveState] = useState(false),
@@ -332,6 +333,9 @@ export function Editor({
     return `${descriptions[k] ?? 'Условие наличия данных'} · ${r.values[k] || '—'}`;
   }
   const groups = ['Основа книги', 'Контекст', 'Память', 'Генерация', 'Условия'];
+  const matches = options.filter((k) =>
+    (k + describe(k)).toLowerCase().includes(search.toLowerCase()),
+  );
   const group = (k: string) =>
     k.includes('if')
       ? 4
@@ -343,8 +347,8 @@ export function Editor({
             ? 0
             : 1;
   return (
-    <div className="min-w-0 space-y-4">
-      <div className={rowStyle}>
+    <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
+      <div className={`${rowStyle} rounded-xl bg-surface p-3 text-sm`}>
         <ScenarioChoice
           value={s}
           onChange={async (v) => {
@@ -361,215 +365,62 @@ export function Editor({
             }
           }}
         />
-        Опубликовано: №{current?.version ?? '—'}
-        <Button variant="outline" onClick={() => historyOpen(true)}>
+        <div className="mr-auto px-2">
+          <p
+            role="status"
+            className={`font-medium ${failed ? 'text-destructive' : ''}`}
+          >
+            Черновик ·{' '}
+            {failed
+              ? 'Ошибка'
+              : saving
+                ? 'Сохранение…'
+                : dirty
+                  ? 'Есть изменения'
+                  : time
+                    ? `Сохранено ${date(time)}`
+                    : 'Исходный шаблон'}
+          </p>
+          <p className="text-muted-foreground">
+            Опубликовано: №{current?.version ?? '—'}
+          </p>
+        </div>
+        <Button variant="ghost" onClick={() => historyOpen(true)}>
           История
         </Button>
-        <Button variant="ghost" onClick={() => replace(starters[s])}>
-          Восстановить исходный шаблон
+        <Button variant="outline" onClick={() => show(!preview)}>
+          {preview ? 'Редактор' : 'Предпросмотр'}
         </Button>
         <Button
-          className="lg:hidden"
+          variant="accent"
+          disabled={saving || failed || w.busy}
+          onClick={async () => {
+            if ((!dirty || (await save())) && latest.current === text)
+              w.open(x);
+          }}
+        >
+          {preview ? 'Открыть в песочнице' : 'Тестировать'}
+        </Button>
+        <Button
+          className={preview ? 'hidden' : 'lg:hidden'}
+          aria-expanded={mobile}
           variant="outline"
           onClick={() => library(!mobile)}
         >
           Переменные
         </Button>
       </div>
-      {preview ? (
-        <>
-          <Choice
-            name="Тестовая анкета"
-            choices={examples.map((v) => v.name)}
-            value={examples[sample].name}
-            onChange={(name) =>
-              pick(examples.findIndex((v) => v.name === name))
-            }
-          />
-          <Preview w={w} x={x} />
-        </>
-      ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
-          <div className="min-w-0 space-y-4">
-            {fields.map((field) => (
-              <section
-                hidden={!!expanded && expanded !== field}
-                key={field}
-                className="relative"
-              >
-                <div className={`${rowStyle} justify-between`}>
-                  <strong>{fieldNames[field]}</strong>
-                  <small>
-                    {text[field].length} симв. · ≈ {tokens(text[field])} ток.
-                  </small>
-                  <Button
-                    variant="ghost"
-                    onClick={() => expand(expanded ? undefined : field)}
-                  >
-                    {expanded ? 'Свернуть' : 'Развернуть'}
-                  </Button>
-                </div>
-                <div className="relative">
-                  <pre
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 overflow-hidden border border-transparent px-[12px] py-[8px] font-mono text-[14px]/[20px] [overflow-wrap:break-word] whitespace-pre-wrap text-transparent pointer-coarse:text-base"
-                  >
-                    {highlights(field)}
-                  </pre>
-                  <Textarea
-                    onScroll={(e) => {
-                      const layer = e.currentTarget.previousElementSibling;
-                      if (layer) layer.scrollTop = e.currentTarget.scrollTop;
-                    }}
-                    ref={(el) => {
-                      if (el) refs.current[field] = el;
-                    }}
-                    className={`relative block bg-transparent font-mono ${expanded ? 'h-[62vh]' : 'h-52'}`}
-                    aria-label={fieldNames[field]}
-                    maxLength={40000}
-                    value={text[field]}
-                    onFocus={() => {
-                      active.current = field;
-                    }}
-                    onKeyDown={(e) => {
-                      if (
-                        e.nativeEvent.isComposing ||
-                        !suggest ||
-                        suggest.field !== field
-                      )
-                        return;
-                      if (e.key === 'Escape') offer(undefined);
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        insert(suggest.items[suggest.index], true);
-                      }
-                      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                        e.preventDefault();
-                        offer({
-                          ...suggest,
-                          index:
-                            (suggest.index +
-                              (e.key === 'ArrowDown' ? 1 : -1) +
-                              suggest.items.length) %
-                            suggest.items.length,
-                        });
-                      }
-                      if (
-                        [
-                          'ArrowLeft',
-                          'ArrowRight',
-                          'Home',
-                          'End',
-                          'Tab',
-                        ].includes(e.key)
-                      )
-                        offer(undefined);
-                    }}
-                    onClick={() => offer(undefined)}
-                    onChange={(e) => {
-                      const el = e.currentTarget,
-                        value = el.value;
-                      switchAfterSave(undefined);
-                      write({ ...text, [field]: value });
-                      const match = value
-                        .slice(0, el.selectionStart)
-                        .match(/\{\{([^{}\n]*)$/);
-                      const items = match
-                        ? options.filter((k) => k.startsWith(match[1]))
-                        : [];
-                      offer(
-                        match && items.length
-                          ? { field, start: match.index!, index: 0, items }
-                          : undefined,
-                      );
-                    }}
-                  />
-                </div>
-                {suggest?.field === field && (
-                  <div className="absolute z-10 grid w-full rounded-lg border border-border bg-background p-2">
-                    {suggest.items
-                      .slice(Math.max(0, suggest.index - 3), suggest.index + 5)
-                      .map((k) => (
-                        <Button
-                          key={k}
-                          variant={
-                            suggest.items[suggest.index] === k
-                              ? 'outline'
-                              : 'ghost'
-                          }
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => insert(k, true)}
-                        >
-                          {k}
-                        </Button>
-                      ))}
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-1">
-                  {[...text[field].matchAll(/\{\{([^{}]*)\}\}/g)].map((v) => (
-                    <Button
-                      key={v.index}
-                      variant="ghost"
-                      title={describe(v[1])}
-                      className={`max-w-full truncate font-mono text-xs ${!options.includes(v[1]) ? 'text-destructive' : v[1].includes('if') ? 'italic' : 'text-accent'}`}
-                      onClick={() =>
-                        jump(field, v.index, v.index + v[0].length)
-                      }
-                    >
-                      {v[0]}
-                    </Button>
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-          <aside
-            className={`${mobile ? 'block' : 'hidden'} ${panel} order-first max-h-[65vh] overflow-auto lg:sticky lg:top-4 lg:order-last lg:block`}
-          >
-            <Input
-              aria-label="Поиск переменных"
-              placeholder="Поиск переменных"
-              value={search}
-              onChange={(e) => filter(e.target.value)}
-            />
-            {groups.map((label, i) => (
-              <div key={label}>
-                <h3 className="mt-4 text-sm font-semibold">{label}</h3>
-                {options
-                  .filter(
-                    (k) =>
-                      group(k) === i &&
-                      (k + describe(k))
-                        .toLowerCase()
-                        .includes(search.toLowerCase()),
-                  )
-                  .map((k) => (
-                    <div key={k} className="group">
-                      <Button
-                        variant="ghost"
-                        className="font-mono text-xs"
-                        onClick={() => insert(k)}
-                      >
-                        {k}
-                      </Button>
-                      <small className="hidden [overflow-wrap:anywhere] group-focus-within:block group-hover:block">
-                        {describe(k)}
-                      </small>
-                    </div>
-                  ))}
-              </div>
-            ))}
-          </aside>
-        </div>
-      )}
-      <details>
-        <summary className={disclosure}>
-          Переменных: {r.count} · условий: {r.conditions} · ошибок:{' '}
+      <details className="border-b border-border open:pb-3">
+        <summary
+          className={`${disclosure} ${r.errors.length ? 'text-destructive' : ''}`}
+        >
+          Проверка · Переменных: {r.count} · условий: {r.conditions} · ошибок:{' '}
           {r.errors.length} · предупреждений: {r.warnings.length}
         </summary>
         {r.errors.map((e) => (
           <div key={e.field + e.start}>
             <Button
+              className="h-auto min-h-11 max-w-full whitespace-normal"
               variant="ghost"
               onClick={() => jump(e.field, e.start, e.end)}
             >
@@ -577,6 +428,7 @@ export function Editor({
             </Button>
             {e.fix && (
               <Button
+                className="h-auto min-h-11 max-w-full whitespace-normal"
                 variant="outline"
                 onClick={() => jump(e.field, e.start, e.end, e.fix)}
               >
@@ -589,7 +441,230 @@ export function Editor({
           <p key={v}>{v}</p>
         ))}
       </details>
-      <label>
+      {preview && (
+        <>
+          <Choice
+            name="Тестовая анкета"
+            choices={examples.map((v) => v.name)}
+            value={examples[sample].name}
+            onChange={(name) =>
+              pick(examples.findIndex((v) => v.name === name))
+            }
+          />
+          <Preview w={w} x={x} />
+        </>
+      )}
+      <div
+        className={`${preview ? 'hidden' : 'grid'} items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,28%)]`}
+      >
+        <div className="min-w-0 space-y-4">
+          {expanded && (
+            <div className={rowStyle}>
+              {fields.map((field) => (
+                <Button
+                  variant={field === expanded ? 'outline' : 'ghost'}
+                  key={field}
+                  aria-pressed={field === expanded}
+                  onClick={() => {
+                    expand(field);
+                    requestAnimationFrame(() => refs.current[field]?.focus());
+                  }}
+                >
+                  {fieldNames[field]}
+                </Button>
+              ))}
+            </div>
+          )}
+          {fields.map((field) => (
+            <section
+              hidden={!!expanded && expanded !== field}
+              key={field}
+              className="relative min-w-0"
+            >
+              <div className={`${rowStyle} justify-between`}>
+                <strong className={expanded ? 'sr-only' : ''}>
+                  {fieldNames[field]}
+                </strong>
+                <small className="mr-auto text-sm text-muted-foreground tabular-nums">
+                  {text[field].length} симв. · ≈ {tokens(text[field])} ток.
+                </small>
+                <Button
+                  variant="ghost"
+                  onClick={() => expand(expanded ? undefined : field)}
+                >
+                  {expanded ? 'Свернуть' : 'Развернуть'}
+                </Button>
+              </div>
+              <div className="relative">
+                <pre
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden border border-transparent px-[12px] py-[8px] font-mono text-[14px]/[20px] [overflow-wrap:break-word] whitespace-pre-wrap text-transparent pointer-coarse:text-base"
+                >
+                  {highlights(field)}
+                </pre>
+                <Textarea
+                  onScroll={(e) => {
+                    const layer = e.currentTarget.previousElementSibling;
+                    if (layer) layer.scrollTop = e.currentTarget.scrollTop;
+                  }}
+                  ref={(el) => {
+                    if (el) refs.current[field] = el;
+                  }}
+                  className={`relative block scroll-mt-24 bg-transparent font-mono ${expanded ? 'h-[62dvh]' : field === 'system' ? 'h-44' : 'h-72'}`}
+                  aria-label={fieldNames[field]}
+                  maxLength={40000}
+                  value={text[field]}
+                  onFocus={() => {
+                    active.current = field;
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      e.nativeEvent.isComposing ||
+                      !suggest ||
+                      suggest.field !== field
+                    )
+                      return;
+                    if (e.key === 'Escape') offer(undefined);
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      insert(suggest.items[suggest.index], true);
+                    }
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      offer({
+                        ...suggest,
+                        index:
+                          (suggest.index +
+                            (e.key === 'ArrowDown' ? 1 : -1) +
+                            suggest.items.length) %
+                          suggest.items.length,
+                      });
+                    }
+                    if (
+                      [
+                        'ArrowLeft',
+                        'ArrowRight',
+                        'Home',
+                        'End',
+                        'Tab',
+                      ].includes(e.key)
+                    )
+                      offer(undefined);
+                  }}
+                  onClick={() => offer(undefined)}
+                  onChange={(e) => {
+                    const el = e.currentTarget,
+                      value = el.value;
+                    switchAfterSave(undefined);
+                    write({ ...text, [field]: value });
+                    const match = value
+                      .slice(0, el.selectionStart)
+                      .match(/\{\{([^{}\n]*)$/);
+                    const items = match
+                      ? options.filter((k) => k.startsWith(match[1]))
+                      : [];
+                    offer(
+                      match && items.length
+                        ? { field, start: match.index!, index: 0, items }
+                        : undefined,
+                    );
+                  }}
+                />
+              </div>
+              {suggest?.field === field && (
+                <div className="absolute z-10 grid max-h-[35dvh] w-full overflow-auto rounded-lg border border-border bg-background p-2">
+                  {suggest.items
+                    .slice(Math.max(0, suggest.index - 3), suggest.index + 5)
+                    .map((k) => (
+                      <Button
+                        key={k}
+                        variant={
+                          suggest.items[suggest.index] === k
+                            ? 'outline'
+                            : 'ghost'
+                        }
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => insert(k, true)}
+                      >
+                        {k}
+                      </Button>
+                    ))}
+                </div>
+              )}
+              {text[field].includes('{{') && (
+                <details>
+                  <summary className={`${disclosure} text-muted-foreground`}>
+                    Перейти к переменной или условию
+                  </summary>
+                  <div className="flex flex-wrap gap-1">
+                    {[...text[field].matchAll(/\{\{([^{}]*)\}\}/g)].map((v) => (
+                      <Button
+                        key={v.index}
+                        variant="ghost"
+                        title={describe(v[1])}
+                        className={`max-w-full truncate font-mono text-xs ${!options.includes(v[1]) ? 'text-destructive' : v[1].includes('if') ? 'italic' : 'text-accent'}`}
+                        onClick={() =>
+                          jump(field, v.index, v.index + v[0].length)
+                        }
+                      >
+                        {v[0]}
+                      </Button>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </section>
+          ))}
+        </div>
+        <aside
+          className={`${mobile ? 'block' : 'hidden'} order-first max-h-[65dvh] min-w-0 overflow-auto rounded-xl bg-surface px-4 pb-4 lg:sticky lg:top-20 lg:order-last lg:block lg:max-h-[calc(100dvh-7rem)]`}
+        >
+          <div className="sticky top-0 z-10 space-y-3 bg-surface py-3">
+            <h2 className="font-semibold">Переменные и условия</h2>
+            <Input
+              aria-label="Поиск переменных"
+              placeholder="Поиск переменных"
+              value={search}
+              onChange={(e) => filter(e.target.value)}
+            />
+          </div>
+          <Button
+            variant="ghost"
+            aria-pressed={hints}
+            onClick={() => showHints(!hints)}
+          >
+            {hints ? 'Скрыть подсказки' : 'Показать подсказки'}
+          </Button>
+          {!matches.length && <p className="text-sm">Нет совпадений</p>}
+          {groups.map((label, i) => {
+            const items = matches.filter((k) => group(k) === i);
+            return items.length ? (
+              <div key={label} className="mt-3 flex flex-wrap gap-1">
+                <h3 className="mb-1 w-full text-sm font-semibold">{label}</h3>
+                {items.map((k) => (
+                  <div key={k} className="min-w-0">
+                    <Button
+                      variant="ghost"
+                      title={describe(k)}
+                      aria-description={describe(k)}
+                      className="h-auto min-h-11 max-w-full scroll-mt-28 bg-muted px-3 font-mono text-sm whitespace-normal text-accent"
+                      onClick={() => insert(k)}
+                    >
+                      {k}
+                    </Button>
+                    {hints && (
+                      <p className="py-2 text-sm text-muted-foreground">
+                        {describe(k)}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : null;
+          })}
+        </aside>
+      </div>
+      <label className="grid gap-2 text-sm">
         Комментарий к публикации (необязательно)
         <Input
           maxLength={500}
@@ -617,30 +692,13 @@ export function Editor({
           </Button>
         </div>
       )}
-      <div className={`${rowStyle} sticky bottom-0 z-10 bg-background py-3`}>
-        <small role="status">
-          {failed
-            ? 'Ошибка'
-            : saving
-              ? 'Сохранение…'
-              : dirty
-                ? 'Есть изменения'
-                : time
-                  ? `Сохранено ${date(time)}`
-                  : 'Исходный шаблон'}
-        </small>
-        <Button variant="outline" onClick={() => show(!preview)}>
-          {preview ? 'Редактор' : 'Предпросмотр'}
-        </Button>
+      <div className={`${rowStyle} border-t border-border pt-3`}>
         <Button
-          variant="outline"
-          disabled={saving || failed || w.busy}
-          onClick={async () => {
-            if ((!dirty || (await save())) && latest.current === text)
-              w.open(x);
-          }}
+          className="mr-auto h-auto min-h-11 max-w-full whitespace-normal"
+          variant="ghost"
+          onClick={() => replace(starters[s])}
         >
-          {preview ? 'Открыть в песочнице' : 'Тестировать'}
+          Восстановить исходный шаблон
         </Button>
         <Button
           variant="outline"

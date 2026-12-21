@@ -1,4 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import {
+  BookOpen,
+  Copy,
+  History,
+  Maximize2,
+  Play,
+  RotateCw,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { useExperiments } from '../../model/use-experiments';
 import {
   assemble,
@@ -260,10 +269,11 @@ function Result({
 }) {
   const [tab, choose] = useState(tabs[0]),
     [full, read] = useState(false);
+  const reader = useRef<HTMLElement>(null);
   const m = w.studio.models.find((v) => v.id === c.modelId),
     unit = providers[c.provider].unit;
   const result = (
-    <article className="mx-auto max-w-[65ch] font-serif text-lg leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
+    <article className="mx-auto max-w-[65ch] py-5 font-serif text-xl leading-[1.75] [overflow-wrap:anywhere] whitespace-pre-wrap sm:px-4">
       {c.result ??
         (c.status === 'queued'
           ? 'В очереди'
@@ -274,18 +284,20 @@ function Result({
   );
   return (
     <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
-      <strong>
+      <strong className="text-lg">
         {c.tariff?.name ?? m?.name} · {providers[c.provider].name}
       </strong>
-      <p>
+      <p className="text-sm text-muted-foreground tabular-nums">
         {date(c.createdAt)} · {c.actual ?? '—'} {unit} · {c.ms ?? '—'} мс ·{' '}
         {words(c)} слов
       </p>
       {c.error && <p role="status">{c.error}</p>}
-      <div className={rowStyle}>
+      <div className="grid grid-cols-2 gap-1 border-b border-border pb-2 sm:flex sm:flex-wrap">
         {tabs.map((v) => (
           <Button
-            variant={v === tab ? 'outline' : 'ghost'}
+            variant="ghost"
+            aria-pressed={v === tab}
+            className="aria-pressed:bg-accent/10 aria-pressed:text-accent"
             key={v}
             onClick={() => choose(v)}
           >
@@ -296,21 +308,26 @@ function Result({
       {tab === tabs[0] && (
         <>
           {result}
-          <div className={rowStyle}>
+          <div className={`${rowStyle} border-t border-border pt-3`}>
             {c.result && (
               <>
                 <Button variant="outline" onClick={() => read(true)}>
-                  Читать на весь экран
+                  <Maximize2 size={16} aria-hidden /> Читать на весь экран
                 </Button>
                 <Button
                   variant="ghost"
                   onClick={() => navigator.clipboard.writeText(c.result!)}
                 >
-                  Скопировать
+                  <Copy size={16} aria-hidden /> Скопировать
                 </Button>
               </>
             )}
-            {replay && <Button onClick={replay}>Повторить</Button>}
+            {replay && (
+              <Button className="sm:ml-auto" variant="outline" onClick={replay}>
+                <RotateCw aria-hidden size={16} />
+                Повторить платно
+              </Button>
+            )}
           </div>
         </>
       )}
@@ -364,8 +381,20 @@ function Result({
         </>
       )}
       <Dialog open={full} onOpenChange={read}>
-        <DialogContent className="h-dvh w-screen max-w-none" title="Результат">
-          {result}
+        <DialogContent
+          placement="right"
+          className="max-w-none overflow-hidden border-l-0 motion-safe:data-ending-style:translate-x-0 motion-safe:data-starting-style:translate-x-0"
+          title="Результат"
+          initialFocus={reader}
+        >
+          <section
+            ref={reader}
+            tabIndex={0}
+            aria-label="Текст результата"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-7 sm:pt-6"
+          >
+            {result}
+          </section>
         </DialogContent>
       </Dialog>
     </div>
@@ -523,14 +552,20 @@ export function Sandbox({
       compareMode(false);
     }
   }
+  const [booksOpen, showBooks] = useState(false);
   function step(b: TestStory, s: 'continuation' | 'rewrite' | 'memory') {
+    showBooks(false);
     setBook(b);
     set({ ...initial(w, s), data: testStep(b, s) });
     result(false);
   }
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
       <div className={rowStyle}>
+        <h2 className="sr-only items-center gap-2 text-lg font-semibold sm:not-sr-only sm:flex">
+          <SlidersHorizontal aria-hidden size={18} className="text-accent" />
+          Эксперимент
+        </h2>
         <ScenarioChoice
           value={x.scenario}
           onChange={(s) => {
@@ -538,198 +573,233 @@ export function Sandbox({
             set(initial(w, s));
           }}
         />
-        <Button variant="outline" onClick={() => show(true)}>
-          История тестов
-        </Button>
         <Button
           variant="outline"
-          className="lg:hidden"
+          className={compare ? '' : 'lg:hidden'}
           onClick={() => result(!mobile)}
         >
           {mobile ? 'Настройки' : 'Результат'}
         </Button>
+        <Button
+          className="h-auto min-h-11 max-w-full whitespace-normal lg:ml-auto"
+          variant={booksOpen ? 'outline' : 'ghost'}
+          aria-expanded={booksOpen}
+          onClick={() => showBooks(!booksOpen)}
+        >
+          <BookOpen aria-hidden size={17} />
+          Тестовые книги
+          {browse.summary.storyIndex?.some((b) => b.candidate)
+            ? ' · ждёт выбора'
+            : ''}
+        </Button>
+        <Button variant="outline" onClick={() => show(true)}>
+          <History aria-hidden size={17} />
+          История тестов
+        </Button>
       </div>
-      {browse.summary.storyIndex?.map((b) => (
-        <div key={b.id} className={rowStyle}>
-          <Button
-            variant="outline"
-            aria-expanded={browse.row?.id === b.id}
-            className="h-auto min-w-0 justify-start text-left [overflow-wrap:anywhere] whitespace-normal"
-            onClick={() => browse.open(browse.row?.id === b.id ? '' : b.id)}
-          >
-            Тестовая книга · {b.title || 'Без названия'} · глав: {b.count}
-            {b.candidate ? ' · ждёт выбора' : ''}
-          </Button>
-        </div>
-      ))}
-      {(browse.storyPage > 0 || browse.summary.moreStories) && (
-        <div className={rowStyle}>
-          <Button
-            disabled={!browse.storyPage}
-            onClick={() => browse.books(browse.storyPage - 1)}
-          >
-            Предыдущие книги
-          </Button>
-          <Button
-            disabled={!browse.summary.moreStories}
-            onClick={() => browse.books(browse.storyPage + 1)}
-          >
-            Следующие книги
-          </Button>
-        </div>
-      )}
       {[browse.list, browse.detail, browse.story].map((r, i) =>
         r.error ? (
-          <Button key={i} onClick={r.retry}>
+          <Button
+            className="h-auto min-h-11 max-w-full whitespace-normal"
+            key={i}
+            onClick={r.retry}
+          >
             Не удалось загрузить данные · Повторить
           </Button>
         ) : null,
       )}
-      {browse.story.loading && <p role="status">Открываем книгу…</p>}
-      {browse.row &&
-        browse.story.data &&
-        !browse.story.data.stories?.length && (
-          <div role="alert">
-            Книга повреждена или недоступна. Другие книги и история сохранены.
+      <div hidden={!booksOpen} className="space-y-3 rounded-xl bg-muted/60 p-4">
+        {!browse.summary.storyIndex?.length &&
+          !browse.storyPage &&
+          !browse.list.error && (
+            <p role="status">
+              {browse.list.loading
+                ? 'Загружаем книги…'
+                : 'Пока нет тестовых книг. Для создания выберите полный цикл первой главы.'}
+            </p>
+          )}
+        <div className={rowStyle}>
+          {browse.summary.storyIndex?.map((b) => (
+            <div key={b.id} className={rowStyle}>
+              <Button
+                variant="outline"
+                aria-expanded={browse.row?.id === b.id}
+                className="h-auto min-w-0 justify-start text-left [overflow-wrap:anywhere] whitespace-normal aria-expanded:border-accent aria-expanded:text-accent"
+                onClick={() => browse.open(browse.row?.id === b.id ? '' : b.id)}
+              >
+                Тестовая книга · {b.title || 'Без названия'} · глав: {b.count}
+                {b.candidate ? ' · ждёт выбора' : ''}
+              </Button>
+            </div>
+          ))}
+        </div>
+        {(browse.storyPage > 0 || browse.summary.moreStories) && (
+          <div className={rowStyle}>
             <Button
-              disabled={w.busy}
-              onClick={() => {
-                if (
-                  browse.row &&
-                  confirm(
-                    'Удалить только эту книгу без возможности восстановления?',
-                  )
-                )
-                  void w.send({
-                    type: 'testDecision',
-                    id: browse.row.id,
-                    revision: browse.row.revision,
-                    choice: 'remove',
-                  });
-              }}
+              disabled={!browse.storyPage}
+              onClick={() => browse.books(browse.storyPage - 1)}
             >
-              Удалить повреждённую книгу
+              Предыдущие книги
+            </Button>
+            <Button
+              disabled={!browse.summary.moreStories}
+              onClick={() => browse.books(browse.storyPage + 1)}
+            >
+              Следующие книги
             </Button>
           </div>
         )}
-      {browse.story.data?.stories?.map((b) => (
-        <details
-          key={b.id}
-          className={`${panel} [overflow-wrap:anywhere]`}
-          open
-        >
-          <summary className={disclosure}>
-            Главы и память · {b.data.title || 'Без названия'}
-          </summary>
-          {b.chapters.map((chapter, i) => (
-            <details
-              key={chapter.id}
-              className="mt-3 rounded-lg border border-border p-1"
-              open={reading === chapter.id}
-              onToggle={(e) => {
-                if (e.currentTarget.open) readChapter(chapter.id);
-                else if (reading === chapter.id) readChapter('');
-              }}
-            >
-              <summary className={disclosure}>
-                Глава {i + 1} ·{' '}
-                {chapter.memory ? 'память готова' : 'без памяти'}
-              </summary>
-              {reading === chapter.id && (
-                <div className="space-y-4 px-3 pt-2 pb-4 leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
-                  <p>{chapter.text}</p>
-                  {Object.entries(sections).map(([k, label]) =>
-                    chapter.memory?.[k] ? (
-                      <p key={k}>
-                        <strong>{label}: </strong>
-                        {chapter.memory[k]}
-                      </p>
-                    ) : null,
-                  )}
-                </div>
-              )}
-            </details>
-          ))}
-          {b.candidate && (
-            <p className="mt-4 leading-relaxed whitespace-pre-wrap">
-              {b.candidate.text}
-            </p>
-          )}
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            {b.candidate ? (
-              <>
-                {(['accept', 'reject'] as const).map((choice) => (
-                  <Button
-                    key={choice}
-                    onClick={() =>
-                      w.send({
-                        type: 'testDecision',
-                        id: b.id,
-                        choice,
-                        revision: b.revision ?? b.id,
-                      })
-                    }
-                  >
-                    {choice === 'accept' ? 'Принять вариант' : 'Отклонить'}
-                  </Button>
-                ))}
-              </>
-            ) : (
-              <>
-                <Button onClick={() => step(b, 'continuation')}>
-                  Продолжить историю
-                </Button>
-                <Button variant="outline" onClick={() => step(b, 'rewrite')}>
-                  Переписать главу
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={!!b.chapters.at(-1)?.memory || running}
-                  onClick={() => step(b, 'memory')}
-                >
-                  Обновить память
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    if (b.chapters.length > 1) step(b, 'rewrite');
-                    else {
-                      setBook(undefined);
-                      set({ ...initial(w, 'first_chapter'), data: b.data });
-                      result(false);
-                    }
-                  }}
-                >
-                  Повторить генерацию
-                </Button>
-              </>
-            )}
-            <Button
-              variant="ghost"
-              onClick={() => {
-                if (
-                  confirm(
-                    'Удалить тестовую книгу? История тестов хранится отдельно.',
+        {browse.story.loading && <p role="status">Открываем книгу…</p>}
+        {browse.row &&
+          browse.story.data &&
+          !browse.story.data.stories?.length && (
+            <div role="alert">
+              Книга повреждена или недоступна. Другие книги и история сохранены.
+              <Button
+                disabled={w.busy}
+                onClick={() => {
+                  if (
+                    browse.row &&
+                    confirm(
+                      'Удалить только эту книгу без возможности восстановления?',
+                    )
                   )
-                )
-                  void w.send({
-                    type: 'testDecision',
-                    id: b.id,
-                    revision: b.revision ?? b.id,
-                    choice: 'remove',
-                  });
-              }}
-            >
-              Удалить книгу
-            </Button>
-          </div>
-        </details>
-      ))}
-      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[38%_minmax(0,1fr)]">
+                    void w.send({
+                      type: 'testDecision',
+                      id: browse.row.id,
+                      revision: browse.row.revision,
+                      choice: 'remove',
+                    });
+                }}
+              >
+                Удалить повреждённую книгу
+              </Button>
+            </div>
+          )}
+        {browse.story.data?.stories?.map((b) => (
+          <details
+            key={b.id}
+            className="border-t border-border pt-2 [overflow-wrap:anywhere]"
+            open
+          >
+            <summary className={disclosure}>
+              Главы и память · {b.data.title || 'Без названия'}
+            </summary>
+            {b.chapters.map((chapter, i) => (
+              <details
+                key={chapter.id}
+                className="mt-3 rounded-lg bg-background p-1"
+                open={reading === chapter.id}
+                onToggle={(e) => {
+                  if (e.currentTarget.open) readChapter(chapter.id);
+                  else if (reading === chapter.id) readChapter('');
+                }}
+              >
+                <summary className={disclosure}>
+                  Глава {i + 1} ·{' '}
+                  {chapter.memory ? 'память готова' : 'без памяти'}
+                </summary>
+                {reading === chapter.id && (
+                  <div className="mx-auto max-w-[70ch] space-y-4 px-3 pt-2 pb-4 leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
+                    <p>{chapter.text}</p>
+                    {Object.entries(sections).map(([k, label]) =>
+                      chapter.memory?.[k] ? (
+                        <p key={k}>
+                          <strong>{label}: </strong>
+                          {chapter.memory[k]}
+                        </p>
+                      ) : null,
+                    )}
+                  </div>
+                )}
+              </details>
+            ))}
+            {b.candidate && (
+              <p className="mt-4 leading-relaxed whitespace-pre-wrap">
+                {b.candidate.text}
+              </p>
+            )}
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              {b.candidate ? (
+                <>
+                  {(['accept', 'reject'] as const).map((choice) => (
+                    <Button
+                      key={choice}
+                      variant={choice === 'accept' ? 'primary' : 'outline'}
+                      onClick={() =>
+                        w.send({
+                          type: 'testDecision',
+                          id: b.id,
+                          choice,
+                          revision: b.revision ?? b.id,
+                        })
+                      }
+                    >
+                      {choice === 'accept' ? 'Принять вариант' : 'Отклонить'}
+                    </Button>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <Button onClick={() => step(b, 'continuation')}>
+                    Продолжить историю
+                  </Button>
+                  <Button variant="outline" onClick={() => step(b, 'rewrite')}>
+                    Переписать главу
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={!!b.chapters.at(-1)?.memory || running}
+                    onClick={() => step(b, 'memory')}
+                  >
+                    Обновить память
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      showBooks(false);
+                      if (b.chapters.length > 1) step(b, 'rewrite');
+                      else {
+                        setBook(undefined);
+                        set({ ...initial(w, 'first_chapter'), data: b.data });
+                        result(false);
+                      }
+                    }}
+                  >
+                    Повторить генерацию
+                  </Button>
+                </>
+              )}
+              <Button
+                variant="ghost"
+                className="text-destructive sm:ml-auto"
+                onClick={() => {
+                  if (
+                    confirm(
+                      'Удалить тестовую книгу? История тестов хранится отдельно.',
+                    )
+                  )
+                    void w.send({
+                      type: 'testDecision',
+                      id: b.id,
+                      revision: b.revision ?? b.id,
+                      choice: 'remove',
+                    });
+                }}
+              >
+                Удалить книгу
+              </Button>
+            </div>
+          </details>
+        ))}
+      </div>
+      <div
+        className={`grid min-w-0 items-start gap-5 ${compare ? '' : 'lg:grid-cols-[minmax(20rem,36%)_minmax(0,1fr)]'}`}
+      >
         <div
-          className={`${panel} ${mobile ? 'hidden' : 'grid'} gap-3 text-sm lg:grid`}
+          className={`min-w-0 rounded-xl bg-surface p-4 ${mobile ? 'hidden' : 'grid'} gap-3 text-sm ${compare ? '' : 'lg:grid'} [&>details]:border-b [&>details]:border-border`}
         >
-          <Settings w={w} x={x} set={set} />
+          <Settings w={w} x={x} set={set} compact />
           <details>
             <summary className={disclosure}>Промпты эксперимента</summary>
             {fields.map((k) => (
@@ -778,64 +848,82 @@ export function Sandbox({
               Шаг книги «{book.data.title}». Можно менять пожелания и настройки.
             </p>
           )}
-          {x.scenario !== 'memory' && (
-            <Choice
-              name="Режим"
-              choices={['Одиночный тест', 'Полный цикл']}
-              value={cycle ? 'Полный цикл' : 'Одиночный тест'}
-              onChange={(v) => setCycle(v === 'Полный цикл')}
-            />
-          )}
-          {cycle && x.scenario !== 'memory' ? (
-            <p>
-              Текст и память · 2 запроса без списания глав. При переписывании
-              второй — только после принятия.{' '}
-              {memory && budget && service
-                ? `Резерв памяти ${estimate(service, service.context, memory.maxTokens)} ${providers[budget.id].unit} · ${providers[budget.id].name}: ${budget.testUsed} / ${budget.sandbox}`
-                : 'Активируйте сценарий памяти.'}
-            </p>
-          ) : (
-            <p>Одиночный тест · 1 запрос · без списания глав.</p>
-          )}
-          <Cost w={w} x={x} pair={cycle} sandbox missing={missing} />
-          {m && !m.blocked && (
-            <p>
-              Для допуска нужен резерв:{' '}
-              {estimate(m, m.context, x.config.maxTokens)}{' '}
-              {providers[m.provider].unit}.
-            </p>
-          )}
-          {calls.some(
-            (c) =>
-              (c.status === 'unknown' || c.status === 'succeeded') &&
-              c.actual === null,
-          ) && (
-            <p role="status">
-              Есть неподтверждённый расход. Повторный запуск оплачивается
-              отдельно.
-            </p>
-          )}
-          {p && (
-            <p>
-              {providers[p.id].name} · песочница за месяц: {p.testUsed} /{' '}
-              {p.sandbox} {providers[p.id].unit}
-            </p>
-          )}
-          {[issue, ...report.warnings].filter(Boolean).map((v) => (
-            <p key={v}>{v}</p>
-          ))}
-          <Button
-            disabled={w.busy || !!issue || running}
-            onClick={() => run(x)}
-          >
-            {running ? 'Запрос выполняется' : 'Запустить тестовый запрос'}
-          </Button>
+          <div className="grid min-w-0 gap-2 rounded-xl border border-border bg-background p-3 leading-relaxed tabular-nums">
+            {x.scenario !== 'memory' && (
+              <Choice
+                name="Режим"
+                choices={['Одиночный тест', 'Полный цикл']}
+                value={cycle ? 'Полный цикл' : 'Одиночный тест'}
+                onChange={(v) => setCycle(v === 'Полный цикл')}
+              />
+            )}
+            {cycle && x.scenario !== 'memory' ? (
+              <p>
+                Текст и память · 2 запроса без списания глав. При переписывании
+                второй — только после принятия.{' '}
+                {memory && budget && service
+                  ? `Резерв памяти ${estimate(service, service.context, memory.maxTokens)} ${providers[budget.id].unit} · ${providers[budget.id].name}: ${budget.testUsed} / ${budget.sandbox}`
+                  : 'Активируйте сценарий памяти.'}
+              </p>
+            ) : (
+              <p>Одиночный тест · 1 запрос · без списания глав.</p>
+            )}
+            <Cost w={w} x={x} pair={cycle} sandbox missing={missing} />
+            {m && !m.blocked && (
+              <p className="font-medium">
+                Для допуска нужен резерв:{' '}
+                {estimate(m, m.context, x.config.maxTokens)}{' '}
+                {providers[m.provider].unit}.
+              </p>
+            )}
+            {calls.some(
+              (c) =>
+                (c.status === 'unknown' || c.status === 'succeeded') &&
+                c.actual === null,
+            ) && (
+              <p role="status">
+                Есть неподтверждённый расход. Повторный запуск оплачивается
+                отдельно.
+              </p>
+            )}
+            {p && (
+              <p>
+                {providers[p.id].name} · песочница за месяц: {p.testUsed} /{' '}
+                {p.sandbox} {providers[p.id].unit}
+              </p>
+            )}
+            {[issue, ...report.warnings].filter(Boolean).map((v) => (
+              <p className="font-medium text-destructive" key={v}>
+                {v}
+              </p>
+            ))}
+            <Button
+              variant="accent"
+              className="h-auto min-h-11 whitespace-normal"
+              disabled={w.busy || !!issue || running}
+              onClick={() => run(x)}
+            >
+              <Play size={16} aria-hidden />
+              {running ? 'Запрос выполняется' : 'Запустить тестовый запрос'}
+            </Button>
+          </div>
         </div>
-        <section className={`${panel} ${mobile ? 'block' : 'hidden'} lg:block`}>
+        <section
+          className={`${panel} ${mobile ? 'block' : 'hidden'} ${compare ? '' : 'lg:block'} lg:sticky lg:top-20`}
+        >
+          {compare && (
+            <Button
+              variant="outline"
+              className="mb-4"
+              onClick={() => compareMode(false)}
+            >
+              Выйти из сравнения
+            </Button>
+          )}
           {browse.detail.loading ? (
             <p role="status">Загружаем результат…</p>
           ) : compare ? (
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid gap-6 md:grid-cols-2">
               {calls
                 .filter((c) => selected.includes(c.id))
                 .map((c) => (
@@ -992,6 +1080,7 @@ export function Sandbox({
                   </Button>
                   <Button
                     variant="ghost"
+                    className="text-destructive"
                     onClick={() => {
                       if (confirm('Удалить тест из истории?'))
                         void w.send({

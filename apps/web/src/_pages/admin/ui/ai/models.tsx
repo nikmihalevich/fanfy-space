@@ -63,7 +63,7 @@ function Detail({ m, work }: { m: Model; work: Workspace }) {
           <Related m={m} />
           {m.blocked && <p role="status">{m.blocked}. Запуск запрещён.</p>}
         </div>
-        <section className="space-y-3 border-t border-border pt-5">
+        <section className="space-y-3 rounded-xl bg-surface p-4 tabular-nums">
           <h3 className="text-base font-semibold">Калькулятор</h3>
           <div className="grid grid-cols-2 gap-3">
             <label className="grid min-w-0 gap-2">
@@ -93,7 +93,7 @@ function Detail({ m, work }: { m: Model; work: Workspace }) {
             <p>Проверьте контекст и максимум ответа.</p>
           ) : (
             [1, 100, 1000].map((n) => (
-              <p key={n}>
+              <p className="border-t border-border pt-2 font-medium" key={n}>
                 {n} × {estimate(m, input, output)} ={' '}
                 {estimate(m, input, output, n)} {providers[m.provider].unit}
               </p>
@@ -162,10 +162,33 @@ export function Models(work: Workspace) {
               key={m.id}
               className={`${panel} space-y-2 text-sm [overflow-wrap:anywhere]`}
             >
-              <h2 className="font-semibold">
-                {m.name} · {providers[m.provider].name} · {m.context || '—'} ·{' '}
-                {!m.available ? 'Недоступна' : (m.blocked ?? 'В каталоге')}
-              </h2>
+              <div className={`${rowStyle} justify-between`}>
+                <h2 className="text-lg font-semibold">
+                  {m.name} · {providers[m.provider].name}
+                </h2>
+                <span
+                  className={
+                    m.available && !m.blocked
+                      ? 'text-success'
+                      : 'text-destructive'
+                  }
+                >
+                  {!m.available ? 'Недоступна' : (m.blocked ?? 'В каталоге')}
+                </span>
+              </div>
+              <div className="grid gap-3 rounded-lg bg-surface p-4 tabular-nums sm:grid-cols-3">
+                <p>
+                  Контекст<strong className="block">{m.context || '—'}</strong>
+                </p>
+                <p>
+                  Вход / выход за 1 млн
+                  <strong className="block">{prices(m)}</strong>
+                </p>
+                <p>
+                  Максимум ответа
+                  <strong className="block">{m.max || '—'}</strong>
+                </p>
+              </div>
               <Related m={m} />
               <p>
                 За 30 дней:{' '}
@@ -173,7 +196,7 @@ export function Models(work: Workspace) {
                   ? `${m.stats.calls} ген. · в среднем ${m.stats.ms ?? '—'} мс · ${m.stats.average ?? '—'} ${providers[m.provider].unit} · ошибок ${Math.round((m.stats.errors / m.stats.calls) * 100)}%`
                   : '—'}
               </p>
-              <div className={rowStyle}>
+              <div className={`${rowStyle} mt-4 border-t border-border pt-3`}>
                 <Button variant="outline" onClick={() => open(m.id)}>
                   Подробнее
                 </Button>
@@ -188,6 +211,7 @@ export function Models(work: Workspace) {
                 </AdminLink>
                 <Button
                   variant="ghost"
+                  className="text-destructive sm:ml-auto"
                   disabled={work.busy || !!m.scenarios.length}
                   onClick={() =>
                     work.send({ type: 'choose', model: m.id, chosen: false })
@@ -305,7 +329,7 @@ function Catalog({
         value={f.query}
         onChange={(e) => set({ ...f, query: e.target.value })}
       />
-      <div className={rowStyle}>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-2 rounded-xl bg-surface p-3">
         <Choice
           name="Провайдер"
           choices={['', 'openrouter', 'polza']}
@@ -365,15 +389,16 @@ function Catalog({
             : 'Подключите провайдера и обновите каталог.'}
         </p>
       ) : (
-        <div className="overflow-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
+        <div className="rounded-xl border border-border">
+          <table className="w-full table-fixed text-left text-sm [overflow-wrap:anywhere] tabular-nums max-lg:block">
+            <thead className="bg-surface max-lg:sr-only">
               <tr>
                 {[
                   'Модель',
                   'Провайдер',
                   'Контекст',
                   'Вход / выход за 1 млн',
+                  'Возможности',
                   'Выбор',
                 ].map((h) => (
                   <th className="p-2" key={h}>
@@ -382,25 +407,38 @@ function Catalog({
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="max-lg:block">
               {rows.map((m) => (
-                <tr key={m.id} className="border-t border-border">
-                  <td className="max-w-72 p-2">
+                <tr
+                  key={m.id}
+                  className="border-border hover:bg-surface max-lg:grid max-lg:grid-cols-2 max-lg:p-2 max-lg:not-first:border-t lg:border-t"
+                >
+                  <td className="p-2 max-lg:col-span-2">
                     <Button
                       variant="ghost"
-                      className="h-auto max-w-full [overflow-wrap:anywhere] whitespace-normal"
+                      className="h-auto min-h-11 max-w-full justify-start px-1 text-left [overflow-wrap:anywhere] whitespace-normal text-accent"
                       onClick={() => open(m.id)}
                     >
                       {m.name}
                     </Button>
-                    <p className="text-xs text-muted-foreground">
-                      {m.available ? m.blocked : 'Недоступна'}
+                    <p className="text-muted-foreground">
+                      {m.available ? (m.blocked ?? 'В каталоге') : 'Недоступна'}
                     </p>
                   </td>
                   <td className="p-2">{providers[m.provider].name}</td>
-                  <td className="p-2">{m.context || '—'}</td>
-                  <td className="p-2">{prices(m)}</td>
                   <td className="p-2">
+                    <span className="lg:hidden">Контекст: </span>
+                    {m.context || '—'}
+                  </td>
+                  <td className="p-2 font-medium max-lg:col-span-2">
+                    <span className="lg:hidden">Вход / выход за 1 млн: </span>
+                    {prices(m)}
+                  </td>
+                  <td className="p-2 max-lg:col-span-2">
+                    <span className="lg:hidden">Возможности: </span>
+                    {m.features.map((v) => features[v]).join(', ') || '—'}
+                  </td>
+                  <td className="p-2 max-lg:col-span-2">
                     <Add work={work} m={m} />
                   </td>
                 </tr>

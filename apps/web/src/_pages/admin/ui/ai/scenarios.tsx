@@ -1,5 +1,12 @@
 import { useState } from 'react';
 import {
+  BookOpen,
+  Brain,
+  FilePenLine,
+  ListPlus,
+  SlidersHorizontal,
+} from 'lucide-react';
+import {
   assemble,
   memoryInput,
   configuration,
@@ -68,7 +75,9 @@ export function Settings({
   w,
   x,
   set,
+  compact = false,
 }: {
+  compact?: boolean;
   w: Workspace;
   x: Experiment;
   set: (x: Experiment) => void;
@@ -130,12 +139,12 @@ export function Settings({
     (prior ? c.recentLimit : 0) +
     (s === 'first_chapter' ? 0 : c.memoryLimit);
   return (
-    <div className="grid min-w-0 gap-4 text-sm">
+    <div className="grid min-w-0 gap-2 text-sm">
       <label className="grid min-w-0 gap-2">
         Модель · вход / выход за миллион
         <Select
           aria-label="Модель для теста"
-          className="w-full min-w-0"
+          className="h-auto min-h-[38px] w-full min-w-0 py-2 [&>.truncate]:whitespace-normal"
           value={c.model}
           items={w.studio.models
             .filter((v) => v.chosen)
@@ -152,52 +161,64 @@ export function Settings({
         />
       </label>
       {unavailable(w, m) && <p role="status">{unavailable(w, m)}</p>}
-      <Choice
-        name="Промпт"
-        choices={[
-          'latest',
-          ...(book?.publications.map((p) => String(p.version)) ?? []),
-        ]}
-        value={String(c.pin ?? 'latest')}
-        format={(v) =>
-          v === 'latest'
-            ? `Следовать публикациям · ${book?.publications[0]?.version ?? 'нет версий'}`
-            : `Закрепить №${v}`
-        }
-        onChange={(v) => {
-          const config = { ...c, pin: v === 'latest' ? null : Number(v) };
-          set({
-            ...x,
-            config,
-            prompt: published(book, config) ?? book?.draft ?? starters[s],
-          });
-        }}
-      />
-      <div className="grid grid-cols-2 gap-4">
-        {!memory && (
-          <>
-            {number('minWords', 'Слов от')}
-            {number('maxWords', 'Слов до')}
-          </>
-        )}
-        {option('temperature')}
-        {number('maxTokens', `Токены ответа · до ${m?.max ?? '—'}`)}
-      </div>
-      {m?.features.includes('temperature') && (
-        <Input
-          type="range"
-          aria-label="Ползунок температуры"
-          min={0}
-          max={2}
-          step={0.01}
-          value={c.options.temperature ?? 1}
-          onChange={(e) =>
-            change({
-              options: { ...c.options, temperature: Number(e.target.value) },
-            })
+      <label className="grid min-w-0 gap-2 [&_.truncate]:whitespace-normal [&>button]:h-auto [&>button]:py-2">
+        Версия промпта
+        <Choice
+          name="Промпт"
+          choices={[
+            'latest',
+            ...(book?.publications.map((p) => String(p.version)) ?? []),
+          ]}
+          value={String(c.pin ?? 'latest')}
+          format={(v) =>
+            v === 'latest'
+              ? `Следовать публикациям · ${book?.publications[0]?.version ?? 'нет версий'}`
+              : `Закрепить №${v}`
           }
+          onChange={(v) => {
+            const config = { ...c, pin: v === 'latest' ? null : Number(v) };
+            set({
+              ...x,
+              config,
+              prompt: published(book, config) ?? book?.draft ?? starters[s],
+            });
+          }}
         />
-      )}
+      </label>
+      <details
+        open={!compact}
+        className="space-y-3 border-b border-border open:pb-3"
+      >
+        <summary className={disclosure}>
+          Ответ · {!memory && `${c.minWords}–${c.maxWords} слов · `}
+          {c.maxTokens} ток. · t {c.options.temperature ?? 'авто'}
+        </summary>
+        <div className="grid grid-cols-2 gap-4">
+          {!memory && (
+            <>
+              {number('minWords', 'Слов от')}
+              {number('maxWords', 'Слов до')}
+            </>
+          )}
+          {option('temperature')}
+          {number('maxTokens', `Токены ответа · до ${m?.max ?? '—'}`)}
+        </div>
+        {m?.features.includes('temperature') && (
+          <Input
+            type="range"
+            aria-label="Ползунок температуры"
+            min={0}
+            max={2}
+            step={0.01}
+            value={c.options.temperature ?? 1}
+            onChange={(e) =>
+              change({
+                options: { ...c.options, temperature: Number(e.target.value) },
+              })
+            }
+          />
+        )}
+      </details>
       {memory && (
         <p>
           После каждой сохранённой главы · {Object.values(sections).join(' · ')}
@@ -205,7 +226,7 @@ export function Settings({
           главой.
         </p>
       )}
-      <details className="rounded-lg border border-border px-2">
+      <details className="border-b border-border">
         <summary className={disclosure}>Дополнительные параметры</summary>
         <div className="grid gap-4 px-2 pt-2 pb-4 sm:grid-cols-2">
           {number('timeout', 'Таймаут, 10–300 с')}
@@ -215,7 +236,7 @@ export function Settings({
         </div>
       </details>
       {s !== 'first_chapter' && (
-        <details className="space-y-4 rounded-lg border border-border px-4 open:pb-4">
+        <details className="space-y-4 border-b border-border open:pb-4">
           <summary className={disclosure}>Контекст книги</summary>
           {prior && (
             <>
@@ -275,20 +296,22 @@ export function Cost({
           )
         : null;
   return (
-    <p>
-      Оценка {x.scenario === 'memory' ? 'памяти' : 'текста'}:{' '}
-      {text ? `${text.value} ${text.unit}` : '—'}
-      {pair && x.scenario !== 'memory' && (
-        <>
-          {' '}
-          · память: {memory ? `${memory.value} ${memory.unit}` : '—'}
-          {memory &&
-            text &&
-            memory.unit === text.unit &&
-            ` · вместе ≈ ${Number((Number(text.value) + Number(memory.value)).toPrecision(6))} ${text.unit}`}{' '}
-          {sandbox ? '· без списания глав' : '· автору 1 глава'}
-        </>
-      )}
+    <p className="tabular-nums">
+      <strong>
+        Оценка {x.scenario === 'memory' ? 'памяти' : 'текста'}:{' '}
+        {text ? `${text.value} ${text.unit}` : '—'}
+        {pair && x.scenario !== 'memory' && (
+          <>
+            {' '}
+            · память: {memory ? `${memory.value} ${memory.unit}` : '—'}
+            {memory &&
+              text &&
+              memory.unit === text.unit &&
+              ` · вместе ≈ ${Number((Number(text.value) + Number(memory.value)).toPrecision(6))} ${text.unit}`}{' '}
+            {sandbox ? '· без списания глав' : '· автору 1 глава'}
+          </>
+        )}
+      </strong>
       . По лимиту ответа, фактическая цена может отличаться.
     </p>
   );
@@ -411,7 +434,7 @@ function Configure({
             {w.error}
           </p>
         )}
-        <Button variant="outline" onClick={() => w.open(x)}>
+        <Button variant="ghost" onClick={() => w.open(x)}>
           Тестировать
         </Button>
         <Button
@@ -435,23 +458,30 @@ function Configure({
     </AdminDrawer>
   );
 }
+const scenarioIcons = {
+  first_chapter: BookOpen,
+  continuation: ListPlus,
+  rewrite: FilePenLine,
+  memory: Brain,
+};
 export function Scenarios(w: Lab) {
   const [selected, select] = useState<Scenario>();
   const [limit, setLimit] = useState(w.studio.bookLimit ?? '');
   return (
     <div className="space-y-3">
-      <div className={`${panel} flex flex-col items-start gap-4`}>
+      <div className="flex flex-wrap items-end gap-4 rounded-xl bg-surface p-4">
         <strong className="text-base">
           {w.studio.bookLimit
             ? 'Авторская генерация включена'
             : 'Авторская генерация выключена'}
           {w.studio.paused ? ' · общая пауза' : ''}
         </strong>
-        <label className="grid w-full max-w-lg gap-2 text-sm">
+        <label className="grid min-w-0 flex-1 basis-72 gap-2 text-sm">
           Лимит подготовки одной старой книги в валюте модели памяти
           <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
         </label>
         <Button
+          variant="outline"
           className="h-auto min-h-11 max-w-full whitespace-normal"
           disabled={w.busy || !Number(limit)}
           onClick={() => {
@@ -477,6 +507,7 @@ export function Scenarios(w: Lab) {
         )}
       </div>
       {scenarios.map((s) => {
+        const Icon = scenarioIcons[s];
         const b = w.studio.books?.find((v) => v.scenario === s),
           active = b?.activations[0],
           c = active?.config ?? b?.config,
@@ -488,16 +519,38 @@ export function Scenarios(w: Lab) {
                 {s === 'memory' ? 'Служебные операции' : 'Генерация книги'}
               </h2>
             )}
-            <article className={`${panel} ${rowStyle} justify-between text-sm`}>
-              <div className="space-y-1">
-                <strong>{names[s]}</strong> ·{' '}
-                {active
-                  ? `Активен №${active.version}`
-                  : c
-                    ? 'Черновик'
-                    : 'Выберите модель и опубликуйте промпт'}
+            <article
+              className={`${panel} flex flex-wrap items-center gap-4 text-sm [overflow-wrap:anywhere]`}
+            >
+              <Icon
+                className="hidden text-accent sm:block"
+                size={22}
+                aria-hidden
+              />
+              <div className="min-w-0 flex-1 basis-80 space-y-1">
+                <strong className="mr-3 text-base">{names[s]}</strong>
+                <span
+                  className={
+                    active && !unavailable(w, m)
+                      ? 'font-medium text-success'
+                      : 'font-medium'
+                  }
+                >
+                  {active
+                    ? `Активен №${active.version}`
+                    : c
+                      ? 'Черновик'
+                      : 'Выберите модель и опубликуйте промпт'}
+                </span>
+                {b?.draft && (
+                  <span className="ml-3 text-muted-foreground">
+                    Черновик промпта
+                  </span>
+                )}
                 {c && unavailable(w, m) && (
-                  <p role="status">{unavailable(w, m)}</p>
+                  <p className="font-medium text-destructive" role="status">
+                    {unavailable(w, m)}
+                  </p>
                 )}
                 <p>
                   {m ? `${m.name} · ${providers[m.provider].name}` : '—'} ·
@@ -508,14 +561,14 @@ export function Scenarios(w: Lab) {
                       ? `${c.minWords}–${c.maxWords} слов · t ${c.options.temperature ?? 'по умолчанию'}`
                       : '—'}
                 </p>
-                <p>
+                <p className="text-muted-foreground tabular-nums">
                   Средняя стоимость / время: {b?.average ?? '—'} /{' '}
                   {b?.ms == null ? '—' : `${b.ms} мс`}
                 </p>
               </div>
               <div className={rowStyle}>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   onClick={() => {
                     const x = initial(w, s);
                     w.open(
@@ -531,7 +584,10 @@ export function Scenarios(w: Lab) {
                 >
                   Тестировать
                 </Button>
-                <Button onClick={() => select(s)}>Настроить</Button>
+                <Button variant="outline" onClick={() => select(s)}>
+                  <SlidersHorizontal aria-hidden size={16} />
+                  Настроить
+                </Button>
               </div>
             </article>
           </div>

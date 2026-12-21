@@ -35,7 +35,7 @@ export function Providers(work: Workspace) {
           Перезапустите оба процесса.
         </p>
       )}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-5 lg:grid-cols-2">
         {work.studio.providers.map((p) => (
           <Card
             key={p.id}
@@ -98,6 +98,7 @@ function Card(work: Props) {
   const [mode, setMode] = useState<'connect' | 'settings' | 'confirm'>();
   const catalog = useInspection(work);
   const { name, unit, site } = providers[p.id];
+  const connection = status(p, studio);
   const models = studio.models.filter((m) => m.provider === p.id);
   const scenarios = [...new Set(models.flatMap((m) => m.scenarios))];
   function close() {
@@ -106,7 +107,7 @@ function Card(work: Props) {
   }
   return (
     <article
-      className={`${panel} flex flex-col gap-4 text-sm [overflow-wrap:anywhere]`}
+      className={`${panel} flex flex-col gap-4 text-sm [overflow-wrap:anywhere] ${p.suffix ? '' : 'border-dashed bg-surface'}`}
     >
       <div className={`${rowStyle} justify-between`}>
         <h2 className="text-lg font-semibold">
@@ -119,8 +120,10 @@ function Card(work: Props) {
             {name} ↗
           </a>
         </h2>
-        <span className="rounded-lg bg-muted px-3 py-1">
-          {status(p, studio)}
+        <span
+          className={`font-medium ${connection === 'Подключён' ? 'text-success' : p.issue || p.percent >= 100 ? 'text-destructive' : 'text-foreground'}`}
+        >
+          {connection}
         </span>
       </div>
       {p.suffix && (
@@ -129,14 +132,16 @@ function Card(work: Props) {
             Ключ ••••{p.suffix}
             {p.balance !== null && ` · Баланс поставщика ${p.balance} ${unit}`}
           </p>
-          <div className="space-y-2">
-            <p>
-              Расход Fanfy за месяц · {p.spent} /{' '}
-              {Number(p.monthly) ? p.monthly : '—'} {unit}
+          <div className="space-y-2 rounded-xl bg-surface p-4 tabular-nums">
+            <p className="flex flex-wrap items-baseline justify-between gap-2">
+              Расход Fanfy за месяц{' '}
+              <strong className="text-lg">
+                {p.spent} / {Number(p.monthly) ? p.monthly : '—'} {unit}
+              </strong>
             </p>
             {Number(p.monthly) > 0 ? (
               <progress
-                className="w-full accent-accent"
+                className="h-2 w-full overflow-hidden rounded-full accent-accent [&::-webkit-progress-bar]:bg-muted-hover [&::-webkit-progress-value]:bg-accent"
                 aria-label="Использовано с резервами"
                 max={100}
                 value={Math.min(100, p.percent)}
@@ -153,12 +158,15 @@ function Card(work: Props) {
                 подтверждения сумма остаётся занятой, генерация не повторяется.
               </p>
             )}
-            <p>
+            <p className="mt-4 border-t border-border pt-3">
               Песочница: {p.testUsed} / {Number(p.sandbox) ? p.sandbox : '—'}{' '}
               {unit} с резервами
             </p>
+            <p>
+              Лимит на запрос: {Number(p.single) ? p.single : '—'} {unit}
+            </p>
             {p.percent >= 80 && (
-              <strong>
+              <strong className="text-destructive">
                 {p.percent >= 100
                   ? 'Лимит исчерпан'
                   : p.percent >= 95
@@ -176,12 +184,13 @@ function Card(work: Props) {
           {models.some((m) => m.chosen && !m.available) && (
             <p>Выбранная модель недоступна. Проверьте каталог.</p>
           )}
-          <p>Каталог · {date(p.synced)}</p>
+          <p className="text-muted-foreground">Каталог · {date(p.synced)}</p>
           {p.issue && <p role="status">{p.issue}</p>}
         </>
       )}
       <div className={`${rowStyle} mt-auto`}>
         <Button
+          variant={p.suffix ? 'primary' : 'outline'}
           disabled={busy || p.removing || (!p.suffix && !studio.encrypted)}
           onClick={() => {
             reset();
@@ -458,7 +467,11 @@ function Settings(
             >
               {p.paused ? 'Возобновить' : 'Приостановить'}
             </Button>
-            <Button variant="ghost" onClick={disconnect}>
+            <Button
+              variant="ghost"
+              className="ml-auto text-destructive"
+              onClick={disconnect}
+            >
               Отключить
             </Button>
           </div>
