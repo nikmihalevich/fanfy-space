@@ -7,6 +7,7 @@ import {
   Sparkles,
   UserRound,
 } from 'lucide-react';
+import { DrawerActions, DrawerBody } from './admin-drawer';
 import {
   emptyData,
   type ConsoleResult,
@@ -351,7 +352,7 @@ export function SubjectView({
   const user = target.section === 'users';
   return (
     <>
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
+      <DrawerBody>
         {back && (
           <Button variant="ghost" className="-ml-3" onClick={back}>
             <ArrowLeft size={16} />
@@ -453,8 +454,8 @@ export function SubjectView({
             </section>
           </div>
         )}
-      </div>
-      <footer className="border-t border-border p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-7">
+      </DrawerBody>
+      <DrawerActions>
         <AdminLink
           className={buttonVariants({ className: 'w-full' })}
           href={href(target.section, target.id)}
@@ -462,7 +463,7 @@ export function SubjectView({
           {t('openCard')}
           <ArrowUpRight size={17} />
         </AdminLink>
-      </footer>
+      </DrawerActions>
     </>
   );
 }

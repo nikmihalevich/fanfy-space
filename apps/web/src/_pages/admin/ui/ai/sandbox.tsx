@@ -20,6 +20,7 @@ import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { Button } from '@/shared/ui/button';
 import { Dialog, DialogContent } from '@/shared/ui/dialog';
+import { AdminDrawer, DrawerBody, DrawerActions } from '../admin-drawer';
 import { Choice, disclosure, panel, rowStyle } from '../controls';
 import {
   budgetIssue,
@@ -623,18 +624,19 @@ export function Sandbox({
           {b.chapters.map((chapter, i) => (
             <details
               key={chapter.id}
+              className="mt-3 rounded-lg border border-border p-1"
               open={reading === chapter.id}
               onToggle={(e) => {
                 if (e.currentTarget.open) readChapter(chapter.id);
                 else if (reading === chapter.id) readChapter('');
               }}
             >
-              <summary>
+              <summary className={disclosure}>
                 Глава {i + 1} ·{' '}
                 {chapter.memory ? 'память готова' : 'без памяти'}
               </summary>
               {reading === chapter.id && (
-                <div className="[overflow-wrap:anywhere] whitespace-pre-wrap">
+                <div className="space-y-4 px-3 pt-2 pb-4 leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
                   <p>{chapter.text}</p>
                   {Object.entries(sections).map(([k, label]) =>
                     chapter.memory?.[k] ? (
@@ -649,9 +651,11 @@ export function Sandbox({
             </details>
           ))}
           {b.candidate && (
-            <p className="whitespace-pre-wrap">{b.candidate.text}</p>
+            <p className="mt-4 leading-relaxed whitespace-pre-wrap">
+              {b.candidate.text}
+            </p>
           )}
-          <div className={rowStyle}>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
             {b.candidate ? (
               <>
                 {(['accept', 'reject'] as const).map((choice) => (
@@ -877,8 +881,8 @@ export function Sandbox({
         </section>
       </div>
       <Dialog open={history} onOpenChange={show}>
-        <DialogContent placement="right" title="История тестов">
-          <div className="space-y-3 px-4 pb-5 text-sm [overflow-wrap:anywhere] sm:px-5">
+        <AdminDrawer title="История тестов">
+          <DrawerBody>
             <div className={rowStyle}>
               <Button
                 variant="outline"
@@ -908,25 +912,18 @@ export function Sandbox({
             {browse.list.loading ? (
               <p role="status">Обновляем историю…</p>
             ) : browse.list.error ? (
-              <Button onClick={browse.list.retry}>
+              <Button
+                className="h-auto min-h-11 max-w-full whitespace-normal"
+                onClick={browse.list.retry}
+              >
                 Не удалось загрузить историю · Повторить
               </Button>
             ) : (
               !browse.summary.calls.length && <p>Тестов пока нет.</p>
             )}
-            <Button
-              disabled={selected.length !== 2}
-              onClick={() => {
-                compareMode(true);
-                show(false);
-                result(true);
-              }}
-            >
-              Сравнить два теста
-            </Button>
             {browse.summary.calls.map((c) => (
               <article
-                className="space-y-2 border-b border-border py-3"
+                className="space-y-3 border-t border-border pt-5"
                 key={c.id}
               >
                 <p className="font-medium">
@@ -1009,8 +1006,20 @@ export function Sandbox({
                 </div>
               </article>
             ))}
-          </div>
-        </DialogContent>
+          </DrawerBody>
+          <DrawerActions>
+            <Button
+              disabled={selected.length !== 2}
+              onClick={() => {
+                compareMode(true);
+                show(false);
+                result(true);
+              }}
+            >
+              Сравнить два теста
+            </Button>
+          </DrawerActions>
+        </AdminDrawer>
       </Dialog>
     </div>
   );

@@ -21,7 +21,8 @@ import {
   type ConsoleRow,
 } from '@fanfy/api-contracts/admin';
 import { Button } from '@/shared/ui/button';
-import { Dialog, DialogContent } from '@/shared/ui/dialog';
+import { Dialog } from '@/shared/ui/dialog';
+import { AdminDrawer, DrawerBody } from './admin-drawer';
 import { Input } from '@/shared/ui/input';
 import { Activity } from './activity';
 import { label, t } from '../config/labels';
@@ -649,11 +650,7 @@ export function Records(
           }
         }}
       >
-        <DialogContent
-          placement="right"
-          className="overflow-hidden"
-          title={t('quickView')}
-        >
+        <AdminDrawer title={t('quickView')}>
           {target ? (
             <SubjectView
               key={target.section + target.id}
@@ -665,7 +662,7 @@ export function Records(
             />
           ) : (
             item && (
-              <div className="min-h-0 overflow-y-auto p-5 sm:p-7">
+              <DrawerBody key={item.id}>
                 {q.section === 'generations' ? (
                   <GenerationView
                     key={item.id}
@@ -677,10 +674,10 @@ export function Records(
                 ) : (
                   <Details record={item} />
                 )}
-              </div>
+              </DrawerBody>
             )
           )}
-        </DialogContent>
+        </AdminDrawer>
       </Dialog>
     </>
   );

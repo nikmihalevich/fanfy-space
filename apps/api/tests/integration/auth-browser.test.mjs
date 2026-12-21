@@ -28,6 +28,23 @@ import { SessionService } from '@fanfy/backend/accounts';
 import { simulate } from './ai-fixture.mjs';
 
 const configuration = readLocalConfiguration();
+const startedAt = performance.now();
+function timing(event, since = startedAt) {
+  console.log(
+    'auth-browser:',
+    event,
+    Math.round(performance.now() - since),
+    'ms',
+  );
+}
+async function stopChild(child, name) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const start = performance.now();
+  const exit = once(child, 'exit');
+  child.kill();
+  await exit;
+  timing(name, start);
+}
 if (
   process.env.FNF_SERVER_QA !== '1' ||
   new URL(configuration.databaseUrl).pathname !== '/fanfy_next_qa'
@@ -921,6 +938,7 @@ before(
       expireInSeconds: 60,
     });
     apiOrigin = await app.getUrl();
+    timing('Nest');
     web = spawn(
       process.execPath,
       [
@@ -968,7 +986,9 @@ before(
       await setTimeout(200);
     }
     assert.ok(ready, 'Локальный Next.js должен запуститься');
+    timing('Next ready');
     browser = await chromium.launch();
+    timing('Chromium ready');
   },
   { timeout: 120000 },
 );
@@ -1144,25 +1164,20 @@ test(
         returning.getByRole('combobox', { name: 'Story language' }),
       ).toHaveText('English');
     } finally {
-      if (worker && worker.exitCode === null) {
-        const exit = once(worker, 'exit');
-        worker.kill();
-        await exit;
-      }
+      await stopChild(worker, 'Worker exit');
       await context.close();
     }
   },
 );
 
 after(async () => {
+  const start = performance.now();
   await browser?.close();
-  if (web && web.exitCode === null) {
-    const exit = once(web, 'exit');
-    web.kill();
-    await exit;
-  }
+  await stopChild(web, 'Next exit');
   await app?.close();
   await database.$disconnect();
+  timing('shutdown', start);
+  timing('total');
 });
 
 async function signIn(context) {
@@ -1202,7 +1217,7 @@ for (const viewport of [
   test(
     `продолжение ${viewport.name}: настоящий черновик/конфликт → ожидание → старая глава → готовность без переключения`,
     { timeout: 90000 },
-    async () => {
+    async (t) => {
       const context = await browser.newContext({
         locale: 'ru-RU',
         viewport,
@@ -1262,6 +1277,24 @@ for (const viewport of [
           })
         ).result.storyId;
         const page = signed.page;
+        const network = new Map();
+        page.on('response', (response) => {
+          const path = new URL(response.url()).pathname;
+          if (!path.startsWith('/api/authoring/')) return;
+          const key = `${path.split('/')[3]} ${response.status()}`;
+          const duration = response.request().timing().responseStart;
+          const metric = network.get(key) ?? { count: 0, maxMs: 0 };
+          metric.count++;
+          metric.maxMs = Math.max(metric.maxMs, Math.round(duration));
+          network.set(key, metric);
+        });
+        t.after(() =>
+          console.log(
+            'auth-browser:',
+            viewport.name,
+            Object.fromEntries(network),
+          ),
+        );
         await page.goto(`${webOrigin}/stories/${storyId}/`);
         const instructions = page.getByLabel('Что произойдёт дальше?');
         await instructions.fill('Пожелания с первого устройства');
@@ -1496,9 +1529,7 @@ for (const viewport of [
         const third = await authoring.story(signed.cookie.value, storyId);
         const latest = third.chapters.at(-1);
         // Останавливаем именно QA-worker: успеваем проверить настоящее ожидание и старую главу.
-        const stopped = once(worker, 'exit');
-        worker.kill();
-        await stopped;
+        await stopChild(worker, 'Worker exit');
         await page
           .getByLabel('Что произойдёт дальше?')
           .fill('Отдельное продолжение после выбора');
@@ -1651,11 +1682,7 @@ for (const viewport of [
           true,
         );
       } finally {
-        if (worker && worker.exitCode === null) {
-          const exit = once(worker, 'exit');
-          worker.kill();
-          await exit;
-        }
+        await stopChild(worker, 'Worker exit');
         await secondContext.close();
         await context.close();
       }
@@ -2110,11 +2137,7 @@ for (const viewport of [
           401,
         );
       } finally {
-        if (worker && worker.exitCode === null) {
-          const exit = once(worker, 'exit');
-          worker.kill();
-          await exit;
-        }
+        await stopChild(worker, 'Worker exit');
         await context.close();
       }
     },

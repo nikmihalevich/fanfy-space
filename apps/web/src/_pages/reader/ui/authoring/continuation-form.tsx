@@ -134,12 +134,18 @@ export function ContinuationForm({
       </p>
       <div className="flex flex-wrap gap-3">
         {model.pendingStart && !model.launching ? (
-          <Button
-            disabled={model.busy || !model.storage}
-            onClick={() => void model.start()}
-          >
-            {t('check')}
-          </Button>
+          <>
+            <Button disabled={model.busy} onClick={reload}>
+              {t('check')}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={model.busy || !model.storage}
+              onClick={() => void model.start()}
+            >
+              {t('retryStart')}
+            </Button>
+          </>
         ) : (
           <Button
             disabled={

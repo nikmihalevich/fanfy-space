@@ -100,6 +100,7 @@ export class FirstChapterProcessor {
       },
     );
     if (!input) return;
+    let response: Awaited<ReturnType<typeof invoke>> | undefined;
     try {
       // Здесь нет открытой транзакции и нет знания о синтетическом аккаунте.
       const { title, language, fandom, world, characters } = input.creation;
@@ -128,6 +129,7 @@ export class FirstChapterProcessor {
         : null;
       if (job && !ready) return;
       const settle = ready ? await invoke(ready) : null;
+      response = settle ?? undefined;
       const prepared = input.job
         ? null
         : await this.generate(
@@ -268,13 +270,17 @@ export class FirstChapterProcessor {
       // При неизвестном commit сначала читаем конечное состояние под той же блокировкой.
       // Уже сохранённый успех никогда не превращается в возврат/повторное списание.
       await this.withOperation(id, async (transaction, operation) => {
-        if (operation.status === 'running')
+        if (operation.status === 'running') {
+          if (response) await response(transaction, true);
           await this.release(
             transaction,
             id,
             operation.accountId,
             'GENERATION_FAILED',
           );
+        } else if (operation.status === 'failed' && response) {
+          await response(transaction);
+        }
       });
     }
   }

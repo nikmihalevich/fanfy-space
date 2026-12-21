@@ -183,9 +183,12 @@ export function OwnedReader({
           />
           <h1 className="text-2xl font-medium">{t('failed')}</h1>
           <p role="status" className="text-muted-foreground">
-            {data.operation.aiReason
-              ? reason(data.operation.aiReason)
-              : t('failedHint')}
+            {data.operation.aiReason === 'AI_REFUSED' &&
+            data.operation.kind === 'first_chapter'
+              ? t('refused')
+              : data.operation.aiReason
+                ? reason(data.operation.aiReason)
+                : t('failedHint')}
           </p>
           <Link href="/stories/new/" className={buttonVariants()}>
             {t('returnForm')}

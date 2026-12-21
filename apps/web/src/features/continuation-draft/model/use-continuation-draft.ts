@@ -139,8 +139,11 @@ export function useContinuationDraft(
       );
       onStarted(operation);
     } catch (error) {
-      if (signal.aborted || accessError(error)) return;
-      show(startFailed(current.current, error));
+      if (signal.aborted) return;
+      const failed = startFailed(current.current, error);
+      // Отказ в запуске не означает потерю доступа к книге.
+      if (failed.message === 'error' && accessError(error)) return;
+      show(failed);
     }
   }
 

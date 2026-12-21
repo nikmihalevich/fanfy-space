@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { scenarioLabel } from '../../model/prompts';
 import { limitsSchema } from '@fanfy/api-contracts/admin';
-import { Dialog, DialogContent } from '@/shared/ui/dialog';
+import { Dialog } from '@/shared/ui/dialog';
+import { AdminDrawer, DrawerBody, DrawerActions } from '../admin-drawer';
 import { Input } from '@/shared/ui/input';
 import { Button } from '@/shared/ui/button';
 import { AdminLink } from '../admin-link';
@@ -16,6 +17,16 @@ import {
 } from '../../model/studio';
 
 export function Providers(work: Workspace) {
+  const [expected, setExpected] = useState(work.studio.revision);
+  const refreshing = expected > work.studio.revision;
+  const send: Workspace['send'] = async (
+    command,
+    revision = work.studio.revision,
+  ) => {
+    const ok = await work.send(command, revision);
+    if (ok) setExpected(revision + 1);
+    return ok;
+  };
   return (
     <>
       {!work.studio.encrypted && (
@@ -26,16 +37,66 @@ export function Providers(work: Workspace) {
       )}
       <div className="grid gap-4 lg:grid-cols-2">
         {work.studio.providers.map((p) => (
-          <Card key={p.id} {...work} account={p} />
+          <Card
+            key={p.id}
+            {...work}
+            send={send}
+            busy={work.busy || refreshing}
+            account={p}
+          />
         ))}
       </div>
     </>
   );
 }
 type Props = Workspace & { account: Account };
+type Inspection = 'check' | 'sync';
+function useInspection({ account, send, studio, error }: Props) {
+  const [result, setResult] = useState<{
+    type: Inspection;
+    revision: number;
+    state: 'pending' | 'success' | 'failed';
+  }>();
+  async function run(type: Inspection, revision = studio.revision) {
+    setResult({ type, revision, state: 'pending' });
+    const ok = await send({ type, provider: account.id }, revision);
+    setResult({ type, revision, state: ok ? 'success' : 'failed' });
+    return ok;
+  }
+  function feedback(type: Inspection) {
+    if (result?.type !== type) return null;
+    const check = type === 'check';
+    const name = providers[account.id].name;
+    if (result.state === 'failed' && !error) return null;
+    return (
+      <p
+        role={result.state === 'failed' ? 'alert' : 'status'}
+        className="w-full rounded-lg bg-muted px-3 py-2 text-sm leading-relaxed"
+      >
+        {result.state === 'pending' ||
+        (result.state === 'success' && studio.revision <= result.revision)
+          ? check
+            ? 'Проверяем подключение…'
+            : 'Обновляем каталог…'
+          : result.state === 'failed'
+            ? error
+            : check
+              ? `${name}: подключение проверено. Ключ принят.`
+              : `Каталог обновлён. ${name}: доступно моделей — ${studio.models.filter((m) => m.provider === account.id && m.available).length}.`}
+      </p>
+    );
+  }
+  return {
+    run,
+    feedback,
+    failed: result?.state === 'failed',
+    reset: () => setResult(undefined),
+  };
+}
 function Card(work: Props) {
   const { account: p, studio, busy, reset, send } = work;
   const [mode, setMode] = useState<'connect' | 'settings' | 'confirm'>();
+  const catalog = useInspection(work);
   const { name, unit, site } = providers[p.id];
   const models = studio.models.filter((m) => m.provider === p.id);
   const scenarios = [...new Set(models.flatMap((m) => m.scenarios))];
@@ -124,6 +185,7 @@ function Card(work: Props) {
           disabled={busy || p.removing || (!p.suffix && !studio.encrypted)}
           onClick={() => {
             reset();
+            catalog.reset();
             setMode(p.suffix ? 'settings' : 'connect');
           }}
         >
@@ -134,13 +196,14 @@ function Card(work: Props) {
             <Button
               variant="outline"
               disabled={busy || p.removing}
-              onClick={() => send({ type: 'sync', provider: p.id })}
+              onClick={() => catalog.run('sync')}
             >
               Обновить каталог
             </Button>
             <AdminLink href={catalogLink(p.id)} className={anchor}>
               Модели →
             </AdminLink>
+            {catalog.feedback('sync')}
           </>
         )}
       </div>
@@ -150,7 +213,7 @@ function Card(work: Props) {
           if (!v) close();
         }}
       >
-        <DialogContent placement="right" title={name}>
+        <AdminDrawer title={name}>
           {mode === 'connect' && <Connect {...work} close={close} />}
           {mode === 'settings' && (
             <Settings
@@ -161,41 +224,50 @@ function Card(work: Props) {
             />
           )}
           {mode === 'confirm' && (
-            <div className="space-y-4">
-              <p>
-                Отключить {name}? Связанные сценарии:{' '}
-                {scenarios.map(scenarioLabel).join(', ') || 'нет'}. Песочница и
-                новые отправки остановятся. После завершения отправленных
-                запросов ключ будет удалён. История и настройки сохранятся.
-              </p>
-              <Button variant="ghost" onClick={close}>
-                Отмена
-              </Button>
-              <Button
-                disabled={busy}
-                onClick={async () => {
-                  if (
-                    await send({
-                      type: 'disconnect',
-                      provider: p.id,
-                      confirmed: true,
-                    })
-                  )
-                    close();
-                }}
-              >
-                Подтвердить отключение
-              </Button>
-            </div>
+            <>
+              <DrawerBody>
+                <p>
+                  Отключить {name}? Связанные сценарии:{' '}
+                  {scenarios.map(scenarioLabel).join(', ') || 'нет'}. Песочница
+                  и новые отправки остановятся. После завершения отправленных
+                  запросов ключ будет удалён. История и настройки сохранятся.
+                </p>
+              </DrawerBody>
+              <DrawerActions>
+                {work.error && (
+                  <p className="w-full" role="alert">
+                    {work.error}
+                  </p>
+                )}
+                <Button variant="ghost" onClick={close}>
+                  Отмена
+                </Button>
+                <Button
+                  disabled={busy}
+                  onClick={async () => {
+                    if (
+                      await send({
+                        type: 'disconnect',
+                        provider: p.id,
+                        confirmed: true,
+                      })
+                    )
+                      close();
+                  }}
+                >
+                  Подтвердить отключение
+                </Button>
+              </DrawerActions>
+            </>
           )}
-          {work.error && <p role="alert">{work.error}</p>}
-        </DialogContent>
+        </AdminDrawer>
       </Dialog>
     </article>
   );
 }
 function Connect({
   account: p,
+  error,
   busy,
   send,
   close,
@@ -204,36 +276,45 @@ function Connect({
     [visible, show] = useState(false);
   const valid = /^[!-~]{12,512}$/.test(key);
   return (
-    <div className="space-y-4">
-      <label className="grid gap-2">
-        API-ключ
-        <Input
-          autoComplete="off"
-          spellCheck={false}
-          type={visible ? 'text' : 'password'}
-          value={key}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
-      {key && !valid && (
-        <p role="alert">Введите от 12 до 512 символов без пробелов.</p>
-      )}
-      <Button variant="ghost" onClick={() => show(!visible)}>
-        {visible ? 'Скрыть' : 'Показать'} ввод
-      </Button>
-      <a
-        className={anchor}
-        target="_blank"
-        rel="noreferrer"
-        href={providers[p.id].keys}
-      >
-        Получить API-ключ ↗
-      </a>
-      <p>
-        Ключ проверяется без генерации и хранится на сервере в зашифрованном
-        виде.
-      </p>
-      <div className={rowStyle}>
+    <>
+      <DrawerBody>
+        <label className="grid gap-2 font-medium">
+          API-ключ
+          <Input
+            autoComplete="off"
+            spellCheck={false}
+            type={visible ? 'text' : 'password'}
+            value={key}
+            onChange={(e) => set(e.target.value)}
+          />
+        </label>
+        {key && !valid && (
+          <p role="alert">Введите от 12 до 512 символов без пробелов.</p>
+        )}
+        <div className={`${rowStyle} justify-between`}>
+          <Button variant="outline" onClick={() => show(!visible)}>
+            {visible ? 'Скрыть' : 'Показать'} ввод
+          </Button>
+          <a
+            className={anchor}
+            target="_blank"
+            rel="noreferrer"
+            href={providers[p.id].keys}
+          >
+            Получить API-ключ ↗
+          </a>
+        </div>
+        <p className="leading-relaxed text-muted-foreground">
+          Ключ проверяется без генерации и хранится на сервере в зашифрованном
+          виде.
+        </p>
+      </DrawerBody>
+      <DrawerActions>
+        {error && (
+          <p className="w-full" role="alert">
+            {error}
+          </p>
+        )}
         <Button variant="outline" onClick={close}>
           Отмена
         </Button>
@@ -245,8 +326,8 @@ function Connect({
         >
           {busy ? 'Проверяем…' : 'Подключить'}
         </Button>
-      </div>
-    </div>
+      </DrawerActions>
+    </>
   );
 }
 const labels = {
@@ -256,16 +337,20 @@ const labels = {
   parallel: 'Одновременных запросов',
   background: 'Из них фоновых',
 };
-function Settings({
-  account: p,
-  studio,
-  send,
-  busy,
-  close,
-  replace,
-  disconnect,
-}: Props & { close: () => void; replace: () => void; disconnect: () => void }) {
-  const [revision] = useState(studio.revision);
+function Settings(
+  work: Props & {
+    close: () => void;
+    replace: () => void;
+    disconnect: () => void;
+  },
+) {
+  const { account: p, studio, send, busy, close, replace, disconnect } = work;
+  const inspection = useInspection(work);
+  const [revision, advance] = useState(studio.revision);
+  async function inspect(type: Inspection) {
+    // Проверка меняет ревизию студии. Учитываем только свою подтверждённую команду.
+    if (await inspection.run(type, revision)) advance(revision + 1);
+  }
   const [form, set] = useState({
     monthly: p.monthly,
     single: p.single,
@@ -296,72 +381,102 @@ function Settings({
     },
   );
   return (
-    <div className="space-y-4 text-sm">
-      <h3 className="font-semibold">Подключение · ••••{p.suffix}</h3>
-      <div className={rowStyle}>
-        <Button variant="outline" disabled={busy} onClick={replace}>
-          Заменить ключ
-        </Button>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={async () => {
-            if (await send({ type: 'check', provider })) close();
-          }}
+    <>
+      <DrawerBody>
+        <section className="space-y-3 border-b border-border pb-5">
+          <h3 className="text-base font-semibold">
+            Подключение{' '}
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              ••••{p.suffix}
+            </span>
+          </h3>
+          <div className={rowStyle}>
+            <Button variant="outline" disabled={busy} onClick={replace}>
+              Заменить ключ
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => inspect('check')}
+            >
+              Проверить подключение
+            </Button>
+          </div>
+          {inspection.feedback('check')}
+        </section>
+        <section className="space-y-3 border-b border-border pb-5">
+          <h3 className="text-base font-semibold">
+            Лимиты расходов · {providers[provider].unit}
+          </h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {errors.map(({ field, count, error }) => (
+              <label
+                key={field}
+                className={`grid min-w-0 content-start gap-1.5 ${field === 'monthly' ? 'sm:col-span-2' : ''}`}
+              >
+                {labels[field]}
+                <Input
+                  inputMode={count ? 'numeric' : 'decimal'}
+                  value={form[field]}
+                  aria-invalid={!!error}
+                  onChange={(e) =>
+                    set({ ...form, [field]: e.target.value.replace(',', '.') })
+                  }
+                />
+                {error && <span className="text-xs">{error}</span>}
+              </label>
+            ))}
+          </div>
+        </section>
+        <section
+          className={`${rowStyle} justify-between border-b border-border pb-5`}
         >
-          Проверить подключение
-        </Button>
-      </div>
-      <h3 className="font-semibold">
-        Лимиты расходов · {providers[provider].unit}
-      </h3>
-      {errors.map(({ field, count, error }) => (
-        <label key={field} className="grid gap-1">
-          {labels[field]}
-          <Input
-            inputMode={count ? 'numeric' : 'decimal'}
-            value={form[field]}
-            aria-invalid={!!error}
-            onChange={(e) =>
-              set({ ...form, [field]: e.target.value.replace(',', '.') })
-            }
-          />
-          {error && <span className="text-xs">{error}</span>}
-        </label>
-      ))}
-      <h3 className="font-semibold">Каталог моделей · {date(p.synced)}</h3>
-      <Button
-        variant="outline"
-        disabled={busy}
-        onClick={async () => {
-          if (await send({ type: 'sync', provider })) close();
-        }}
-      >
-        Синхронизировать
-      </Button>
-      <h3 className="font-semibold">Управление</h3>
-      <div className={rowStyle}>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={async () => {
-            if (await send({ type: 'pause', provider, paused: !p.paused }))
-              close();
-          }}
-        >
-          {p.paused ? 'Возобновить' : 'Приостановить'}
-        </Button>
-        <Button variant="ghost" onClick={disconnect}>
-          Отключить
-        </Button>
-      </div>
-      <div className={rowStyle}>
+          <div>
+            <h3 className="text-base font-semibold">Каталог моделей</h3>
+            <p className="text-muted-foreground">{date(p.synced)}</p>
+          </div>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => inspect('sync')}
+          >
+            Синхронизировать
+          </Button>
+          {inspection.feedback('sync')}
+        </section>
+        <section className="space-y-3">
+          <h3 className="text-base font-semibold">Управление</h3>
+          <div className={rowStyle}>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={async () => {
+                inspection.reset();
+                if (await send({ type: 'pause', provider, paused: !p.paused }))
+                  close();
+              }}
+            >
+              {p.paused ? 'Возобновить' : 'Приостановить'}
+            </Button>
+            <Button variant="ghost" onClick={disconnect}>
+              Отключить
+            </Button>
+          </div>
+        </section>
+      </DrawerBody>
+      <DrawerActions>
+        {work.error && !inspection.failed && (
+          <p className="w-full text-sm" role="alert">
+            {work.error}
+          </p>
+        )}
         <Button variant="outline" onClick={close}>
           Отмена
         </Button>
         <Button
           disabled={busy || errors.some((e) => e.error)}
           onClick={async () => {
+            inspection.reset();
             if (
               parsed.success &&
               (await send(
@@ -374,7 +489,7 @@ function Settings({
         >
           Сохранить
         </Button>
-      </div>
-    </div>
+      </DrawerActions>
+    </>
   );
 }

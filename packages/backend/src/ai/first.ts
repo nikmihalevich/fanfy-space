@@ -587,8 +587,11 @@ async function bookIssue(
   const limit = units(budget.bookLimit);
   if (
     !limit ||
-    previous.reduce((sum, c) => sum + (c.actual ?? c.ceiling), memory.ceiling) >
-      limit
+    previous.reduce(
+      (sum, c) =>
+        sum + (c.actual ?? (c.status === 'failed' && !c.sent ? 0n : c.ceiling)),
+      memory.ceiling,
+    ) > limit
   )
     return 'Исчерпан лимит подготовки книги.';
   return null;
@@ -906,10 +909,18 @@ export async function processMemory(db: PrismaClient, id: string) {
   );
   if (!ready?.authorized) return;
   const settle = await invoke(ready);
-  await db.$transaction(async (tx) => {
+  const save = async (tx: Tx, discarded = false) => {
     if (ready.preparing)
       await tx.$queryRaw`SELECT id FROM "Account" WHERE id=${ready.accountId}::uuid FOR UPDATE`;
-    const result = await settle(tx);
+    if (discarded) {
+      await lock(tx);
+      // Потеря подтверждения COMMIT не должна отменять уже завершённую подготовку.
+      if (!(await tx.aiCall.count({ where: { id, status: 'running' } }))) {
+        await settle(tx, true);
+        return;
+      }
+    }
+    const result = await settle(tx, discarded);
     if (!result) {
       if (ready.preparing)
         await releaseOperation(
@@ -954,7 +965,13 @@ export async function processMemory(db: PrismaClient, id: string) {
         facts: memoryFacts.parse(JSON.parse(result)),
       },
     });
-  });
+  };
+  try {
+    await db.$transaction((tx) => save(tx));
+  } catch (error) {
+    await db.$transaction((tx) => save(tx, true));
+    throw error;
+  }
 }
 export async function recoverMemory(db: PrismaClient) {
   const calls = await db.aiCall.findMany({

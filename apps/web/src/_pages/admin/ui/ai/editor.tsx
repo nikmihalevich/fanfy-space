@@ -12,7 +12,8 @@ import {
 import { Button } from '@/shared/ui/button';
 import { Textarea } from '@/shared/ui/textarea';
 import { Input } from '@/shared/ui/input';
-import { Dialog, DialogContent } from '@/shared/ui/dialog';
+import { Dialog } from '@/shared/ui/dialog';
+import { AdminDrawer, DrawerBody } from '../admin-drawer';
 import { useNavigationBlocker } from '@/shared/lib/navigation-guard';
 import { Choice, disclosure, panel, rowStyle } from '../controls';
 import {
@@ -662,59 +663,74 @@ export function Editor({
         </Button>
       </div>
       <Dialog open={history} onOpenChange={historyOpen}>
-        <DialogContent placement="right" title="История промптов">
-          {!current && <p>Публикаций пока нет.</p>}
-          {current && (
-            <Choice
-              name="Сравнить с"
-              value={compareTo}
-              choices={[
-                'draft',
-                ...book!.publications.map((v) => String(v.version)),
-              ]}
-              format={(v) =>
-                v === 'draft' ? 'Сравнить с черновиком' : `Сравнить с №${v}`
-              }
-              onChange={compare}
-            />
-          )}
-          {book?.publications.map((p) => (
-            <details key={p.version}>
-              <summary className={disclosure}>
-                №{p.version} · {date(p.date)}{' '}
-                {p === current ? '· опубликовано' : ''} {p.comment}
-              </summary>
-              {fields.map((k) => (
-                <pre
-                  className="[overflow-wrap:anywhere] whitespace-pre-wrap"
-                  key={k}
-                >
-                  {k.toUpperCase()}
-                  {'\n'}
-                  {p.prompt[k]}
-                </pre>
-              ))}
-              <h3>
-                Изменения до{' '}
-                {compareTo === 'draft' ? 'черновика' : `№${compareTo}`}
-              </h3>
-              <Changes lines={diff(p.prompt, comparison)} />
-              <Button onClick={() => replace(p.prompt)}>
-                В черновик для восстановления
-              </Button>
-              <Button
-                variant="outline"
-                disabled={saving || failed || w.busy}
-                onClick={async () => {
-                  if ((!dirty || (await save())) && latest.current === text)
-                    w.open({ ...x, prompt: p.prompt });
-                }}
+        <AdminDrawer title="История промптов">
+          <DrawerBody>
+            {!current && <p>Публикаций пока нет.</p>}
+            {current && (
+              <Choice
+                name="Сравнить с"
+                value={compareTo}
+                choices={[
+                  'draft',
+                  ...book!.publications.map((v) => String(v.version)),
+                ]}
+                format={(v) =>
+                  v === 'draft' ? 'Сравнить с черновиком' : `Сравнить с №${v}`
+                }
+                onChange={compare}
+              />
+            )}
+            {book?.publications.map((p) => (
+              <details
+                key={p.version}
+                className="rounded-lg border border-border p-1"
               >
-                Тестировать
-              </Button>
-            </details>
-          ))}
-        </DialogContent>
+                <summary className={disclosure}>
+                  №{p.version} · {date(p.date)}{' '}
+                  {p === current ? '· опубликовано' : ''} {p.comment}
+                </summary>
+                <div className="space-y-4 px-3 pt-2 pb-3">
+                  {fields.map((k) => (
+                    <pre
+                      className="[overflow-wrap:anywhere] whitespace-pre-wrap"
+                      key={k}
+                    >
+                      {k.toUpperCase()}
+                      {'\n'}
+                      {p.prompt[k]}
+                    </pre>
+                  ))}
+                  <h3>
+                    Изменения до{' '}
+                    {compareTo === 'draft' ? 'черновика' : `№${compareTo}`}
+                  </h3>
+                  <Changes lines={diff(p.prompt, comparison)} />
+                  <div className={rowStyle}>
+                    <Button
+                      className="h-auto min-h-11 max-w-full whitespace-normal"
+                      onClick={() => replace(p.prompt)}
+                    >
+                      В черновик для восстановления
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={saving || failed || w.busy}
+                      onClick={async () => {
+                        if (
+                          (!dirty || (await save())) &&
+                          latest.current === text
+                        )
+                          w.open({ ...x, prompt: p.prompt });
+                      }}
+                    >
+                      Тестировать
+                    </Button>
+                  </div>
+                </div>
+              </details>
+            ))}
+          </DrawerBody>
+        </AdminDrawer>
       </Dialog>
     </div>
   );

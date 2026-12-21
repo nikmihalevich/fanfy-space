@@ -38,6 +38,45 @@ const row = {
   supported_parameters: ['max_tokens'],
 };
 const pricing = { prompt: '0.0000004', completion: '0.0000012' };
+for (const provider of ['openrouter', 'polza']) {
+  test(`X4: ${provider} не подтверждает спорный расход`, async (t) => {
+    let body;
+    t.mock.method(globalThis, 'fetch', async () => new Response(body));
+    const api = adapter(provider, 'qa-token');
+    const router = provider === 'openrouter';
+    const cost = router ? 'cost' : 'cost_rub';
+    const generate = () =>
+      api.generate(row.id, { input: '0', output: '0' }, [], 1, 1000);
+    const chat = (fields) =>
+      `{"id":"gen-qa",${fields},"choices":[{"finish_reason":"stop","message":{"content":"Ответ { }"}}]}`;
+    for (const fields of [
+      `"usage":{"${cost}":0.03,"${cost}":0}`,
+      `"usage":{"${cost}":0,"\\u0063${cost.slice(1)}":0.03}`,
+      `"usage":{},"usage":{"${cost}":0}`,
+      `"usage":{"currency":"EUR","currency":"${router ? 'USD' : 'RUB'}","${cost}":0}`,
+    ]) {
+      body = chat(fields);
+      const result = await generate();
+      assert.equal(result.actual, null);
+      assert.equal(result.result, 'Ответ { }');
+      assert.equal(result.external, 'gen-qa');
+    }
+    body = chat(`"id":"gen-other","usage":{"${cost}":0}`);
+    assert.equal((await generate()).external, null);
+    const history = router ? 'total_cost' : 'cost';
+    for (const [extra, expected] of [
+      [`"${history}":0.03,`, null],
+      ['"id":"gen-other",', null],
+      ['', 0n],
+    ]) {
+      const entry = `{${extra}"id":"gen-qa","status":"completed","${history}":0}`;
+      body = router ? `{"data":${entry}}` : entry;
+      assert.equal(await api.expense('gen-qa'), expected);
+    }
+    body = '{"data":[{"pricing":{},"pricing":{}}]}';
+    await assert.rejects(api.models());
+  });
+}
 test('N1: подтверждение суммы в генерации и истории обоих адаптеров', async (t) => {
   let usage;
   const id = 'gen-qa';

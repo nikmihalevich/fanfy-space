@@ -10,10 +10,11 @@ import {
   type Experiment,
   type Configuration,
 } from '@fanfy/api-contracts/admin';
-import type {
-  AiProvider,
+import {
+  type AiCall,
+  type AiProvider,
   Prisma,
-  PrismaClient,
+  type PrismaClient,
 } from '../generated/prisma/client.js';
 import {
   adapter,
@@ -36,16 +37,30 @@ export async function control(tx: Tx) {
     WHERE scope='studio' ORDER BY revision DESC LIMIT 1`;
   return last ?? { revision: 0, paused: false };
 }
+// sent фиксируется при окончательном допуске и остаётся датой финансового
+// периода после очистки хронологии. Отказ применить ответ не отменяет отправку.
+export const unpriced = Prisma.sql`(c.actual IS NULL AND
+  (c.status IN ('unknown','succeeded') OR (c.status='failed' AND c.sent IS NOT NULL)))`;
+
+export async function lockUnpriced(tx: Tx, id: string, provider: string) {
+  const [row] = await tx.$queryRaw<
+    Pick<AiCall, 'id' | 'external' | 'sealedExpense' | 'status' | 'error'>[]
+  >`SELECT id,external,"sealedExpense",status,error FROM "AiCall" c
+    WHERE id=${id}::uuid AND provider=${provider} AND ${unpriced} FOR UPDATE`;
+  return row;
+}
+
 export async function usage(tx: Tx, provider: string) {
   const [row] = await tx.$queryRaw<
     { spent: bigint; held: bigint; unknown: bigint; test: bigint }[]
   >`
     SELECT coalesce(sum(actual),0)::bigint spent,
-      coalesce(sum(ceiling) FILTER(WHERE status IN ('queued','running')),0)::bigint held,
-      coalesce(sum(ceiling) FILTER(WHERE status IN ('unknown','succeeded') AND actual IS NULL),0)::bigint unknown,
+      coalesce(sum(ceiling) FILTER(WHERE status IN ('queued','running') AND actual IS NULL),0)::bigint held,
+      coalesce(sum(ceiling) FILTER(WHERE ${unpriced}),0)::bigint unknown,
       coalesce(sum(coalesce(actual,ceiling)) FILTER(WHERE sandbox),0)::bigint test
-    FROM "AiCall" WHERE provider=${provider} AND status<>'cancelled'
-      AND (coalesce(sent,"createdAt")>=date_trunc('month',clock_timestamp(),'UTC') OR actual IS NULL)`;
+    FROM "AiCall" c WHERE provider=${provider} AND (
+      (actual IS NOT NULL AND coalesce(sent,"createdAt")>=date_trunc('month',statement_timestamp(),'UTC'))
+      OR (actual IS NULL AND status IN ('queued','running')) OR ${unpriced})`;
   if (!row) throw new Error();
   return { ...row, total: row.spent + row.held + row.unknown };
 }
@@ -365,7 +380,14 @@ export async function deliver(db: PrismaClient, id: string) {
   );
   if (!ready?.authorized) return;
   const complete = await invoke(ready);
-  await db.$transaction(async (tx) => recordTest(tx, id, await complete(tx)));
+  try {
+    await db.$transaction(async (tx) => recordTest(tx, id, await complete(tx)));
+  } catch (error) {
+    await db.$transaction(async (tx) => {
+      await complete(tx, true);
+    });
+    throw error;
+  }
 }
 export function expenseReference(call: {
   id: string;
@@ -442,18 +464,23 @@ export async function invoke(
       .expense(response.external)
       .catch(() => null);
   }
-  return async (tx: Tx) => {
+  // После отката прикладной транзакции повторяем только фиксацию ответа.
+  // Если COMMIT прошёл, условие running не позволит изменить результат.
+  return async (tx: Tx, discarded = false) => {
     await lock(tx);
     const ended = new Date(Date.now());
     const late = ended >= deadline;
-    const usable = !late && !response.error && !!response.result;
-    const unknown = late || (!usable && response.actual === null);
+    const usable = !discarded && !late && !response.error && !!response.result;
+    const unknown =
+      !discarded && (late || (!usable && response.actual === null));
     const exceeded = response.actual !== null && response.actual > job.ceiling;
-    const error = late
-      ? 'Таймаут'
-      : exceeded && !response.error
-        ? 'Расход превысил резерв'
-        : response.error;
+    const error = discarded
+      ? (response.error ?? 'Результат не сохранён.')
+      : late
+        ? 'Таймаут'
+        : exceeded && !response.error
+          ? 'Расход превысил резерв'
+          : response.error;
     const changed = await tx.aiCall.updateMany({
       where: { id, status: 'running' },
       data: {
@@ -476,6 +503,14 @@ export async function invoke(
       },
     });
     // Ответ может прийти уже после возврата главы. Сверяем только расход.
+    const pending = changed.count
+      ? undefined
+      : await lockUnpriced(tx, id, p.id);
+    if (
+      !changed.count &&
+      (!pending || (discarded && pending.status !== 'unknown'))
+    )
+      return null;
     if (
       !changed.count &&
       response.actual === null &&
@@ -485,7 +520,7 @@ export async function invoke(
       await tx.aiCall.updateMany({
         where: {
           id,
-          status: 'unknown',
+          provider: p.id,
           actual: null,
           external: null,
           sealedExpense: null,
@@ -499,13 +534,12 @@ export async function invoke(
     }
     let recorded = changed.count;
     if (!recorded && response.actual !== null) {
-      const current = await tx.aiCall.findUnique({ where: { id } });
       if (
-        !current ||
-        ((current.external !== null || current.sealedExpense !== null) &&
+        !pending ||
+        ((pending.external !== null || pending.sealedExpense !== null) &&
           (!('external' in response) ||
             !response.external ||
-            expenseReference(current) !== response.external))
+            expenseReference(pending) !== response.external))
       )
         return null;
       recorded = (
@@ -513,10 +547,9 @@ export async function invoke(
           where: {
             id,
             provider: p.id,
-            status: 'unknown',
             actual: null,
-            external: current.external,
-            sealedExpense: current.sealedExpense,
+            external: pending.external,
+            sealedExpense: pending.sealedExpense,
           },
           data: {
             actual: response.actual,

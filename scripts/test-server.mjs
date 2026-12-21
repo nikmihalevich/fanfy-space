@@ -62,7 +62,23 @@ try {
     cwd: root,
   }).sort();
   if (!suites.length) throw new Error('Не найдены интеграционные тесты API.');
-  if (process.argv.includes('--studio-browser')) {
+  const provider = process.argv.find((arg) =>
+    /^--studio-cost=(openrouter|polza)$/.test(arg),
+  );
+  if (provider) {
+    run(
+      [
+        '--test',
+        '--test-name-pattern=^X11:',
+        'apps/api/tests/integration/first-chapter.test.mjs',
+      ],
+      {
+        ...environment,
+        FNF_COST_PROVIDER: provider.split('=')[1],
+        FNF_EXACT: process.argv.includes('--exact') ? '1' : '',
+      },
+    );
+  } else if (process.argv.includes('--studio-browser')) {
     run(
       [
         '--test',

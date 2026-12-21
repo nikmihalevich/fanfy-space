@@ -13,7 +13,8 @@ import {
 } from '@fanfy/api-contracts/admin';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
-import { Dialog, DialogContent } from '@/shared/ui/dialog';
+import { Dialog } from '@/shared/ui/dialog';
+import { AdminDrawer, DrawerBody, DrawerActions } from '../admin-drawer';
 import { Select } from '@/shared/ui/select';
 import { Choice, disclosure, panel, rowStyle, anchor } from '../controls';
 import { AdminLink } from '../admin-link';
@@ -82,7 +83,7 @@ export function Settings({
   const option = (k: keyof typeof parameters) => {
     const [min, max] = parameters[k];
     return (
-      <label key={k}>
+      <label key={k} className="grid min-w-0 content-end gap-2">
         {features[k]} · {min}…{max}
         <Input
           type="number"
@@ -115,7 +116,7 @@ export function Settings({
       | 'memoryLimit',
     label: string,
   ) => (
-    <label>
+    <label className="grid min-w-0 content-end gap-2">
       {label}
       <Input
         type="number"
@@ -129,8 +130,8 @@ export function Settings({
     (prior ? c.recentLimit : 0) +
     (s === 'first_chapter' ? 0 : c.memoryLimit);
   return (
-    <div className="grid min-w-0 gap-3 text-sm">
-      <label>
+    <div className="grid min-w-0 gap-4 text-sm">
+      <label className="grid min-w-0 gap-2">
         Модель · вход / выход за миллион
         <Select
           aria-label="Модель для теста"
@@ -172,7 +173,7 @@ export function Settings({
           });
         }}
       />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-4">
         {!memory && (
           <>
             {number('minWords', 'Слов от')}
@@ -204,9 +205,9 @@ export function Settings({
           главой.
         </p>
       )}
-      <details>
+      <details className="rounded-lg border border-border px-2">
         <summary className={disclosure}>Дополнительные параметры</summary>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-4 px-2 pt-2 pb-4 sm:grid-cols-2">
           {number('timeout', 'Таймаут, 10–300 с')}
           {(Object.keys(parameters) as (keyof typeof parameters)[])
             .slice(1)
@@ -214,7 +215,7 @@ export function Settings({
         </div>
       </details>
       {s !== 'first_chapter' && (
-        <details>
+        <details className="space-y-4 rounded-lg border border-border px-4 open:pb-4">
           <summary className={disclosure}>Контекст книги</summary>
           {prior && (
             <>
@@ -343,12 +344,8 @@ function Configure({
       close();
   }
   return (
-    <DialogContent
-      placement="right"
-      className="sm:w-[min(44rem,95vw)] sm:max-w-none"
-      title={names[s]}
-    >
-      <div className="grid min-w-0 gap-4">
+    <AdminDrawer wide title={names[s]}>
+      <DrawerBody>
         {s !== 'memory' && (
           <Choice
             name="Скопировать настройки из…"
@@ -378,18 +375,13 @@ function Configure({
           />
         )}
         <Settings w={w} x={x} set={set} />
-        <AdminLink
-          className={anchor}
-          href={href('prompts', undefined, { scenario: s })}
-        >
-          Редактор промпта →
-        </AdminLink>
-        <Cost w={w} x={x} pair />
-        {[...report.warnings, ...report.blocks].map((t) => (
-          <p key={t}>{t}</p>
-        ))}
-        {w.error && <p role="alert">{w.error}</p>}
         <div className={rowStyle}>
+          <AdminLink
+            className={anchor}
+            href={href('prompts', undefined, { scenario: s })}
+          >
+            Редактор промпта →
+          </AdminLink>
           {previous && (
             <Button
               variant="ghost"
@@ -404,30 +396,43 @@ function Configure({
               Вернуть настройки №{previous.version}
             </Button>
           )}
-          <Button variant="outline" onClick={() => w.open(x)}>
-            Тестировать
-          </Button>
-          <Button
-            variant="outline"
-            disabled={w.busy || !configuration.safeParse(x.config).success}
-            onClick={() => save(false)}
-          >
-            Сохранить черновик
-          </Button>
-          <Button
-            disabled={
-              w.busy ||
-              !configuration.safeParse(x.config).success ||
-              !b?.publications.length
-            }
-            onClick={() => save(true)}
-          >
-            Активировать
-          </Button>
         </div>
+        <div className="rounded-lg bg-muted p-4">
+          <Cost w={w} x={x} pair />
+        </div>
+        {[...report.warnings, ...report.blocks].map((t) => (
+          <p key={t}>{t}</p>
+        ))}
         {!b?.publications.length && <p>Для активации опубликуйте промпт.</p>}
-      </div>
-    </DialogContent>
+      </DrawerBody>
+      <DrawerActions>
+        {w.error && (
+          <p className="w-full" role="alert">
+            {w.error}
+          </p>
+        )}
+        <Button variant="outline" onClick={() => w.open(x)}>
+          Тестировать
+        </Button>
+        <Button
+          variant="outline"
+          disabled={w.busy || !configuration.safeParse(x.config).success}
+          onClick={() => save(false)}
+        >
+          Сохранить черновик
+        </Button>
+        <Button
+          disabled={
+            w.busy ||
+            !configuration.safeParse(x.config).success ||
+            !b?.publications.length
+          }
+          onClick={() => save(true)}
+        >
+          Активировать
+        </Button>
+      </DrawerActions>
+    </AdminDrawer>
   );
 }
 export function Scenarios(w: Lab) {
@@ -435,18 +440,19 @@ export function Scenarios(w: Lab) {
   const [limit, setLimit] = useState(w.studio.bookLimit ?? '');
   return (
     <div className="space-y-3">
-      <div className={panel}>
-        <strong>
+      <div className={`${panel} flex flex-col items-start gap-4`}>
+        <strong className="text-base">
           {w.studio.bookLimit
             ? 'Авторская генерация включена'
             : 'Авторская генерация выключена'}
           {w.studio.paused ? ' · общая пауза' : ''}
         </strong>
-        <label>
+        <label className="grid w-full max-w-lg gap-2 text-sm">
           Лимит подготовки одной старой книги в валюте модели памяти
           <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
         </label>
         <Button
+          className="h-auto min-h-11 max-w-full whitespace-normal"
           disabled={w.busy || !Number(limit)}
           onClick={() => {
             if (

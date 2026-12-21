@@ -1,5 +1,11 @@
 import type { Catalog } from '@/shared/lib/i18n';
 export const ownedReaderCopy = {
+  refused: [
+    'Модель отклонила запрос. Пересмотрите анкету. Глава не списана.',
+    'The model declined. Review the story form. No chapter charged.',
+    'El modelo rechazó la solicitud. Revisa el formulario de la historia. Sin cargo.',
+    'O modelo recusou o pedido. Revise o formulário da história. Sem cobrança.',
+  ],
   loading: [
     'Загружаем состояние главы…',
     'Loading chapter status…',

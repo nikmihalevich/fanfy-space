@@ -117,11 +117,17 @@ export const continuationCopy = {
     'Comprobar solicitud anterior',
     'Verificar solicitação anterior',
   ],
+  retryStart: [
+    'Повторить запуск за 1 главу',
+    'Retry generation for 1 chapter',
+    'Reintentar la generación por 1 capítulo',
+    'Repetir a geração por 1 capítulo',
+  ],
   uncertain: [
-    'Уточняем результат запуска. Проверьте, началась ли работа, прежде чем запускать новую попытку.',
-    'Checking the launch outcome. Check whether work started before trying again.',
-    'Comprobando el resultado. Comprueba si el trabajo empezó antes de volver a intentarlo.',
-    'Verificando o resultado. Verifique se o trabalho começou antes de tentar novamente.',
+    'Уточняем результат запуска. Проверка бесплатна. Если работа ещё не началась, повторный запуск начнёт её. За один запрос спишется не больше одной главы.',
+    'Checking the launch outcome. Checking is free. Retrying starts generation if needed. This request costs at most one chapter.',
+    'Comprobando el resultado. Consultar es gratis. Reintentar inicia la generación si aún no empezó. Se descontará como máximo un capítulo por solicitud.',
+    'Verificando o resultado. A consulta é gratuita. Repetir inicia a geração se ainda não começou. Será descontado no máximo um capítulo por solicitação.',
   ],
   storage: [
     'Локальная копия недоступна. Для безопасного запуска нужно разрешить локальное хранение и обновить страницу.',

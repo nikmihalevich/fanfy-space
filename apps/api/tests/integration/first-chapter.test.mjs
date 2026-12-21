@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { before, after, test } from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -11,6 +11,7 @@ import { simulate } from './ai-fixture.mjs';
 import { workerChecks } from './ai-worker.mjs';
 import { browserOrigin, twoTabs } from './ai-browser.mjs';
 import { studioBrowser } from './studio-browser.mjs';
+import { studioIntegrity } from './studio-integrity.mjs';
 import { processMemory } from '../../../../packages/backend/dist/ai/first.js';
 import { maintain } from '../../../../packages/backend/dist/ai/studio.js';
 import { journal as journalSql } from '../../../../packages/backend/dist/ai/journal.js';
@@ -122,6 +123,21 @@ async function fixture(chapters = 1, fields = {}) {
 }
 const processor = () =>
   new FirstChapterProcessor(infrastructure, preparedFirstChapter);
+
+if (process.env.FNF_COST_PROVIDER)
+  test('X11: один провайдер и чистый месяц', async (t) => {
+    await studioIntegrity(t, {
+      owner: await consoleFixture(),
+      support: await consoleFixture(),
+      author: await fixture(5, { publish: false }),
+      refused: await fixture(1, { publish: false }),
+      authoring,
+      worker: processor(),
+      mock: simulate(t),
+      origin,
+      web: headers.origin,
+    });
+  });
 
 if (process.env.FNF_STUDIO_BROWSER === '1')
   test('R6: студия и приватная книга через Next, API и Worker', async (t) => {
@@ -2084,6 +2100,20 @@ test('AI: версии, песочница, согласие, резерв па�
             candidate: { ...current.candidate, id: randomUUID() },
           };
           await db.aiWork.create({ data: { id: key, content } });
+          await db.aiWork.create({
+            data: {
+              id: `candidate:${book}`,
+              content: createHash('sha256')
+                .update(
+                  JSON.stringify([
+                    book,
+                    content.candidate.id,
+                    content.candidate.text,
+                  ]),
+                )
+                .digest('hex'),
+            },
+          });
           const source = await wait(id, 'succeeded');
           await db.aiCall.create({
             data: { ...source, id: content.candidate.id, testBook: book },
@@ -2847,7 +2877,7 @@ test('AI: версии, песочница, согласие, резерв па�
     assert.equal(mock.reads, readsBefore + 2);
     assert.equal((await wait(unknown, 'unknown')).actual, 60000000n);
     assert.equal(mock.calls.length, before + 1);
-    for (const mode of [
+    const modes = [
       'cleanup',
       'history',
       'substitution',
@@ -2856,9 +2886,12 @@ test('AI: версии, песочница, согласие, резерв па�
       'mismatch',
       'failure',
       'late',
-    ])
+    ];
+    for (const { status, mode } of ['unknown', 'failed'].flatMap((status) =>
+      modes.map((mode) => ({ status, mode })),
+    ))
       await r1.test(
-        `N2: последняя сверка пересекает очистку ID · ${mode}`,
+        `N2: последняя сверка пересекает очистку ID · ${status} · ${mode}`,
         async () => {
           const id = randomUUID(),
             gate = Promise.withResolvers(),
@@ -2871,7 +2904,7 @@ test('AI: версии, песочница, согласие, резерв па�
             data: {
               ...row,
               id,
-              status: 'unknown',
+              status,
               testBook: null,
               ceiling: 50000000000n,
               checks: 2,
@@ -2888,8 +2921,11 @@ test('AI: версии, песочница, согласие, резерв па�
           mock.readStarted = Promise.withResolvers();
           const check = maintain(client);
           try {
-            await mock.readStarted.promise;
-            assert.equal((await wait(id, 'unknown')).checks, 3);
+            await Promise.race([
+              mock.readStarted.promise,
+              check.then(() => assert.fail('Нет GET')),
+            ]);
+            assert.equal((await wait(id, status)).checks, 3);
             assert.equal(
               (await usage(db, provider)).total - before,
               50000000000n,
@@ -2903,7 +2939,7 @@ test('AI: версии, песочница, согласие, резерв па�
               await db.$executeRaw`UPDATE "AiCall" SET "checkedCost"="checkedCost"-interval '1 second' WHERE id=${id}::uuid`;
             if (mode !== 'history') {
               await maintain(db);
-              assert.ok((await wait(id, 'unknown')).sealedExpense);
+              assert.ok((await wait(id, status)).sealedExpense);
             }
             if (mode === 'late')
               await db.aiCall.update({
@@ -2915,7 +2951,7 @@ test('AI: версии, песочница, согласие, резерв па�
             await check;
             process.env.FNF_AI_MASTER_KEY = master;
             await maintain(db);
-            const after = await wait(id, 'unknown');
+            const after = await wait(id, status);
             const expected = ['cleanup', 'history'].includes(mode)
               ? 20000000000n
               : mode === 'late'

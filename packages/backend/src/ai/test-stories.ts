@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
   assemble,
@@ -27,6 +27,11 @@ async function load(tx: Tx, id: string) {
       'Книга повреждена. История тестов доступна отдельно.',
     );
   return parsed.data;
+}
+function candidateDigest(book: string, id: string, text: string) {
+  return createHash('sha256')
+    .update(JSON.stringify([book, id, text]))
+    .digest('hex');
 }
 async function save(tx: Tx, content: TestStory) {
   content = testStory.parse({ ...content, revision: randomUUID() });
@@ -198,6 +203,13 @@ export async function recordTest(tx: Tx, id: string, result: string | null) {
     );
   } else if (scenario === 'rewrite') {
     story.candidate = { id, text: result };
+    // Свидетельство живёт до решения, независимо от удаления истории теста.
+    await tx.aiWork.create({
+      data: {
+        id: `candidate:${story.id}`,
+        content: candidateDigest(story.id, id, result),
+      },
+    });
     await tx.aiCall.updateMany({
       where: { parentId: id, status: 'queued' },
       data: { expires: new Date(Date.now() + 86400000) },
@@ -234,7 +246,9 @@ export async function testDecision(
       where: { testBook: c.id, sandbox: true, status: 'queued' },
       data: { status: 'cancelled', ended: new Date(), error: 'Книга удалена.' },
     });
-    await tx.aiWork.deleteMany({ where: { id: `test:${c.id}` } });
+    await tx.aiWork.deleteMany({
+      where: { id: { in: [`test:${c.id}`, `candidate:${c.id}`] } },
+    });
     return;
   }
   const story = await load(tx, c.id);
@@ -246,7 +260,9 @@ export async function testDecision(
     throw new AdmissionError('Кандидат недоступен.');
   const { id, text } = story.candidate;
   if (c.choice === 'accept') {
-    // Удаление истории очищает текст, но сохраняет связь с вызовом.
+    const proof = await tx.aiWork.findUnique({
+      where: { id: `candidate:${c.id}` },
+    });
     const source = await tx.aiCall.findFirst({
       where: {
         id,
@@ -260,13 +276,17 @@ export async function testDecision(
     });
     if (
       !source ||
+      proof?.content !== candidateDigest(c.id, id, text) ||
       (source.result !== null && source.result !== text) ||
       story.candidate.memory
     )
-      throw new AdmissionError('Кандидат повреждён. Проверьте историю тестов.');
+      throw new AdmissionError(
+        'Кандидат повреждён или его текст нельзя подтвердить. Отклоните вариант и запустите переписывание заново.',
+      );
     story.chapters.splice(-1, 1, story.candidate);
     await enable(tx, id, text);
   } else await cancel(tx, id, c.id);
+  await tx.aiWork.deleteMany({ where: { id: `candidate:${c.id}` } });
   delete story.candidate;
   await save(tx, story);
 }

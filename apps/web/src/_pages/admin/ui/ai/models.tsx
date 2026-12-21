@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { scenarioLabel } from '../../model/prompts';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/shared/ui/button';
-import { Dialog, DialogContent } from '@/shared/ui/dialog';
+import { Dialog } from '@/shared/ui/dialog';
+import { AdminDrawer, DrawerBody, DrawerActions } from '../admin-drawer';
 import { Input } from '@/shared/ui/input';
 import { AdminLink } from '../admin-link';
 import { Choice, anchor, disclosure, panel, rowStyle } from '../controls';
@@ -37,71 +38,77 @@ function Detail({ m, work }: { m: Model; work: Workspace }) {
   const [input, setInput] = useState(1000),
     [output, setOutput] = useState(256);
   return (
-    <DialogContent placement="right" title={m.name}>
-      <div className="space-y-4 text-sm [overflow-wrap:anywhere]">
-        <p>
-          {m.developer} · {providers[m.provider].name} ·{' '}
-          {m.available ? 'В каталоге' : 'Недоступна'}
-        </p>
-        <p>{m.description || 'Нет описания'}</p>
-        <p>
-          Контекст: {m.context || '—'} · Максимум ответа: {m.max || '—'}
-        </p>
-        <p>Вход / выход за 1 млн токенов: {prices(m)}</p>
-        <p>
-          Подтверждённые возможности:{' '}
-          {m.features.map((v) => features[v]).join(', ') || '—'}
-        </p>
-        <details>
-          <summary className={disclosure}>Технические параметры</summary>
-          <p>ID Fanfy: {m.id}</p>
-          <p>ID поставщика: {m.remote}</p>
-          <p>{m.features.join(' · ')}</p>
-        </details>
-        <Related m={m} />
-        {m.blocked && <p role="status">{m.blocked}. Запуск запрещён.</p>}
-        <h3 className="font-semibold">Калькулятор</h3>
-        <div className="grid grid-cols-2 gap-3">
-          <label>
-            Токены входа
-            <Input
-              type="number"
-              min={0}
-              value={input}
-              onChange={(e) => setInput(Number(e.target.value))}
-            />
-          </label>
-          <label>
-            Токены выхода
-            <Input
-              type="number"
-              min={0}
-              value={output}
-              onChange={(e) => setOutput(Number(e.target.value))}
-            />
-          </label>
+    <AdminDrawer title={m.name}>
+      <DrawerBody>
+        <div className="space-y-3">
+          <p>
+            {m.developer} · {providers[m.provider].name} ·{' '}
+            {m.available ? 'В каталоге' : 'Недоступна'}
+          </p>
+          <p>{m.description || 'Нет описания'}</p>
+          <p>
+            Контекст: {m.context || '—'} · Максимум ответа: {m.max || '—'}
+          </p>
+          <p>Вход / выход за 1 млн токенов: {prices(m)}</p>
+          <p>
+            Подтверждённые возможности:{' '}
+            {m.features.map((v) => features[v]).join(', ') || '—'}
+          </p>
+          <details className="space-y-2 rounded-lg border border-border px-3 open:pb-3">
+            <summary className={disclosure}>Технические параметры</summary>
+            <p>ID Fanfy: {m.id}</p>
+            <p>ID поставщика: {m.remote}</p>
+            <p>{m.features.join(' · ')}</p>
+          </details>
+          <Related m={m} />
+          {m.blocked && <p role="status">{m.blocked}. Запуск запрещён.</p>}
         </div>
-        <p>
-          Оценка по базовым тарифам, без скидок и дополнительных услуг. Лимиты
-          проверит сервер.
-        </p>
-        {input + output > m.context || output > m.max ? (
-          <p>Проверьте контекст и максимум ответа.</p>
-        ) : (
-          [1, 100, 1000].map((n) => (
-            <p key={n}>
-              {n} × {estimate(m, input, output)} ={' '}
-              {estimate(m, input, output, n)} {providers[m.provider].unit}
-            </p>
-          ))
-        )}
+        <section className="space-y-3 border-t border-border pt-5">
+          <h3 className="text-base font-semibold">Калькулятор</h3>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="grid min-w-0 gap-2">
+              Токены входа
+              <Input
+                type="number"
+                min={0}
+                value={input}
+                onChange={(e) => setInput(Number(e.target.value))}
+              />
+            </label>
+            <label className="grid min-w-0 gap-2">
+              Токены выхода
+              <Input
+                type="number"
+                min={0}
+                value={output}
+                onChange={(e) => setOutput(Number(e.target.value))}
+              />
+            </label>
+          </div>
+          <p>
+            Оценка по базовым тарифам, без скидок и дополнительных услуг. Лимиты
+            проверит сервер.
+          </p>
+          {input + output > m.context || output > m.max ? (
+            <p>Проверьте контекст и максимум ответа.</p>
+          ) : (
+            [1, 100, 1000].map((n) => (
+              <p key={n}>
+                {n} × {estimate(m, input, output)} ={' '}
+                {estimate(m, input, output, n)} {providers[m.provider].unit}
+              </p>
+            ))
+          )}
+        </section>
+      </DrawerBody>
+      <DrawerActions>
         {!m.chosen && <Add m={m} work={work} />}
         <AdminLink className={anchor} href={testLink(m.id)}>
           Открыть песочницу
         </AdminLink>
         {work.error && <p role="alert">{work.error}</p>}
-      </div>
-    </DialogContent>
+      </DrawerActions>
+    </AdminDrawer>
   );
 }
 function Add({ m, work }: { m: Model; work: Workspace }) {

@@ -58,6 +58,43 @@ describe('черновик продолжения', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it.each(['continuation', 'rewrite'] as const)(
+    'X5: отказ не оставляет ожидающий запуск %s',
+    async (kind) => {
+      const refresh = vi.fn();
+      const mount = () =>
+        renderHook(() =>
+          useContinuationDraft(workspace, 'csrf', refresh, vi.fn(), kind),
+        );
+      for (const code of [
+        'AI_CONSENT',
+        'AI_PAUSED',
+        'AI_CONTEXT',
+        'AI_MODEL',
+        'AI_PREPARATION',
+      ]) {
+        const hook = mount();
+        request.mockRejectedValueOnce(new AuthoringRequestError(403, code));
+        await act(() => hook.result.current.start());
+        expect(hook.result.current).toMatchObject({
+          pendingStart: null,
+          busy: false,
+          launching: false,
+          message: code,
+          instructions: 'Сервер',
+        });
+        hook.unmount();
+        const restored = mount();
+        expect(restored.result.current.pendingStart).toBeNull();
+        act(() => restored.result.current.edit('Изменено'));
+        expect(restored.result.current.instructions).toBe('Изменено');
+        restored.unmount();
+      }
+      expect(request).toHaveBeenCalledTimes(5);
+      expect(refresh).not.toHaveBeenCalled();
+    },
+  );
+
   it('перед запуском сохраняет правки и использует подтверждённую ревизию', async () => {
     const { result, started } = setup();
     request

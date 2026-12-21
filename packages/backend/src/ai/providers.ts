@@ -205,6 +205,28 @@ export function catalog(data: Record<string, unknown>, router: boolean) {
   return models;
 }
 
+// JSON.parse уже проверил синтаксис, но его reviver видит лишь последний
+// одноимённый ключ. Сравниваем декодированные имена в границах каждого объекта.
+function duplicateFields(source: string) {
+  const objects: Set<string>[] = [];
+  let duplicate = false;
+  let ambiguousId = false;
+  for (const [token] of source.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}]/g)) {
+    if (token === '{') objects.push(new Set());
+    else if (token === '}') objects.pop();
+    else if (token.endsWith(':')) {
+      const name: string = JSON.parse(token.slice(0, -1));
+      const names = objects.at(-1)!;
+      if (names.has(name)) {
+        duplicate = true;
+        if (objects.length === 1 && name === 'id') ambiguousId = true;
+      }
+      names.add(name);
+    }
+  }
+  return { duplicate, ambiguousId };
+}
+
 export function adapter(provider: string, key: string) {
   const router = provider === 'openrouter';
   if (!router && provider !== 'polza') throw new Error();
@@ -214,7 +236,7 @@ export function adapter(provider: string, key: string) {
     body?: object,
     timeout = 3000,
     deadline?: Date,
-  ) {
+  ): Promise<Record<string, unknown>> {
     const payload = body ? JSON.stringify(body) : undefined;
     const remaining = deadline ? deadline.getTime() - Date.now() : timeout;
     if (remaining <= 0) throw new BeforeTransportTimeout();
@@ -243,8 +265,9 @@ export function adapter(provider: string, key: string) {
       );
     }
     // Node 24 даёт исходную десятичную запись числа до потери точности в Number.
+    const source = await response.text();
     const parsed: unknown = JSON.parse(
-      await response.text(),
+      source,
       (field: string, v: unknown, ctx?: { source?: string }) => {
         if (
           field.includes(key) ||
@@ -254,7 +277,19 @@ export function adapter(provider: string, key: string) {
         return typeof v === 'number' ? ctx?.source : v;
       },
     );
-    return record.parse(parsed);
+    const result = record.parse(parsed);
+    const { duplicate, ambiguousId } = duplicateFields(source);
+    if (duplicate) {
+      if (!body) {
+        if (path.startsWith('v1/generation?') || path.startsWith('v1/history/'))
+          return {};
+        throw new Error();
+      }
+      // Текст остаётся доступен, расход подтверждаем только по истории.
+      delete result.usage;
+      if (ambiguousId) delete result.id;
+    }
+    return result;
   }
   return {
     async verify() {

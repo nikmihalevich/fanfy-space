@@ -245,15 +245,32 @@ export async function studioBrowser({
     await expect(page.getByText(/Настроить сценарии · 0\/4/)).toBeVisible();
     const card = page.getByRole('article').filter({ hasText: 'Polza.ai' });
     const connect = button(card, 'Подключить');
+    async function checkPanelInsets(selector = 'input') {
+      await expect(dialog.locator(selector).first()).toBeVisible();
+      const inset = await dialog.evaluate((panel, selector) => {
+        const bounds = panel.getBoundingClientRect();
+        const field = panel.querySelector(selector).getBoundingClientRect();
+        return Math.min(field.left - bounds.left, bounds.right - field.right);
+      }, selector);
+      expect(inset).toBeGreaterThanOrEqual(20);
+    }
     await connect.press('Enter');
+    await checkPanelInsets();
     await dialog
       .getByLabel('API-ключ', { exact: true })
       .fill(`qa-${randomUUID()}`);
     await button(dialog, 'Подключить').click();
     await button(card, 'Настроить').click();
+    await checkPanelInsets();
     for (const name of ['На месяц', 'На один запрос', 'Песочница в месяц'])
       await dialog.getByLabel(name).fill('1');
+    await button(dialog, 'Проверить подключение').click();
+    await expect(dialog.getByRole('status')).toContainText('Ключ принят');
+    await button(dialog, 'Синхронизировать').click();
+    await expect(dialog.getByText(/Каталог обновлён/)).toBeVisible();
+    await expect(dialog.getByLabel('На месяц')).toHaveValue('1');
     await button(dialog, 'Сохранить').click();
+    await expect(dialog).toBeHidden();
     await expect(card).toContainText('Подключён');
     await layout(page);
     await card.getByRole('link', { name: 'Модели →' }).click();
@@ -271,6 +288,7 @@ export async function studioBrowser({
       await layout(page);
       await go('scenarios');
       await button(page, 'Настроить').nth(i).click();
+      await checkPanelInsets('input[type=number]');
       const activation = page.waitForEvent('dialog');
       page.once('dialog', (d) => d.accept());
       await button(dialog, 'Активировать').click();

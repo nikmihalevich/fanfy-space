@@ -11,6 +11,8 @@ export function simulate(t) {
   });
   const mock = {
     calls: [],
+    posts: [],
+    historyReads: [],
     timeout: false,
     partial: false,
     remote: 'demo/island',
@@ -36,20 +38,28 @@ export function simulate(t) {
       return Response.json({ data: { total_credits: 5, total_usage: 2 } });
     if (pathname === '/api/v2/balance') return Response.json({ amount: '300' });
     if (
-      pathname === '/api/v1/history/generations/gen-123' ||
+      (!router && pathname.startsWith('/api/v1/history/generations/')) ||
       (router && pathname === '/api/v1/generation')
     ) {
       assert.equal(options.method, 'GET');
+      const id = router
+        ? new URL(url).searchParams.get('id')
+        : pathname.split('/').at(-1);
+      mock.historyReads.push({ hostname, id });
       mock.reads = (mock.reads ?? 0) + 1;
       mock.readStarted?.resolve();
       if (mock.readGate) await mock.readGate;
       if (router && mock.history)
         return Response.json({
-          data: { id: 'gen-123', total_cost: '0.00006', ...mock.expense },
+          data: {
+            id: mock.unique ? id : 'gen-123',
+            total_cost: '0.00006',
+            ...mock.expense,
+          },
         });
       return mock.history
         ? Response.json({
-            id: 'gen-123',
+            id: mock.unique ? id : 'gen-123',
             status: 'completed',
             cost: '0.00006',
             ...mock.expense,
@@ -92,13 +102,15 @@ export function simulate(t) {
       });
     assert.equal(pathname, '/api/v1/chat/completions');
     assert.equal(options.method, 'POST');
-    mock.calls.push(JSON.parse(options.body));
+    const body = JSON.parse(options.body);
+    mock.calls.push(body);
+    const id = mock.unique ? `gen-${mock.posts.length + 1}` : 'gen-123';
+    mock.posts.push({ hostname, id });
     mock.started?.resolve();
     if (mock.wait) await mock.wait;
     if (mock.timeout) throw new Error(auth);
-    const body = mock.calls.at(-1);
     return Response.json({
-      id: 'gen-123',
+      id,
       choices: [
         {
           finish_reason: mock.finishFor?.(body) ?? mock.finish,

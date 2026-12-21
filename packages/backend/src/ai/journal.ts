@@ -7,7 +7,7 @@ import {
 } from '@fanfy/api-contracts/admin';
 import { amount, units } from './money.js';
 import { resolvePrompt } from './notebooks.js';
-import type { Tx } from './calls.js';
+import { unpriced, type Tx } from './calls.js';
 import { diagnoses } from './diagnostics.js';
 
 const sql = Prisma.sql;
@@ -39,7 +39,7 @@ export function journal(owner: boolean) {
       WHEN g.status='failed' AND c.id IS NULL THEN 'Генерация не завершена (GENERATION_FAILED). Проверьте состояние Worker.'
       WHEN g.status='failed' OR c.status='failed' THEN 'Запрос не выполнен. Проверьте связанные вызовы.'
       WHEN c.status='cancelled' THEN 'Вызов отменён. Проверьте состояние связанной операции.' END
-  ) AS error
+  ) ${owner ? sql`|| CASE WHEN c.status='failed' AND ${unpriced} THEN ' Расход не подтверждён, резерв сохранён. Проверьте историю провайдера.' ELSE '' END` : sql``} AS error
   FROM "GenerationOperation" g FULL JOIN "AiCall" c ON c.id=g.id AND c."operationId"=g.id
   LEFT JOIN "Story" b ON b.id=c."storyId" OR b."operationId"=g.id`;
 }

@@ -18,7 +18,9 @@ import {
   deliver,
   expenseReference,
   lock,
+  lockUnpriced,
   unavailable,
+  unpriced,
   type Tx,
 } from './calls.js';
 import { configured, seal, unlock } from './vault.js';
@@ -274,7 +276,7 @@ async function reconcile(db: PrismaClient) {
     >`
       SELECT c.id,c.provider,c.external,c."sealedExpense",p.sealed,c.ceiling,c.checks FROM "AiCall" c
       JOIN "AiProvider" p ON p.id=c.provider
-      WHERE c.status IN ('unknown','succeeded') AND c.actual IS NULL
+      WHERE ${unpriced}
       AND (c."sealedExpense" IS NOT NULL OR c.external ~ '^gen[-_][a-zA-Z0-9_-]{1,124}$')
       AND c.checks<3 AND p.sealed IS NOT NULL AND NOT p.removing
       AND coalesce(c."checkedCost",c.ended)<=clock_timestamp()-
@@ -305,22 +307,8 @@ async function reconcile(db: PrismaClient) {
       await lock(tx);
       // Очистка могла зашифровать ссылку во время GET. Проверяем её смысл
       // и фиксируем именно прочитанную форму и попытку в условии записи.
-      const current = await tx.aiCall.findUnique({
-        where: { id: job.id },
-        select: {
-          id: true,
-          external: true,
-          sealedExpense: true,
-          status: true,
-          error: true,
-        },
-      });
-      if (
-        !current ||
-        expenseReference(current) !== job.reference ||
-        (current.status !== 'unknown' && current.status !== 'succeeded')
-      )
-        return;
+      const current = await lockUnpriced(tx, job.id, job.provider);
+      if (!current || expenseReference(current) !== job.reference) return;
       const changed = await tx.aiCall.updateMany({
         where: {
           id: job.id,
@@ -336,15 +324,16 @@ async function reconcile(db: PrismaClient) {
           actual,
           external: actual === null ? undefined : null,
           sealedExpense: actual === null ? undefined : null,
-          error: outputReason(current.error)
-            ? current.error
-            : actual === null
-              ? job.checks === 2
-                ? 'Три проверки истории завершены без подтверждения. Резерв сохранён.'
-                : `Проверка истории ${job.checks + 1} из 3: расход не подтверждён. Резерв сохранён.`
-              : current.status === 'succeeded'
-                ? null
-                : 'Расход подтверждён по истории. Результат не применён.',
+          error:
+            current.status === 'failed' || outputReason(current.error)
+              ? current.error
+              : actual === null
+                ? job.checks === 2
+                  ? 'Три проверки истории завершены без подтверждения. Резерв сохранён.'
+                  : `Проверка истории ${job.checks + 1} из 3: расход не подтверждён. Резерв сохранён.`
+                : current.status === 'succeeded'
+                  ? null
+                  : 'Расход подтверждён по истории. Результат не применён.',
         },
       });
       if (changed.count && actual !== null && actual > job.ceiling)
@@ -358,8 +347,8 @@ async function reconcile(db: PrismaClient) {
 export async function maintain(db: PrismaClient) {
   await reconcile(db);
   // expires нужен для повторного резерва при позднем принятии кандидата.
-  await db.$executeRaw`UPDATE "AiCall" SET received=NULL,finish=NULL,deadline=NULL,
-    external=CASE WHEN actual IS NULL AND status IN ('unknown','succeeded') THEN external END,
+  await db.$executeRaw`UPDATE "AiCall" c SET received=NULL,finish=NULL,deadline=NULL,
+    external=CASE WHEN ${unpriced} THEN external END,
     "sealedExpense"=CASE WHEN actual IS NULL THEN "sealedExpense" END
     WHERE ended<=clock_timestamp()-interval '90 days' AND
       (received IS NOT NULL OR finish IS NOT NULL OR deadline IS NOT NULL
@@ -369,7 +358,7 @@ export async function maintain(db: PrismaClient) {
       await lock(tx);
       const rows = await tx.$queryRaw<
         { id: string; external: string }[]
-      >`SELECT id,external FROM "AiCall" WHERE status IN ('unknown','succeeded') AND actual IS NULL AND external IS NOT NULL AND "sealedExpense" IS NULL AND ended<=clock_timestamp()-interval '90 days' ORDER BY ended LIMIT 100 FOR UPDATE`;
+      >`SELECT id,external FROM "AiCall" c WHERE ${unpriced} AND external IS NOT NULL AND "sealedExpense" IS NULL AND ended<=clock_timestamp()-interval '90 days' ORDER BY ended LIMIT 100 FOR UPDATE`;
       for (const row of rows)
         await tx.aiCall.update({
           where: { id: row.id },
