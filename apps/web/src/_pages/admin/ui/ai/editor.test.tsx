@@ -17,6 +17,7 @@ function workspace(): Lab {
       revision: 5,
     },
     busy: false,
+    catalogNotice: undefined,
     send: vi.fn(async () => true),
     open: vi.fn(),
     error: '',

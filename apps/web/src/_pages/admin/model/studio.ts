@@ -49,6 +49,10 @@ export function useStudio(
   clear: () => void,
 ) {
   const active = useRef(false);
+  const [catalogNotice, setCatalogNotice] = useState<{
+    provider: Provider;
+    count: number;
+  }>();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   async function send(
@@ -70,6 +74,17 @@ export function useStudio(
         csrf,
       );
       if (receipt.issue) setError(receipt.issue);
+      if (
+        command.type === 'connect' ||
+        command.type === 'sync' ||
+        command.type === 'disconnect'
+      ) {
+        setCatalogNotice((previous) => {
+          if (receipt.skippedModels)
+            return { provider: command.provider, count: receipt.skippedModels };
+          return previous?.provider === command.provider ? undefined : previous;
+        });
+      }
       refresh();
       return !receipt.issue;
     } catch (e) {
@@ -88,7 +103,14 @@ export function useStudio(
       setBusy(false);
     }
   }
-  return { studio, send, error, busy, reset: () => setError('') };
+  return {
+    studio,
+    send,
+    error,
+    busy,
+    catalogNotice,
+    reset: () => setError(''),
+  };
 }
 export type Workspace = ReturnType<typeof useStudio>;
 export const features: Record<string, string> = {

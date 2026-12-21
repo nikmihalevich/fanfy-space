@@ -37,6 +37,49 @@ const row = {
   max_completion_tokens: '500',
   supported_parameters: ['max_tokens'],
 };
+test('Polza: неполные модальности пропускаются отдельно от нетекстовых моделей', async (t) => {
+  const broken = {
+    id: 'qa/empty',
+    architecture: { input_modalities: [], output_modalities: [] },
+  };
+  const incomplete = {
+    id: 'qa/missing',
+    architecture: { output_modalities: ['text'] },
+  };
+  const image = {
+    id: 'qa/image',
+    architecture: { input_modalities: ['text'], output_modalities: ['image'] },
+  };
+  const data = [broken, image, row, incomplete];
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data }));
+  const result = await adapter('polza', 'qa-token').models();
+  assert.equal(result.skippedModels, 2);
+  assert.deepEqual(
+    result.models.map((m) => m.remote),
+    [row.id],
+  );
+  assert.ok(result.models[0].info.blocked);
+  for (const payload of [
+    { data: [broken, image] },
+    { data: [broken, row, broken] },
+    { data: [row, {}] },
+    { data, partial: true },
+    { data, meta: { total: data.length + 1 } },
+    { data, next_cursor: 'next' },
+    { data, error: 'failed' },
+  ])
+    assert.throws(() => catalog(payload, false));
+  assert.throws(() => catalog({ data }, true));
+  const nonText = {
+    id: 'qa/audio',
+    architecture: { output_modalities: ['audio'] },
+  };
+  for (const router of [true, false]) {
+    const filtered = catalog({ data: [row, nonText] }, router);
+    assert.equal(filtered.skippedModels, 0);
+    assert.equal(filtered.models.length, 1);
+  }
+});
 const pricing = { prompt: '0.0000004', completion: '0.0000012' };
 for (const provider of ['openrouter', 'polza']) {
   test(`X4: ${provider} не подтверждает спорный расход`, async (t) => {
@@ -155,7 +198,7 @@ test('B3: обе единицы и оба источника обязаны по
     catalog(
       { data: [{ ...row, pricing: other, top_provider: { pricing: price } }] },
       router,
-    )[0].info.blocked;
+    ).models[0].info.blocked;
   for (const delta of [
     { prompt_per_million: '0', completion_per_million: '0' },
     { prompt: '0' },
@@ -193,7 +236,7 @@ test('B2: транспорт не начинается на дедлайне и�
 });
 test('AI: полная загрузка, тарифы за токен и за миллион, запрет неизвестных доплат', () => {
   const info = (pricing, router = true) =>
-    catalog({ data: [{ ...row, pricing }] }, router)[0].info;
+    catalog({ data: [{ ...row, pricing }] }, router).models[0].info;
   assert.equal(info(pricing).blocked, null);
   assert.deepEqual(
     info(

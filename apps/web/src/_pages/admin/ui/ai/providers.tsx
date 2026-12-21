@@ -185,6 +185,12 @@ function Card(work: Props) {
             <p>Выбранная модель недоступна. Проверьте каталог.</p>
           )}
           <p className="text-muted-foreground">Каталог · {date(p.synced)}</p>
+          {work.catalogNotice?.provider === p.id && !p.issue && (
+            <p role="status">
+              Пропущено моделей: {work.catalogNotice.count}. Не указаны форматы
+              ввода или вывода.
+            </p>
+          )}
           {p.issue && <p role="status">{p.issue}</p>}
         </>
       )}

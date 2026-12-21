@@ -188,21 +188,28 @@ export function catalog(data: Record<string, unknown>, router: boolean) {
     throw new Error();
   const seen = new Set<string>();
   const models = [];
+  const modalities = z.array(z.string()).min(1);
+  let skippedModels = 0;
   for (const row of rows) {
     const remote = z.string().min(1).max(256).parse(row.id);
     if (seen.has(remote)) throw new Error();
     seen.add(remote);
     const arch = fields(row.architecture);
-    const modalities = z.array(z.string()).min(1);
-    if (
-      !modalities.parse(arch.output_modalities).includes('text') ||
-      !modalities.parse(arch.input_modalities).includes('text')
-    )
+    const output = modalities.safeParse(arch.output_modalities);
+    if (output.success && !output.data.includes('text')) continue;
+    const input = modalities.safeParse(arch.input_modalities);
+    // Polza иногда не заполняет модальности отдельных chat-моделей.
+    // ID уже проверен: дубликат даже пропущенной модели отменяет весь снимок.
+    if (!output.success || !input.success) {
+      if (router) throw new Error();
+      skippedModels++;
       continue;
+    }
+    if (!input.data.includes('text')) continue;
     models.push({ remote, info: normalize(row, remote, router) });
   }
   if (!models.length) throw new Error();
-  return models;
+  return { models, skippedModels };
 }
 
 // JSON.parse уже проверил синтаксис, но его reviver видит лишь последний

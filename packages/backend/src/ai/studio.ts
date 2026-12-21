@@ -39,15 +39,16 @@ async function inspect(provider: string, key: string, checkOnly: boolean) {
   } catch (e) {
     return { issue: issueOf(e) };
   }
-  const [balance, models] = await Promise.all([
+  const [balance, snapshot] = await Promise.all([
     api.balance().catch(() => null),
     checkOnly ? null : api.models().catch(() => null),
   ]);
   return {
     balance,
-    models,
+    models: snapshot?.models,
+    skippedModels: snapshot?.skippedModels,
     issue:
-      !checkOnly && !models
+      !checkOnly && !snapshot
         ? 'Каталог загружен не полностью. Повторите синхронизацию.'
         : null,
   };
@@ -250,6 +251,9 @@ export async function studioUpdate(
       });
     return {
       requestKey,
+      ...(accepted && result?.skippedModels
+        ? { skippedModels: result.skippedModels }
+        : {}),
       issue: c.type === 'connect' ? undefined : (result?.issue ?? undefined),
     };
   } catch (e) {

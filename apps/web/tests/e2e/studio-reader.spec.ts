@@ -2,6 +2,77 @@ import { expect, test } from '@playwright/test';
 import { defaults, emptyData, starters } from '@fanfy/api-contracts/admin';
 import { accountSession, mockAuthoring } from '../fixtures/authoring';
 
+test('Polza: пропуски не блокируют подключение, чистый каталог снимает предупреждение', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  let revision = 1;
+  await page.route('**/api/authoring/console/', (route) =>
+    route.fulfill({
+      json: {
+        actor: accountSession.account.id,
+        actorOwner: true,
+        environment: 'local',
+        version: 'test',
+        pending: 0,
+        more: false,
+        rows: [],
+        studio: {
+          revision,
+          paused: false,
+          encrypted: true,
+          tested: false,
+          models: [],
+          calls: [],
+          books: [],
+          providers: [
+            {
+              id: 'polza',
+              suffix: 'demo',
+              paused: false,
+              removing: false,
+              issue: null,
+              balance: '10',
+              synced: new Date().toISOString(),
+              monthly: '10',
+              single: '1',
+              sandbox: '2',
+              parallel: 2,
+              background: 1,
+              spent: '0',
+              held: '0',
+              unknown: '0',
+              used: '0',
+              testUsed: '0',
+              percent: 0,
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.route('**/api/authoring/console-change/', (route) => {
+    const { requestKey, command } = route.request().postDataJSON();
+    expect(command).toEqual({ type: 'sync', provider: 'polza' });
+    revision++;
+    return route.fulfill({
+      json: { requestKey, skippedModels: revision === 2 ? 4 : undefined },
+    });
+  });
+  await page.goto('/admin/providers/');
+  const sync = page.getByRole('button', {
+    name: 'Обновить каталог',
+    exact: true,
+  });
+  await sync.click();
+  const warning = page.getByText(/Пропущено моделей: 4/);
+  await expect(warning).toBeVisible();
+  await expect(page.getByText('Подключён', { exact: true })).toBeVisible();
+  await sync.click();
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByText(/Каталог обновлён/)).toBeVisible();
+});
+
 test('песочница: на весь экран прокручивается только текст результата', async ({
   page,
 }) => {

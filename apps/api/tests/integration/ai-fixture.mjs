@@ -70,6 +70,7 @@ export function simulate(t) {
       return Response.json({
         has_more: mock.partial,
         data: [
+          ...(mock.extraModels ?? []),
           {
             id: mock.remote,
             name: 'Остров',

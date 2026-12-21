@@ -267,6 +267,7 @@ export const consoleChange = z.discriminatedUnion('action', [
 ]);
 export type ConsoleChange = z.infer<typeof consoleChange>;
 export const consoleReceipt = z.strictObject({
+  skippedModels: z.int().positive().max(10000).optional(),
   issue: z.string().optional(),
   requestKey: uuid,
   preview: z.string().optional(),
