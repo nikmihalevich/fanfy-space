@@ -1,5 +1,6 @@
 import { readServerConfiguration } from '@fanfy/backend/infrastructure';
 import { createApi } from './bootstrap.js';
+import { aiStartup } from '@fanfy/backend/authoring';
 
 try {
   const configuration = readServerConfiguration();
@@ -8,7 +9,9 @@ try {
   try {
     const host = configuration.stage ? '0.0.0.0' : '127.0.0.1';
     await app.listen(configuration.apiPort, host);
-    console.log(`API готов: http://${host}:${configuration.apiPort}`);
+    console.log(
+      `API готов: http://${host}:${configuration.apiPort}. ИИ: ${aiStartup()}.`,
+    );
   } catch {
     await app.close();
     throw new Error('Ошибка запуска API.');

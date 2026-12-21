@@ -1,0 +1,18 @@
+@media (prefers-reduced-motion: no-preference) {
+  .progress {
+    animation: travel 1.15s ease-in-out infinite alternate;
+  }
+  .content {
+    animation: appear 150ms ease-out;
+  }
+}
+@keyframes travel {
+  to {
+    transform: translateX(200%);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

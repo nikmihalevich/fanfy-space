@@ -197,6 +197,21 @@ test('продолжение: старая глава остаётся без у
   expect(api.starts).toHaveLength(1);
 });
 
+test('продолжение: проверка находит принятый запрос без нового запуска', async ({
+  page,
+}) => {
+  const api = await setup(page, true);
+  await page.goto(`/stories/${savedBook.id}/`);
+  await page
+    .getByRole('button', { name: 'Продолжить историю', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Проверить прежний запрос' }).click();
+  await expect(
+    page.getByText('Создаётся глава 2', { exact: true }),
+  ).toBeVisible();
+  expect(api.starts).toHaveLength(1);
+});
+
 test('продолжение: неизвестный старт сверяется только явно тем же ключом', async ({
   page,
 }) => {
@@ -210,7 +225,9 @@ test('продолжение: неизвестный старт сверяетс
   );
   await expect(page.getByLabel('Что произойдёт дальше?')).toBeDisabled();
   expect(api.starts).toHaveLength(1);
-  await page.getByRole('button', { name: 'Проверить прежний запрос' }).click();
+  await page
+    .getByRole('button', { name: 'Повторить запуск за 1 главу' })
+    .click();
   await expect(
     page.getByText('Создаётся глава 2', { exact: true }),
   ).toBeVisible();
@@ -233,6 +250,7 @@ test('продолжение: технический неуспех сохран
   await expect(page.getByLabel('Что произойдёт дальше?')).toHaveValue(
     'Дойти до маяка.',
   );
+  await expect(page.getByText('Глав: 1', { exact: true })).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Продолжить историю', exact: true }),
   ).toBeEnabled();

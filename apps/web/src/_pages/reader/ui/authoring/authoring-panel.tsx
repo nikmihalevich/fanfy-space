@@ -7,10 +7,14 @@ import { rewriteCopy } from '../../config/rewrite-copy';
 import { ownedReaderCopy } from '../../config/owned-reader-copy';
 import type { AuthoringPanelState } from '../../model/authoring/authoring-panel';
 import type { ContinuationDraftModel } from '@/features/continuation-draft';
-import type { ContinuationWorkspace } from '@fanfy/api-contracts/authoring';
+import type {
+  AiReason,
+  ContinuationWorkspace,
+} from '@fanfy/api-contracts/authoring';
 import { ContinuationForm } from './continuation-form';
 
 export function AuthoringPanel({
+  reason,
   panel,
   storyId,
   latestId,
@@ -21,6 +25,7 @@ export function AuthoringPanel({
   onSwitch,
 }: {
   panel: AuthoringPanelState;
+  reason?: AiReason;
   storyId: string;
   latestId: string;
   refresh: () => void;
@@ -76,6 +81,7 @@ export function AuthoringPanel({
           available={balance.availableChapters}
           reserved={balance.reservedChapters}
           failed={panel.failed}
+          reason={reason}
           reload={reload}
           kind={panel.mode}
           chapterNumber={panel.chapterNumber}

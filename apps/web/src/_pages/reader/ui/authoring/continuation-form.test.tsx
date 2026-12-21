@@ -45,6 +45,42 @@ const props = {
   reload: vi.fn(),
   chapterNumber: 3,
 };
+it.each(['continuation', 'rewrite'] as const)(
+  'при отказе предлагает проверить пожелания: %s',
+  (kind) => {
+    render(
+      <ContinuationForm
+        {...props}
+        kind={kind}
+        model={model()}
+        failed
+        reason="AI_REFUSED"
+      />,
+    );
+    expect(screen.getByText(/Пересмотрите пожелания/)).toHaveTextContent(
+      'Глава не списана',
+    );
+    expect(screen.queryByText(/анкету/)).not.toBeInTheDocument();
+  },
+);
+it.each(['continuation', 'rewrite'] as const)(
+  'объясняет обрезку без предложения повтора: %s',
+  (kind) => {
+    render(
+      <ContinuationForm
+        {...props}
+        kind={kind}
+        model={model()}
+        failed
+        reason="AI_TRUNCATED"
+      />,
+    );
+    expect(screen.getByText(/Ответ обрезан/)).toHaveTextContent(
+      'Глава не списана',
+    );
+    expect(screen.queryByText(/повторить попытку/)).not.toBeInTheDocument();
+  },
+);
 
 it('автосохранение меняет только статус: кнопка запуска не изображает генерацию', () => {
   render(
@@ -98,10 +134,16 @@ it('неизвестный запуск по-прежнему блокирует
   const draft = model({
     pendingStart,
   });
-  render(<ContinuationForm {...props} model={draft} />);
+  const reload = vi.fn();
+  render(<ContinuationForm {...props} model={draft} reload={reload} />);
   expect(screen.getByLabelText('Что произойдёт дальше?')).toBeDisabled();
   fireEvent.click(
     screen.getByRole('button', { name: 'Проверить прежний запрос' }),
+  );
+  expect(reload).toHaveBeenCalledOnce();
+  expect(draft.start).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Повторить запуск за 1 главу' }),
   );
   expect(draft.start).toHaveBeenCalledOnce();
 });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { before, after, test } from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -7,8 +7,33 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { Client } from 'pg';
 import { createApi } from '../../dist/bootstrap.js';
+import { simulate } from './ai-fixture.mjs';
+import { workerChecks } from './ai-worker.mjs';
+import { browserOrigin, twoTabs } from './ai-browser.mjs';
+import { studioBrowser } from './studio-browser.mjs';
+import { studioIntegrity } from './studio-integrity.mjs';
+import { processMemory } from '../../../../packages/backend/dist/ai/first.js';
+import { maintain } from '../../../../packages/backend/dist/ai/studio.js';
+import { journal as journalSql } from '../../../../packages/backend/dist/ai/journal.js';
+import { amount } from '../../../../packages/backend/dist/ai/money.js';
+import {
+  assemble,
+  defaults,
+  emptyData,
+  starters,
+  testStep,
+} from '@fanfy/api-contracts/admin';
+import {
+  control,
+  hasCapacity,
+  reserve,
+  deliver,
+  recover,
+  usage,
+} from '../../../../packages/backend/dist/ai/calls.js';
 import {
   InfrastructureService,
+  createDatabase,
   createQueue,
   infrastructureQueue,
   readLocalConfiguration,
@@ -40,6 +65,8 @@ const headers = {
 };
 
 before(async () => {
+  headers.origin = await browserOrigin();
+  process.env.FNF_AUTH_WEB_ORIGIN = headers.origin;
   const queue = createQueue(readLocalConfiguration().databaseUrl, {
     migrate: true,
   });
@@ -96,6 +123,3214 @@ async function fixture(chapters = 1, fields = {}) {
 }
 const processor = () =>
   new FirstChapterProcessor(infrastructure, preparedFirstChapter);
+
+if (process.env.FNF_COST_PROVIDER)
+  test('X11: один провайдер и чистый месяц', async (t) => {
+    await studioIntegrity(t, {
+      owner: await consoleFixture(),
+      support: await consoleFixture(),
+      author: await fixture(5, { publish: false }),
+      refused: await fixture(1, { publish: false }),
+      authoring,
+      worker: processor(),
+      mock: simulate(t),
+      origin,
+      web: headers.origin,
+    });
+  });
+
+if (process.env.FNF_STUDIO_BROWSER === '1')
+  test('R6: студия и приватная книга через Next, API и Worker', async (t) => {
+    const owner = await consoleFixture(),
+      support = await consoleFixture(),
+      author = await fixture(6, { publish: false, title: 'QA-приватное' });
+    await owner.db.accountAccess.update({
+      where: { accountId: owner.actor.id },
+      data: { role: 'owner' },
+    });
+    await studioBrowser({
+      url: headers.origin,
+      api: origin,
+      owner,
+      support,
+      author,
+      authoring,
+      second: await fixture(2, { publish: false, title: 'QA-вкладки' }),
+      mock: simulate(t),
+    });
+  });
+
+async function consoleFixture() {
+  const db = infrastructure.database;
+  const actor = await db.account.create({
+    data: { access: { create: { role: 'admin' } } },
+  });
+  const { secret } = await db.$transaction((tx) =>
+    sessions.issue(tx, actor.id),
+  );
+  async function request(path, body, status = 200, key = secret, csrf = true) {
+    const token = csrf && key ? (await sessions.current(key))?.csrfToken : null;
+    const response = await fetch(`${origin}/api/admin/${path}`, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        cookie: `fnf_session=${key}`,
+        ...(token ? { 'x-csrf-token': token } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    assert.equal(
+      response.status,
+      status,
+      `${path}: ${body.action ?? body.section}`,
+    );
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    return response.json();
+  }
+  const query = (section, params = {}) =>
+    request('query', { section, ...params });
+  const update = (body, status) =>
+    request(
+      'change',
+      { reason: 'Проверка', requestKey: randomUUID(), ...body },
+      status,
+    );
+  return { db, actor, secret, request, query, update };
+}
+
+test('консоль: лента ограничена аккаунтом, связывает события и не раскрывает приватный текст', async () => {
+  const { query, update } = await consoleFixture();
+  const f = await fixture(2, {
+    publish: false,
+    title: `Private-${randomUUID()}`,
+  });
+  const account = f.account.id;
+  const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+  await processor().process(operation.id);
+  await update({
+    action: 'adjust',
+    id: account,
+    revision: (await query('activity', { account })).subject.revision,
+    delta: 1,
+  });
+  const { rows } = await query('activity', { account, size: 25 });
+  assert.ok(rows.every((r) => r.accountId === account));
+  assert.deepEqual(
+    new Set(rows.map((r) => r.event)),
+    new Set([
+      'registration',
+      'signIn',
+      'generationStarted',
+      'generationFinished',
+      'bookCreated',
+      'ledger',
+      'audit',
+    ]),
+  );
+  assert.equal(
+    rows.find((r) => r.event === 'generationFinished').operationId,
+    operation.id,
+  );
+  assert.ok(!JSON.stringify(rows).includes(f.input.title));
+  assert.equal(
+    (await query('activity', { account, kind: 'audit' })).rows.length,
+    1,
+  );
+  assert.equal(
+    (await query('activity', { account, until: '2000-01-01' })).rows.length,
+    0,
+  );
+  assert.deepEqual(
+    (await query('generations', { account })).recentActivity,
+    rows.slice(0, 3),
+  );
+});
+
+test('консоль: очередь pg-boss, завершённые генерации и интервалы сигналов Worker', async () => {
+  const { query, db } = await consoleFixture();
+  const f = await fixture(1, { publish: false });
+  const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+  await processor().process(operation.id);
+  const { monitor } = await query('monitor', { days: 1 });
+  assert.equal(monitor.queue, true);
+  assert.equal(monitor.buckets.length, 24);
+  assert.ok(monitor.dbMs >= 0);
+  assert.ok(monitor.buckets.some((b) => b.total > b.failed));
+  assert.equal(
+    (await query('monitor', { days: 30 })).monitor.buckets.length,
+    30,
+  );
+  await db.$executeRaw`INSERT INTO "WorkerSignal" VALUES(date_trunc('minute',now()),now(),true) ON CONFLICT(minute) DO UPDATE SET seen=now(),enabled=true`;
+  assert.equal((await query('monitor')).worker.state, 'online');
+  await db.$executeRaw`UPDATE "WorkerSignal" SET seen=now()-interval '2 minutes'`;
+  assert.equal((await query('monitor')).worker.state, 'stale');
+});
+
+test('консоль: поиск по видимому ID, подтверждённому адресу и пересечению фильтров', async (t) => {
+  const { db, query, actor } = await consoleFixture();
+  const email = `qa-${randomUUID()}@example.invalid`;
+  const identity = await db.authIdentity.create({
+    data: {
+      accountId: actor.id,
+      provider: 'google',
+      providerSubject: randomUUID(),
+      email,
+      emailVerified: false,
+    },
+  });
+  t.after(async () => {
+    await db.authIdentity.deleteMany({ where: { accountId: actor.id } });
+  });
+  const users = async (params) =>
+    (await query('users', params)).rows.map((r) => r.id);
+  assert.deepEqual(await users({ email }), []);
+  await db.authIdentity.updateMany({
+    where: { accountId: identity.accountId },
+    data: { emailVerified: true },
+  });
+  const result = await query('users', {
+    email: email.toUpperCase(),
+    role: 'admin',
+    privacy: actor.canCreatePrivateStories ? 'yes' : 'no',
+    minBalance: actor.availableChapters,
+    maxBalance: actor.availableChapters,
+  });
+  assert.deepEqual(
+    result.rows.map((r) => r.id),
+    [actor.id],
+  );
+  assert.ok(!JSON.stringify(result).toLowerCase().includes(email));
+  for (const filter of [
+    { role: 'user' },
+    { role: 'owner' },
+    { privacy: actor.canCreatePrivateStories ? 'no' : 'yes' },
+    { minBalance: actor.availableChapters + 1 },
+  ]) {
+    assert.deepEqual(await users({ email, ...filter }), []);
+  }
+  const q = actor.id.slice(0, 8).toUpperCase();
+  assert.ok((await users({ q })).includes(actor.id));
+  assert.ok((await query('search', { q })).rows.some((r) => r.id === actor.id));
+});
+
+test('консоль: единственный владелец, управление ролями, защита владельца и свои сеансы', async () => {
+  const { db, actor, update, query, secret, request } = await consoleFixture();
+  const f = await fixture(3, { title: `Owner-${randomUUID()}` });
+  const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+  await processor().process(operation.id);
+  const id = f.account.id;
+  const role = (action, target) =>
+    spawnSync(
+      process.execPath,
+      ['packages/backend/dist/admin/role-command.js', action, target],
+      { timeout: 15000 },
+    ).status;
+  assert.equal(role('grant', id), 0);
+  assert.equal(role('owner', id), 0);
+  assert.equal(role('owner', actor.id), 1);
+  assert.equal(role('revoke', id), 1);
+  const { secret: key } = await db.$transaction((tx) => sessions.issue(tx, id));
+  const owner = (body, status = 200) =>
+    request(
+      'change',
+      { reason: 'Проверка', requestKey: randomUUID(), ...body },
+      status,
+      key,
+    );
+  assert.equal(
+    (await request('query', { section: 'users' }, 200, key)).actorOwner,
+    true,
+  );
+  const row = async (target) => (await query('users', { id: target })).rows[0];
+  const account = await row(id);
+  assert.equal(account.owner, true);
+  const revision = account.revision;
+  await update({ action: 'adjust', id, revision, delta: 1 }, 403);
+  await update({ action: 'revokeSessions', id, revision }, 403);
+  await owner({ action: 'block', id, revision }, 403);
+  await owner({ action: 'demote', id, revision }, 403);
+  const book = (await query('books', { account: id })).rows[0];
+  const withdraw = { action: 'withdraw', id: book.id, revision: book.revision };
+  await update(withdraw, 403);
+  await owner(withdraw);
+  const credit = {
+    action: 'adjust',
+    id,
+    revision,
+    delta: 2,
+    requestKey: randomUUID(),
+  };
+  await Promise.all([owner(credit), owner(credit)]);
+  assert.equal((await row(id)).available, account.available + 2);
+  assert.equal(
+    await db.adminAction.count({
+      where: { actorId: id, targetId: id, action: 'adjust' },
+    }),
+    1,
+  );
+  const self = { id: actor.id, revision: actor.adminRevision };
+  await update({ ...self, action: 'allow' });
+  const peer = await consoleFixture();
+  await peer.update({ ...self, action: 'block' }, 403);
+  await peer.update({ ...self, action: 'demote' }, 403);
+  const target = async (action) => ({
+    action,
+    id: actor.id,
+    revision: (await row(actor.id)).revision,
+  });
+  await owner({ ...(await target('archive')), keepBooks: true }, 403);
+  const demote = await target('demote');
+  await owner(demote);
+  assert.equal(await sessions.current(secret), null);
+  const member = (await peer.query('users', { id: actor.id })).rows[0];
+  assert.equal(member.admin, false);
+  const promote = { ...demote, action: 'promote', revision: member.revision };
+  await peer.update(promote, 403);
+  await owner(promote);
+  assert.equal(
+    (await peer.query('users', { id: actor.id })).rows[0].admin,
+    true,
+  );
+  await owner({ action: 'revokeSessions', id, revision: revision + 1 });
+  assert.equal(await sessions.current(key), null);
+  await db.accountAccess.update({
+    where: { accountId: id },
+    data: { role: 'user' },
+  });
+});
+
+test('консоль: удаление, восстановление, сохранение книг и очистка данных', async () => {
+  const { db, query, update, actor } = await consoleFixture();
+  for (const keepBooks of [true, false]) {
+    const f = await rewriteFixture();
+    await candidateFor(f);
+    const id = f.account.id;
+    const where = { accountId: id };
+    await db.authIdentity.create({
+      data: {
+        ...where,
+        provider: 'google',
+        providerSubject: randomUUID(),
+        email: 'qa@example.invalid',
+        emailVerified: true,
+      },
+    });
+    const card = async () => (await query('books', { account: id })).subject;
+    const change = async (action, options = {}, status = 200) =>
+      update(
+        { id, revision: (await card()).revision, action, ...options },
+        status,
+      );
+    await change('block');
+    assert.equal((await card()).reason, 'Проверка');
+    await change('archive', { keepBooks });
+    assert.equal((await query('users', { q: id })).rows.length, 0);
+    assert.equal(
+      (await query('users', { q: id, status: 'deleted' })).rows.length,
+      1,
+    );
+    assert.equal((await card()).publicBooks, Number(keepBooks));
+    assert.deepEqual(await db.$transaction(checkCounters), []);
+    const read = async () =>
+      (await fetch(`${origin}/api/stories/${f.story.id}`)).status;
+    assert.equal(await read(), keepBooks ? 200 : 404);
+    await change('unblock', {}, 409);
+    await change('restore');
+    assert.equal((await card()).status, 'blocked');
+    assert.deepEqual(await db.$transaction(checkCounters), []);
+    assert.equal(await read(), 200);
+    await change('unblock');
+    const session = await db.$transaction((tx) => sessions.issue(tx, id));
+    await change('archive', { keepBooks: true });
+    assert.equal(await sessions.current(session.secret), null);
+    const purge = {
+      action: 'purge',
+      id,
+      revision: (await card()).revision,
+      requestKey: randomUUID(),
+      keepBooks,
+      confirmation: 'УДАЛИТЬ',
+    };
+    await update({ ...purge, confirmation: '' }, 422);
+    await update({ ...purge, id: actor.id }, 403);
+    await db.$executeRaw`ALTER TABLE "AdminAction" ADD CONSTRAINT qa_reject_purge CHECK (reason IS DISTINCT FROM 'QA_PURGE_ROLLBACK')`;
+    try {
+      await update({ ...purge, reason: 'QA_PURGE_ROLLBACK' }, 503);
+      assert.equal((await card()).status, 'deleted');
+      assert.equal(await db.authIdentity.count({ where }), 1);
+      assert.equal(await db.chapterCandidate.count({ where }), 1);
+      assert.equal(await read(), 200);
+      assert.deepEqual(await db.$transaction(checkCounters), []);
+    } finally {
+      await db.$executeRaw`ALTER TABLE "AdminAction" DROP CONSTRAINT qa_reject_purge`;
+    }
+    await update(purge);
+    await update(purge);
+    await change('restore', {}, 409);
+    assert.equal((await card()).status, 'purged');
+    assert.equal((await card()).available, 0);
+    assert.equal(await read(), keepBooks ? 200 : 404);
+    assert.equal(await db.story.count({ where }), Number(keepBooks));
+    assert.equal(
+      await db.chapter.count({ where: { storyId: f.story.id } }),
+      Number(keepBooks),
+    );
+    for (const model of [
+      db.authIdentity,
+      db.session,
+      db.creationDraft,
+      db.continuationDraft,
+      db.rewriteDraft,
+      db.chapterCandidate,
+    ])
+      assert.equal(await model.count({ where }), 0);
+    const operations = await db.generationOperation.findMany({ where });
+    assert.equal(operations.length, 2);
+    for (const op of operations) assert.deepEqual(op.input, {});
+    assert.equal(
+      (await query('audit', { q: id, kind: 'purge' })).rows.length,
+      1,
+    );
+    assert.equal(
+      (await query('ledger', { account: id })).rows.reduce(
+        (n, r) => n + r.available,
+        0,
+      ),
+      0,
+    );
+  }
+});
+
+test('консоль: приватность, модерация и удаление книги с продолжением', async () => {
+  const { db, update, query } = await consoleFixture();
+  for (const mode of ['private', 'withdrawn', 'erase']) {
+    const f =
+      mode === 'erase'
+        ? await continuationFixture()
+        : await fixture(2, { publish: mode !== 'private' });
+    const id = f.account.id;
+    const { operation } = await authoring.start(
+      f.secret,
+      randomUUID(),
+      f.continuationBody ?? f.body,
+    );
+    await processor().process(operation.id);
+    const card = async () => await query('books', { account: id });
+    const [book] = (await card()).rows;
+    if (mode === 'withdrawn')
+      await update({
+        action: 'withdraw',
+        id: book.id,
+        revision: book.revision,
+      });
+    if (mode === 'erase') assert.equal(book.chapters, 2);
+    else {
+      await update({
+        action: 'archive',
+        id,
+        revision: (await card()).subject.revision,
+        keepBooks: false,
+      });
+      await update({
+        action: 'restore',
+        id,
+        revision: (await card()).subject.revision,
+      });
+      assert.equal((await card()).rows[0].status, mode);
+    }
+    await update({
+      action: 'purge',
+      id,
+      revision: (await card()).subject.revision,
+      keepBooks: mode !== 'erase',
+      confirmation: 'УДАЛИТЬ',
+    });
+    assert.equal((await fetch(`${origin}/api/stories/${book.id}`)).status, 404);
+    if (mode === 'erase') assert.equal((await card()).rows.length, 0);
+    else {
+      assert.equal((await card()).rows[0].status, mode);
+      assert.equal(
+        await db.$transaction((tx) => publishClassifiedStory(tx, book.id, id)),
+        false,
+      );
+    }
+    assert.deepEqual(await db.$transaction(checkCounters), []);
+  }
+});
+
+test('консоль: права, резерв, аудит, модерация и независимые версии ИИ', async () => {
+  const { db, actor, secret, request, query, update } = await consoleFixture();
+  const f = await fixture(3, { title: `QA-${randomUUID()}` });
+  await request('query', { section: 'home' }, 401, '');
+  await request('query', { section: 'home' }, 403, f.secret);
+  await request('change', {}, 403, secret, false);
+  const id = f.account.id;
+  const user = async () => (await query('users', { id })).rows[0];
+  const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
+  const revision = (await user()).revision;
+  await update(
+    {
+      action: 'purge',
+      id,
+      revision,
+      keepBooks: false,
+      confirmation: 'УДАЛИТЬ',
+    },
+    409,
+  );
+  const change = {
+    id,
+    action: 'adjust',
+    revision,
+    delta: -1,
+    requestKey: randomUUID(),
+  };
+  await Promise.all([update(change), update(change)]);
+  await update({ ...change, delta: 2 }, 409);
+  await update({ ...change, requestKey: randomUUID() }, 409);
+  assert.equal((await user()).available, 1);
+  assert.equal((await user()).reserved, 1);
+  const beforeAuditFailure = await user();
+  await db.$executeRaw`ALTER TABLE "AdminAction" ADD CONSTRAINT qa_reject_action CHECK (reason IS DISTINCT FROM 'QA_ROLLBACK')`;
+  try {
+    await update(
+      {
+        action: 'adjust',
+        id,
+        revision: beforeAuditFailure.revision,
+        delta: 3,
+        reason: 'QA_ROLLBACK',
+      },
+      503,
+    );
+    assert.deepEqual(await user(), beforeAuditFailure);
+  } finally {
+    await db.$executeRaw`ALTER TABLE "AdminAction" DROP CONSTRAINT qa_reject_action`;
+  }
+  await update({ action: 'block', id: actor.id, revision: 1 }, 403);
+  await processor().process(operation.id);
+  const book = (await query('books', { account: id })).rows[0];
+  assert.equal(book.title, f.input.title);
+  await update({ action: 'withdraw', id: book.id, revision: book.revision });
+  assert.equal((await query('search', { q: f.input.title })).rows.length, 0);
+  assert.equal((await query('books', { id: book.id })).rows[0].title, null);
+  assert.equal((await fetch(`${origin}/api/stories/${book.id}`)).status, 404);
+  assert.ok(
+    !JSON.stringify(
+      await (
+        await fetch(
+          `${origin}/api/stories?search=${encodeURIComponent(f.input.title)}`,
+        )
+      ).json(),
+    ).includes(book.id),
+  );
+  assert.equal(
+    (await authoring.story(f.secret, book.id)).input.title,
+    f.input.title,
+  );
+  assert.deepEqual(await db.$transaction(checkCounters), []);
+  assert.equal(
+    (await query('ledger', { account: id })).rows.filter(
+      (r) => r.kind === 'adjust',
+    ).length,
+    1,
+  );
+  assert.equal(
+    (await query('audit', { q: id, kind: 'adjust' })).rows.length,
+    1,
+  );
+  const { overview } = await query('home');
+  const failures = await query('generations', {
+    from: overview.from,
+    until: overview.until,
+    status: 'failed',
+    size: 50,
+  });
+  assert.equal(failures.rows.length, Math.min(50, overview.current.failed));
+  const staleToken = (await sessions.current(f.secret)).csrfToken;
+  await update({ action: 'block', id, revision: (await user()).revision });
+  assert.equal(await sessions.current(f.secret), null);
+  const blocked = await fetch(`${origin}/api/admin/query`, {
+    method: 'POST',
+    headers: {
+      ...headers,
+      cookie: `fnf_session=${f.secret}`,
+      'x-csrf-token': staleToken,
+    },
+    body: JSON.stringify({ section: 'books' }),
+  });
+  assert.equal(blocked.status, 401);
+  await update({ action: 'unblock', id, revision: (await user()).revision });
+  assert.equal(await sessions.current(f.secret), null);
+  const settings = {
+    providers: [
+      {
+        id: 'local',
+        environment: 'FNF_AI_QA',
+        monthlyCents: 100,
+        enabled: true,
+      },
+    ],
+    models: [
+      {
+        provider: 'local',
+        id: 'editor',
+        context: 1024,
+        inputCents: 1,
+        outputCents: 2,
+        enabled: true,
+      },
+    ],
+    routes: [],
+  };
+  assert.equal((await query('models')).ai, undefined);
+  await update({ action: 'configure', revision: 0, settings }, 403);
+  await db.accountAccess.update({
+    where: { accountId: actor.id },
+    data: { role: 'owner' },
+  });
+  const config = (await query('models')).ai;
+  await update({ action: 'configure', revision: config.revision, settings });
+  assert.deepEqual((await query('models')).ai.settings, settings);
+  const op = 'rewrite',
+    r = (await query('prompts', { operation: op })).ai.revision;
+  const draft = {
+    action: 'draft',
+    operation: op,
+    template: '{{task}}',
+    revision: r,
+  };
+  await update(draft);
+  await update(draft, 409);
+  const publish = {
+    action: 'publish',
+    operation: op,
+    revision: r + 1,
+    source: r + 1,
+  };
+  await update(publish);
+  await update({ ...draft, revision: r + 2, template: 'v2 {{task}}' });
+  await update({ ...publish, revision: r + 3, source: r + 3 });
+  await update({ ...publish, action: 'rollback', revision: r + 4 });
+  assert.equal((await query('prompts', { operation: op })).ai.active, r + 1);
+  const preview = await update({
+    ...publish,
+    action: 'preview',
+    revision: r + 5,
+    model: 'editor',
+    task: 'QA_INPUT',
+    context: '',
+  });
+  assert.equal(preview.preview, '"QA_INPUT"');
+  assert.ok(!JSON.stringify(await query('audit')).includes('QA_INPUT'));
+  const race = await Promise.all(
+    [1, 2].map(async (index) => {
+      const token = (await sessions.current(secret)).csrfToken;
+      const response = await fetch(`${origin}/api/admin/change`, {
+        method: 'POST',
+        headers: {
+          ...headers,
+          cookie: `fnf_session=${secret}`,
+          'x-csrf-token': token,
+        },
+        body: JSON.stringify({
+          ...draft,
+          revision: r + 5,
+          requestKey: randomUUID(),
+          reason: 'Проверка',
+          template: `${index} {{task}}`,
+        }),
+      });
+      return response.status;
+    }),
+  );
+  assert.deepEqual(race.sort(), [200, 409]);
+  const privateFixture = await fixture(2, {
+    title: `PRIVATE-${randomUUID()}`,
+    publish: false,
+  });
+  const started = await authoring.start(
+    privateFixture.secret,
+    randomUUID(),
+    privateFixture.body,
+  );
+  const privateId = privateFixture.account.id;
+  const [reserved] = (await query('users', { id: privateId })).rows;
+  await Promise.all([
+    processor().process(started.operation.id),
+    (async () => {
+      const token = (await sessions.current(secret)).csrfToken;
+      const response = await fetch(`${origin}/api/admin/change`, {
+        method: 'POST',
+        headers: {
+          ...headers,
+          cookie: `fnf_session=${secret}`,
+          'x-csrf-token': token,
+        },
+        body: JSON.stringify({
+          id: privateId,
+          action: 'adjust',
+          revision: reserved.revision,
+          delta: 2,
+          requestKey: randomUUID(),
+          reason: 'Конкурентная запись',
+        }),
+      });
+      assert.ok([200, 409].includes(response.status));
+    })(),
+  ]);
+  const [settled] = (await query('users', { id: privateId })).rows;
+  assert.equal(settled.reserved, 0);
+  const history = await query('ledger', { account: privateId });
+  assert.equal(
+    settled.available,
+    history.rows.reduce((sum, row) => sum + row.available, 0),
+  );
+  for (const result of [
+    await query('books', { account: privateId }),
+    await query('search', { q: privateFixture.input.title }),
+    await query('home'),
+    await query('generations', { account: privateId }),
+  ]) {
+    assert.ok(!JSON.stringify(result).includes(privateFixture.input.title));
+  }
+  await db.accountAccess.update({
+    where: { accountId: actor.id },
+    data: { role: 'user' },
+  });
+  await update({ ...draft, revision: r + 6 }, 403);
+});
+
+test('AI: доступ, синхронизация, конкурентный резерв, повтор, пауза, таймаут и отключение', async (t) => {
+  const { db, actor, request, query } = await consoleFixture();
+  const mock = simulate(t);
+  const provider = 'openrouter',
+    key = `qa-${randomUUID()}`;
+  const state = async () => (await query('testing')).studio;
+  const command = async (
+    command,
+    revision,
+    requestKey = randomUUID(),
+    status = 200,
+  ) =>
+    request(
+      'change',
+      {
+        action: 'studio',
+        revision: revision ?? (await state()).revision,
+        requestKey,
+        command,
+      },
+      status,
+    );
+  const connect = { type: 'connect', provider, key };
+  await command(connect, 0, randomUUID(), 403);
+  assert.equal(await state(), undefined);
+  await db.accountAccess.update({
+    where: { accountId: actor.id },
+    data: { role: 'owner' },
+  });
+  t.after(async () => {
+    await db.accountAccess.update({
+      where: { accountId: actor.id },
+      data: { role: 'user' },
+    });
+  });
+  const ledger = await db.chapterLedger.count(),
+    stories = await db.story.count();
+  mock.partial = true;
+  await command(connect);
+  assert.match((await state()).providers[0].issue, /каталог/i);
+  mock.partial = false;
+  await command({ type: 'sync', provider });
+  const initial = await state();
+  const model = initial.models.find(
+    (m) => m.provider === provider && m.available,
+  ).id;
+  const stored = await db.aiProvider.findUniqueOrThrow({
+    where: { id: provider },
+  });
+  assert.equal(stored.balance, '3');
+  assert.ok(
+    !JSON.stringify(
+      [
+        stored,
+        initial,
+        await db.aiRevision.findMany(),
+        await db.adminAction.findMany(),
+      ],
+      (_name, v) => (typeof v === 'bigint' ? String(v) : v),
+    ).includes(key),
+  );
+  assert.match(
+    (await command({ ...connect, key: 'qa-invalid-token' })).issue,
+    /недействителен/,
+  );
+  assert.equal(
+    (await db.aiProvider.findUniqueOrThrow({ where: { id: provider } })).sealed,
+    stored.sealed,
+  );
+  await command({ type: 'choose', model, chosen: true });
+  const run = { type: 'run', model };
+  const limits = {
+    type: 'limits',
+    provider,
+    limits: {
+      monthly: '0.04',
+      sandbox: '0.04',
+      single: '0.04',
+      parallel: 1,
+      background: 1,
+    },
+  };
+  await command(limits);
+  const reservation = () => ({
+    id: randomUUID(),
+    modelId: model,
+    maxTokens: 256,
+    version: 'example-1',
+    sandbox: true,
+    background: false,
+  });
+  const pair = [reservation(), { ...reservation(), background: true }];
+  await assert.rejects(
+    db.$transaction((tx) => reserve(tx, pair)),
+    /резерв/,
+  );
+  assert.equal(
+    await db.aiCall.count({ where: { id: { in: pair.map((r) => r.id) } } }),
+    0,
+  );
+  const attempts = await Promise.allSettled(
+    [1, 2].map(() => db.$transaction((tx) => reserve(tx, [reservation()]))),
+  );
+  assert.equal(attempts.filter((a) => a.status === 'fulfilled').length, 1);
+  const queued = await db.aiCall.findFirstOrThrow({
+    where: { status: 'queued' },
+  });
+  const pause = { type: 'pause', provider, paused: true };
+  await command(pause);
+  await command({ type: 'pause', paused: true });
+  const restarted = await createApi();
+  try {
+    await restarted.init();
+    const fresh = restarted.get(InfrastructureService).database;
+    assert.equal((await fresh.$transaction(control)).paused, true);
+  } finally {
+    await restarted.close();
+  }
+  await command({ type: 'pause', paused: false });
+  assert.equal((await state()).providers[0].paused, true);
+  await deliver(db, queued.id);
+  assert.equal(mock.calls.length, 0);
+  assert.equal(
+    (await db.aiCall.findUniqueOrThrow({ where: { id: queued.id } })).status,
+    'cancelled',
+  );
+  await command({ ...pause, paused: false });
+  const revision = (await state()).revision,
+    id = randomUUID();
+  await Promise.all([command(run, revision, id), command(run, revision, id)]);
+  async function waitFor(id, status) {
+    for (let i = 0; i < 100; i++) {
+      const call = await db.aiCall.findUniqueOrThrow({ where: { id } });
+      if (call.status === status && (status !== 'running' || call.sent))
+        return call;
+      await setTimeout(20);
+    }
+    assert.fail(status);
+  }
+  const success = await waitFor(id, 'succeeded');
+  assert.equal(success.actual, 60000000n);
+  const spent = await db.aiCall.aggregate({
+    where: { provider },
+    _sum: { actual: true },
+  });
+  const original = spent._sum.actual;
+  for (const percent of [79, 80, 95, 100]) {
+    const monthly = (100n * original) / BigInt(percent);
+    await db.aiProvider.update({
+      where: { id: provider },
+      data: { monthly, single: monthly, sandbox: monthly },
+    });
+    const view = await query('providers');
+    assert.equal(view.studio.providers[0].percent, percent);
+    assert.equal(
+      view.aiWarnings.some((w) => w.endsWith(`${percent}%`)),
+      percent >= 80,
+    );
+  }
+  await command(limits);
+  assert.equal(success.currency, 'USD');
+  await deliver(db, id);
+  assert.equal(mock.calls.length, 1);
+  assert.equal(mock.calls[0].provider.max_price.prompt, 1);
+  mock.price = '0.0000011';
+  await command({ type: 'sync', provider });
+  assert.equal(
+    (await db.aiCall.findUniqueOrThrow({ where: { id } })).snapshot.info.input,
+    '0.000001',
+  );
+  mock.timeout = true;
+  const lost = randomUUID();
+  await command(run, undefined, lost);
+  await waitFor(lost, 'unknown');
+  await recover(db);
+  await deliver(db, lost);
+  assert.match((await command(run)).issue, /резерв/);
+  assert.equal(mock.calls.length, 2);
+  assert.equal((await state()).providers[0].unknown, '0.0365568');
+  await db.$executeRaw`UPDATE "AiCall" SET sent=now()-interval '2 months' WHERE id=${lost}::uuid`;
+  assert.equal((await state()).providers[0].unknown, '0.0365568');
+  mock.timeout = false;
+  const gate = Promise.withResolvers();
+  mock.wait = gate.promise;
+  await command({
+    ...limits,
+    limits: { ...limits.limits, monthly: '1', sandbox: '1' },
+  });
+  const pending = randomUUID();
+  await command(run, undefined, pending);
+  await waitFor(pending, 'running');
+  const busy = await db.aiProvider.findUniqueOrThrow({
+    where: { id: provider },
+  });
+  assert.equal(await hasCapacity(db, busy, true), false);
+  assert.equal(await hasCapacity(db, busy, false), false);
+  await command({ type: 'disconnect', provider, confirmed: true });
+  const removing = (await state()).providers[0];
+  assert.ok(removing.removing && removing.suffix);
+  assert.ok((await command(run)).issue);
+  gate.resolve();
+  await waitFor(pending, 'succeeded');
+  assert.equal((await state()).providers[0].suffix, null);
+  await command(connect);
+  mock.remote = 'demo/new';
+  mock.partial = true;
+  await command({ type: 'sync', provider });
+  const current = async () =>
+    (await state()).models.find((m) => m.id === model);
+  assert.equal((await current()).available, true);
+  mock.partial = false;
+  await command({ type: 'sync', provider });
+  assert.equal((await current()).available, false);
+  await db.aiModel.update({
+    where: { id: model },
+    data: { scenarios: ['Первая глава'] },
+  });
+  assert.match(
+    (await command({ type: 'choose', model, chosen: false })).issue,
+    /замените/,
+  );
+  await command({ type: 'disconnect', provider, confirmed: true });
+  assert.deepEqual((await current()).scenarios, ['Первая глава']);
+  assert.equal((await state()).providers[0].suffix, null);
+  assert.ok(!JSON.stringify(await state()).includes(key));
+  assert.equal(await db.chapterLedger.count(), ledger);
+  assert.equal(await db.story.count(), stories);
+});
+
+test('AI: версии, песочница, согласие, резерв пары, единственная отправка Worker и дедлайн', async (t) => {
+  const {
+      db,
+      actor,
+      request,
+      query,
+      update,
+      secret: ownerSession,
+    } = await consoleFixture(),
+    mock = simulate(t);
+  const state = async () => (await query('testing')).studio;
+  await db.accountAccess.update({
+    where: { accountId: actor.id },
+    data: { role: 'owner' },
+  });
+  t.after(async () => {
+    await db.accountAccess.update({
+      where: { accountId: actor.id },
+      data: { role: 'user' },
+    });
+  });
+  async function send(command, revision, status = 200) {
+    const receipt = await request(
+      'change',
+      {
+        action: 'studio',
+        revision: revision ?? (await state()).revision,
+        requestKey: randomUUID(),
+        command,
+      },
+      status,
+    );
+    if (status === 200) assert.equal(receipt.issue, undefined);
+    return receipt.requestKey;
+  }
+  const provider = 'polza';
+  await send({ type: 'connect', provider, key: `qa-${randomUUID()}` });
+  await send({
+    type: 'limits',
+    provider,
+    limits: {
+      monthly: '10',
+      single: '1',
+      sandbox: '2',
+      parallel: 2,
+      background: 1,
+    },
+  });
+  const model = (await state()).models.find(
+    (m) => m.provider === provider && m.available,
+  ).id;
+  await send({ type: 'choose', model, chosen: true });
+  await t.test(
+    'N1: конфликт стоимости не освобождает лимит Polza',
+    async () => {
+      const limits = (monthly, single, sandbox) =>
+        send({
+          type: 'limits',
+          provider,
+          limits: { monthly, single, sandbox, parallel: 2, background: 1 },
+        });
+      const money = async () =>
+        (await state()).providers.find((p) => p.id === provider);
+      const run = async () =>
+        request('change', {
+          action: 'studio',
+          requestKey: randomUUID(),
+          revision: (await state()).revision,
+          command: { type: 'run', model },
+        });
+      const ids = [];
+      // Полный прогон уже содержит оплаченный пример auth-browser.
+      const baseline = await usage(db, provider);
+      const finish = async (id) => {
+        ids.push(id);
+        for (let i = 0; i < 200; i++) {
+          const row = await db.aiCall.findUniqueOrThrow({ where: { id } });
+          if (row.ended) return row;
+          await setTimeout(10);
+        }
+        assert.fail('run');
+      };
+      try {
+        await limits('0.035', '0.035', '0.035');
+        mock.usage = { cost_rub: 0, cost: 0.03 };
+        const first = await finish((await run()).requestKey);
+        const second = await run();
+        const other = second.issue ? null : await finish(second.requestKey);
+        assert.deepEqual(
+          [mock.calls.length, first.actual, other?.actual],
+          [1, null, undefined],
+        );
+        assert.match(second.issue, /резерв/);
+        assert.equal(first.ceiling, 33280000000n);
+        assert.equal(first.result, mock.content);
+        assert.equal(first.status, 'succeeded');
+        assert.equal(mock.reads, 1);
+        assert.equal((await money()).unknown, '0.03328');
+        assert.equal((await money()).spent, amount(baseline.spent));
+        assert.equal(
+          (await money()).used,
+          amount(baseline.total + 33280000000n),
+        );
+        assert.equal(
+          (await money()).testUsed,
+          amount(baseline.test + 33280000000n),
+        );
+        mock.history = true;
+        mock.expense = { cost: '0.03' };
+        await db.$executeRaw`UPDATE "AiCall" SET "checkedCost"=now()-interval '2 minutes' WHERE id=${first.id}::uuid`;
+        await maintain(db);
+        assert.equal(mock.reads, 2);
+        assert.equal((await money()).unknown, '0');
+        assert.equal(
+          (await money()).spent,
+          amount(baseline.spent + 30000000000n),
+        );
+        assert.equal(
+          (await money()).used,
+          amount(baseline.total + 30000000000n),
+        );
+        assert.match((await run()).issue, /резерв/);
+        assert.equal(mock.calls.length, 1);
+        await limits('1', '0.035', '0.035');
+        assert.match((await run()).issue, /резерв/);
+        await limits('1', '0.033279999999', '1');
+        assert.match((await run()).issue, /резерв/);
+        await db.$executeRaw`UPDATE "AiCall" SET sent=sent-interval '1 month' WHERE id=${first.id}::uuid`;
+        assert.equal((await money()).used, amount(baseline.total));
+        assert.equal(mock.calls.length, 1);
+        await limits('1', '0.035', '1');
+        mock.usage = { cost_rub: 0.04 };
+        const excess = await finish((await run()).requestKey);
+        assert.equal(excess.actual, 40000000000n);
+        assert.equal((await money()).paused, true);
+        assert.equal(
+          (await money()).spent,
+          amount(baseline.spent + 40000000000n),
+        );
+        await send({ type: 'sync', provider });
+        await send({ type: 'pause', provider, paused: false });
+      } finally {
+        await db.aiWork.deleteMany({
+          where: { id: { in: ids.map((id) => `test:${id}`) } },
+        });
+        await db.aiCall.deleteMany({ where: { id: { in: ids } } });
+        Object.assign(mock, {
+          usage: undefined,
+          history: false,
+          expense: undefined,
+          reads: 0,
+          calls: [],
+        });
+        await limits('10', '1', '2');
+      }
+    },
+  );
+  const scenario = 'first_chapter',
+    config = defaults(scenario, model),
+    prompt = starters[scenario];
+  const draft = {
+    type: 'draft',
+    scenario,
+    prompt: { ...prompt, user: '{{#if title}}' },
+  };
+  const rev = (await state()).revision;
+  await send(draft, rev);
+  await send({ ...draft, prompt }, rev, 409);
+  assert.equal((await state()).books[0].draft.user, draft.prompt.user);
+  for (const s of [scenario, 'memory', 'continuation', 'rewrite']) {
+    const command = { type: 'draft', scenario: s, prompt: starters[s] };
+    await send(command);
+    await send({ ...command, type: 'publish', comment: 'QA' });
+    await send({
+      type: 'configureScenario',
+      scenario: s,
+      config: defaults(s, model),
+      activate: true,
+    });
+    if (s === scenario) assert.equal((await state()).readyRoutes, 1);
+  }
+  assert.equal((await state()).readyRoutes, 4);
+  const data = {
+    ...emptyData,
+    title: '{{task}}',
+    fandom: 'Остров',
+    world: 'Маркер QA',
+  };
+  const sample = { type: 'sample', name: 'QA', id: randomUUID(), data };
+  await send(sample);
+  assert.deepEqual(
+    (await state()).samples.find((v) => v.id === sample.id).data,
+    data,
+  );
+  const test = {
+    scenario,
+    config,
+    prompt: { ...prompt, user: 'Тест: {{title}}' },
+    data,
+  };
+  const id = await send({ type: 'run', model, test });
+  async function wait(id, status) {
+    for (let i = 0; i < 200; i++) {
+      const call = await db.aiCall.findUniqueOrThrow({ where: { id } });
+      if (call.status === status && (status !== 'running' || call.sent))
+        return call;
+      await setTimeout(10);
+    }
+    assert.fail(status);
+  }
+  await wait(id, 'succeeded');
+  assert.equal(mock.calls.length, 1);
+  assert.deepEqual(mock.calls[0].messages, assemble(test).messages);
+  assert.deepEqual(
+    (await query('testing', { aiTests: [id] })).studio.calls.find(
+      (c) => c.id === id,
+    ).messages,
+    mock.calls[0].messages,
+  );
+  assert.equal('temperature' in mock.calls[0], false);
+  await t.test('R4: объём опроса testing', async () => {
+    const seed = await wait(id, 'succeeded');
+    const ids = Array.from({ length: 60 }, () => randomUUID());
+    try {
+      for (const size of [0, 60]) {
+        if (size)
+          await db.aiCall.createMany({
+            data: ids.map((key) => ({
+              ...seed,
+              id: key,
+              result: 'Я'.repeat(5000),
+              testBook: null,
+            })),
+          });
+        for (let i = 0; i < 3; i++) {
+          const start = performance.now();
+          const page = await query('testing');
+          console.log(
+            'R4',
+            size,
+            page.studio.calls.length,
+            Buffer.byteLength(JSON.stringify(page)),
+            Math.round(performance.now() - start),
+          );
+        }
+      }
+      const first = (await state()).calls;
+      assert.equal(first.length, 20);
+      assert.ok(first.every((c) => !c.test && !c.messages && !c.result));
+      const second = (await query('testing', { historyPage: 1 })).studio.calls;
+      assert.equal(second.length, 20);
+      assert.equal(new Set([...first, ...second].map((c) => c.id)).size, 40);
+      const selected = [first[0].id, second[0].id];
+      const details = (await query('testing', { aiTests: selected })).studio
+        .calls;
+      assert.equal(details.length, 2);
+      assert.ok(details.every((c) => c.test && c.messages && c.result));
+      assert.equal(mock.calls.length, 1);
+    } finally {
+      await db.aiCall.deleteMany({ where: { id: { in: ids } } });
+    }
+  });
+  await t.test(
+    'P2: эксперимент с другим промптом не подтверждает маршрут',
+    async () => {
+      assert.equal((await state()).tested, false);
+    },
+  );
+  await send({ type: 'history', id, action: 'favorite' });
+  assert.ok(
+    (await query('testing', { favorites: true })).studio.calls.some(
+      (c) => c.id === id,
+    ),
+  );
+  assert.equal((await state()).calls.find((c) => c.id === id).favorite, true);
+  await send({ type: 'history', id, action: 'delete' });
+  const removed = await db.aiCall.findUniqueOrThrow({ where: { id } });
+  assert.equal(removed.test, null);
+  assert.equal(removed.messages, null);
+  assert.equal(removed.actual, 60000000n);
+  const f = await continuationFixture(3);
+  const nextDraft = await authoring.newDraft(f.secret, {
+    expectedRevision: f.draft.revision,
+    saveKey: randomUUID(),
+    language: 'ru',
+  });
+  await db.account.update({
+    where: { id: f.account.id },
+    data: { canCreatePrivateStories: true },
+  });
+  f.draft = await authoring.saveDraft(f.secret, {
+    expectedRevision: nextDraft.revision,
+    saveKey: randomUUID(),
+    input: { ...f.input, publish: false },
+  });
+  f.body = {
+    kind: 'first_chapter',
+    draftId: f.draft.id,
+    expectedRevision: f.draft.revision,
+  };
+  const archive = await continuationFixture(5);
+  const added = await authoring.start(
+    archive.secret,
+    randomUUID(),
+    archive.continuationBody,
+  );
+  await processor().process(added.operation.id);
+  await send({ type: 'activate', bookLimit: '1' });
+  t.after(async () => {
+    await db.aiWork.deleteMany({ where: { id: 'activation' } });
+  });
+  const start = async (status = 202, reason) => {
+    const response = await fetch(`${origin}/api/generation-operations`, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        cookie: `fnf_session=${f.secret}`,
+        'x-csrf-token': (await sessions.current(f.secret)).csrfToken,
+        'idempotency-key': randomUUID(),
+      },
+      body: JSON.stringify(f.body),
+    });
+    assert.equal(response.status, status);
+    const body = await response.json();
+    if (reason) assert.equal(body.error.code, reason);
+    return body.id;
+  };
+  async function grant(granted) {
+    const { subject, revision, recipients } = await authoring.consent(
+      f.secret,
+      f.draft.id,
+    );
+    await authoring.changeConsent(f.secret, {
+      subject,
+      revision,
+      recipients,
+      granted,
+    });
+  }
+  await start(403, 'AI_CONSENT');
+  await grant(true);
+  await t.test(
+    'N5: четыре теста с фактами и первая глава без памяти',
+    async () => {
+      const ids = [],
+        baseline = mock.calls.length;
+      const publish = async (prompt) => {
+        const body = { scenario: 'memory', prompt };
+        await send({ ...body, type: 'draft' });
+        await send({ ...body, type: 'publish', comment: 'QA' });
+      };
+      const conditional = {
+        ...starters.memory,
+        user: 'QA {{#if memory}}{{new_chapter}}{{/if}}',
+      };
+      const progress = async () => {
+        const { readyRoutes, verifiedRoutes, tested } = await state();
+        return [readyRoutes, verifiedRoutes, tested];
+      };
+      try {
+        await publish(conditional);
+        for (const s of [scenario, 'continuation', 'rewrite', 'memory']) {
+          if (s === 'memory')
+            mock.reply = () =>
+              JSON.stringify({
+                events: ['QA'],
+                summary: [],
+                characters: [],
+                relationships: [],
+                plotlines: [],
+                world: [],
+              });
+          const test = {
+            scenario: s,
+            config: defaults(s, model),
+            prompt: s === 'memory' ? conditional : starters[s],
+            data: {
+              ...data,
+              memory: { events: 'Факт' },
+              new_chapter: 'Новая глава',
+              previous: ['Глава'],
+              original_chapter: 'Глава',
+            },
+          };
+          const key = await send({ type: 'run', model, test });
+          ids.push(key);
+          await wait(key, 'succeeded');
+        }
+        assert.match(mock.calls.at(-1).messages[1].content, /Новая глава/);
+        const before = await db.aiCall.count();
+        const receipt = await request('change', {
+          action: 'studio',
+          revision: (await state()).revision,
+          requestKey: randomUUID(),
+          command: { type: 'activate', bookLimit: '1' },
+        });
+        await start(403, 'AI_CONTEXT');
+        assert.equal(await db.aiCall.count(), before);
+        assert.equal(mock.calls.length, baseline + 4);
+        assert.equal(
+          (await authoring.workspace(f.secret)).balance.reservedChapters,
+          0,
+        );
+        assert.equal(
+          (await authoring.workspace(f.secret)).balance.availableChapters,
+          2,
+        );
+        assert.deepEqual(
+          [...(await progress()), !!receipt.issue],
+          [3, 3, false, true],
+        );
+        assert.match(receipt.issue, /new_chapter/);
+        assert.equal((await state()).memoryIssue, receipt.issue);
+        const verifyMemory = async (config) => {
+          assert.deepEqual(await progress(), [4, 3, false]);
+          const key = await send({
+            type: 'run',
+            model: config.model,
+            test: {
+              scenario: 'memory',
+              prompt: starters.memory,
+              config,
+              data: { ...data, new_chapter: 'Новая глава' },
+            },
+          });
+          ids.push(key);
+          await wait(key, 'succeeded');
+          assert.deepEqual(await progress(), [4, 4, true]);
+        };
+        const route = async (config) =>
+          send({
+            type: 'configureScenario',
+            scenario: 'memory',
+            config,
+            activate: true,
+          });
+        const base = defaults('memory', model);
+        await publish(starters.memory);
+        await verifyMemory(base);
+        await publish(starters.memory);
+        await verifyMemory(base);
+        const tuned = { ...base, timeout: 80 };
+        await route(tuned);
+        await verifyMemory(tuned);
+        await db.aiModel.update({
+          where: { id: model },
+          data: { available: false },
+        });
+        try {
+          assert.deepEqual(await progress(), [0, 0, false]);
+        } finally {
+          await db.aiModel.update({
+            where: { id: model },
+            data: { available: true },
+          });
+        }
+        assert.deepEqual(await progress(), [4, 4, true]);
+        await send({ type: 'pause', provider, paused: true });
+        assert.deepEqual(await progress(), [0, 0, false]);
+        await send({ type: 'pause', provider, paused: false });
+        assert.deepEqual(await progress(), [4, 4, true]);
+        const alternate = await db.aiModel.create({
+          data: {
+            provider,
+            remote: 'qa/second',
+            chosen: true,
+            info: (await db.aiModel.findUniqueOrThrow({ where: { id: model } }))
+              .info,
+          },
+        });
+        await route({ ...tuned, model: alternate.id });
+        await verifyMemory({ ...tuned, model: alternate.id });
+        await send({
+          type: 'connect',
+          provider: 'openrouter',
+          key: `qa-${randomUUID()}`,
+        });
+        await send({
+          type: 'limits',
+          provider: 'openrouter',
+          limits: {
+            monthly: '10',
+            single: '1',
+            sandbox: '2',
+            parallel: 2,
+            background: 1,
+          },
+        });
+        const other = (await state()).models.find(
+          (m) => m.provider === 'openrouter' && m.available,
+        ).id;
+        await send({ type: 'choose', model: other, chosen: true });
+        await route({ ...tuned, model: other });
+        await verifyMemory({ ...tuned, model: other });
+        await send({
+          type: 'connect',
+          provider: 'openrouter',
+          key: `qa-${randomUUID()}`,
+        });
+        await verifyMemory({ ...tuned, model: other });
+        await route(base);
+        await send({
+          type: 'disconnect',
+          provider: 'openrouter',
+          confirmed: true,
+        });
+        await send({ type: 'choose', model: alternate.id, chosen: false });
+      } finally {
+        mock.reply = undefined;
+        await publish(starters.memory);
+        await db.aiWork.deleteMany({
+          where: { id: { in: ids.map((id) => `test:${id}`) } },
+        });
+        await db.aiCall.deleteMany({ where: { id: { in: ids } } });
+        mock.calls.splice(baseline);
+      }
+    },
+  );
+  await send({ type: 'pause', paused: true });
+  await start(403, 'AI_PAUSED');
+  await send({ type: 'pause', paused: false });
+  await t.test('P1/P2: потеря и восстановление модели в каталоге', async () => {
+    const where = { id: model };
+    try {
+      await db.aiModel.update({ where, data: { available: false } });
+      await start(403, 'AI_MODEL');
+      assert.equal((await state()).readyRoutes, 0);
+    } finally {
+      await db.aiModel.update({ where, data: { available: true } });
+    }
+    assert.equal((await state()).readyRoutes, 4);
+  });
+  const budget = async (single) =>
+    send({
+      type: 'limits',
+      provider,
+      limits: {
+        monthly: '10',
+        single,
+        sandbox: '2',
+        parallel: 2,
+        background: 1,
+      },
+    });
+  await budget('0.001');
+  await start(403);
+  assert.equal(
+    (await authoring.workspace(f.secret)).balance.reservedChapters,
+    0,
+  );
+  await budget('1');
+  await t.test(
+    'B3: прежний тариф и конфликт Polza до резерва пары',
+    async () => {
+      const before = await db.aiCall.count();
+      await db.$executeRaw`UPDATE "AiModel" SET info=info-'tariffVersion' WHERE id=${model}::uuid`;
+      await start(403);
+      mock.overrides = {
+        prompt: '0.00001',
+        completion: '0.00002',
+        prompt_per_million: '0',
+        completion_per_million: '0',
+      };
+      await send({ type: 'sync', provider });
+      await start(403);
+      assert.equal(await db.aiCall.count(), before);
+      assert.equal(
+        (await authoring.workspace(f.secret)).balance.availableChapters,
+        2,
+      );
+      assert.equal(mock.calls.length, 1);
+      mock.overrides = undefined;
+      await send({ type: 'sync', provider });
+    },
+  );
+  const revoked = await start();
+  await grant(false);
+  await processor().process(revoked);
+  assert.equal(
+    (await authoring.findOperation(f.secret, { id: revoked })).aiReason,
+    'AI_CONSENT',
+  );
+  assert.equal(mock.calls.length, 1);
+  await grant(true);
+  const changed = await start();
+  await send({
+    type: 'connect',
+    provider: 'openrouter',
+    key: `qa-${randomUUID()}`,
+  });
+  await send({
+    type: 'limits',
+    provider: 'openrouter',
+    limits: {
+      monthly: '10',
+      single: '1',
+      sandbox: '2',
+      parallel: 2,
+      background: 1,
+    },
+  });
+  const second = (await state()).models.find(
+    (m) => m.provider === 'openrouter' && m.available,
+  ).id;
+  await send({ type: 'choose', model: second, chosen: true });
+  const memoryRoute = {
+    type: 'configureScenario',
+    scenario: 'memory',
+    activate: true,
+  };
+  await send({ ...memoryRoute, config: defaults('memory', second) });
+  await processor().process(changed);
+  assert.equal(mock.calls.length, 1);
+  assert.equal((await authoring.consent(f.secret, f.draft.id)).granted, false);
+  await send({ ...memoryRoute, config: defaults('memory', model) });
+  await send({ type: 'disconnect', provider: 'openrouter', confirmed: true });
+  const technician = await consoleFixture();
+  for (const [finish, content, reason, label] of [
+    ['length', 'QA-обрыв', 'AI_TRUNCATED', /Ответ обрезан/],
+    ['stop', ' ', 'AI_EMPTY', /Пустой ответ/],
+    ['content_filter', 'QA-отказ', 'AI_REFUSED', /Отказ модели/],
+  ]) {
+    mock.finish = finish;
+    mock.content = content;
+    const posts = mock.calls.length,
+      detail = await start();
+    await processor().process(detail);
+    await processor().process(detail);
+    await t.test(`N4: ${reason} у трёх ролей`, async () => {
+      const response = await fetch(
+        `${origin}/api/generation-operations/${detail}`,
+        { headers: { cookie: `fnf_session=${f.secret}` } },
+      );
+      assert.equal(response.status, 200);
+      const op = await response.json();
+      const owner = await query('generations', { detail });
+      const admin = await technician.query('generations', { detail });
+      assert.equal(mock.calls.length, posts + 1);
+      assert.equal(
+        await db.chapterLedger.count({
+          where: { operationId: detail, kind: 'release' },
+        }),
+        1,
+      );
+      assert.doesNotMatch(
+        JSON.stringify([op, admin, owner]),
+        /QA-обрыв|QA-отказ|QA-приватное/,
+      );
+      assert.doesNotMatch(
+        JSON.stringify([admin, op]),
+        /settingsSnapshot|ceiling|currency|spent|RUB|USD/,
+      );
+      console.log(
+        'N4',
+        op.aiReason,
+        admin.selected.error,
+        owner.selected.error,
+      );
+      assert.equal(op.aiReason, reason);
+      assert.match(admin.selected.error, label);
+      assert.match(owner.selected.error, label);
+      assert.equal(owner.selected.cost, '0.00006');
+    });
+    assert.equal(
+      (await authoring.workspace(f.secret)).balance.availableChapters,
+      2,
+    );
+  }
+  mock.finish = 'stop';
+  mock.content = 'Глава с маяком.';
+  const now = Date.now(),
+    clock = t.mock.method(Date, 'now', () => now);
+  const gate = Promise.withResolvers();
+  mock.wait = gate.promise;
+  const late = await start(),
+    worker = processor();
+  t.after(() => gate.resolve());
+  const pending = worker.process(late);
+  await wait(late, 'running');
+  clock.mock.mockImplementation(() => now + 31000);
+  await worker.process(late);
+  await start(409);
+  await assert.rejects(
+    authoring.start(f.secret, randomUUID(), f.continuationBody),
+    failure('GENERATION_ACTIVE'),
+  );
+  assert.equal(
+    (await authoring.workspace(f.secret)).balance.reservedChapters,
+    1,
+  );
+  clock.mock.mockImplementation(() => now + 181000);
+  await worker.recover();
+  assert.equal(
+    (await authoring.workspace(f.secret)).balance.availableChapters,
+    2,
+  );
+  assert.equal((await wait(late, 'unknown')).actual, null);
+  for (const read of [query, technician.query]) {
+    const report = await read('generations', { detail: late });
+    assert.match(report.selected.error, /Исход неизвестен.*Не повторяйте/);
+  }
+  assert.equal(
+    (await authoring.findOperation(f.secret, { id: late })).aiReason,
+    'AI_UNKNOWN',
+  );
+  gate.resolve();
+  await pending;
+  assert.equal((await wait(late, 'unknown')).actual, 60000000n);
+  clock.mock.restore();
+  assert.equal((await authoring.stories(f.secret)).items.length, 1);
+  const success = await start();
+  const jobs = await infrastructure.queue.fetch(generationQueue, {
+    batchSize: 1000,
+  });
+  const job = jobs.find((j) => j.data.operationId === success);
+  assert.equal(job.data.operationId, success);
+  const next = {
+    type: 'draft',
+    scenario,
+    prompt: { ...prompt, user: 'Другая версия {{title}}' },
+  };
+  await send(next);
+  await send({ ...next, type: 'publish', comment: '' });
+  await send({
+    type: 'configureScenario',
+    scenario,
+    config: { ...config, pin: 1, maxTokens: 512 },
+    activate: true,
+  });
+  const long = Promise.withResolvers();
+  mock.usage = { cost: 0, cost_rub: 0.00006 };
+  mock.wait = long.promise;
+  t.after(() => long.resolve());
+  const processing = worker.process(job.data.operationId);
+  const sent = await wait(success, 'running');
+  const elapsed = t.mock.method(Date, 'now', () => sent.sent.getTime() + 31000);
+  await worker.process(success);
+  long.resolve();
+  await Promise.all([processing, worker.recover()]);
+  elapsed.mock.restore();
+  await infrastructure.queue.complete(generationQueue, job.id);
+  assert.equal(mock.calls.length, 6);
+  assert.equal(mock.calls.at(-1).max_tokens, 1024);
+  assert.ok(!JSON.stringify(mock.calls.at(-1)).includes('Другая версия'));
+  const book = (await authoring.stories(f.secret)).items.find(
+    (v) => v.id !== f.story.id,
+  );
+  assert.ok((await authoring.consent(f.secret, book.id)).granted);
+  assert.equal(
+    (await authoring.workspace(f.secret)).balance.availableChapters,
+    1,
+  );
+  const memory = await db.aiCall.findFirstOrThrow({
+    where: { operationId: success, background: true },
+  });
+  assert.ok(memory.chapterId);
+  assert.equal(memory.status, 'queued');
+  const facts = (summary) =>
+    JSON.stringify({
+      characters: [],
+      relationships: [],
+      events: [],
+      plotlines: [],
+      world: [],
+      summary: [summary],
+    });
+  mock.content = facts('Факт первой главы');
+  await Promise.all([
+    processMemory(db, memory.id),
+    processMemory(db, memory.id),
+  ]);
+  assert.equal((await wait(memory.id, 'succeeded')).result, null);
+  assert.equal(
+    (await db.aiMemory.findUniqueOrThrow({ where: { id: memory.id } })).facts
+      .summary[0],
+    'Факт первой главы',
+  );
+  assert.equal(mock.calls.length, 7);
+  await t.test('N1: глава и память сохранены до денежной сверки', async () => {
+    mock.usage = undefined;
+    const balance = (await authoring.workspace(f.secret)).balance;
+    assert.equal(balance.availableChapters, 1);
+    assert.equal(balance.reservedChapters, 0);
+    assert.equal(mock.reads, 2);
+    const pair = await db.aiCall.findMany({ where: { operationId: success } });
+    assert.equal(pair.length, 2);
+    assert.ok(pair.every((c) => c.status === 'succeeded' && c.actual === null));
+    const successful = await technician.query('generations', {
+      detail: success,
+    });
+    assert.equal(successful.selected.status, 'succeeded');
+    assert.equal(successful.selected.error, null);
+    assert.doesNotMatch(
+      JSON.stringify(successful),
+      /settingsSnapshot|ceiling|currency|spent|RUB|USD/,
+    );
+    const pendingExpense = (await query('generations', { detail: success }))
+      .selected;
+    assert.equal(pendingExpense.cost, null);
+    assert.ok(Number(pendingExpense.ceiling) > 0);
+    const p = async () =>
+      (await state()).providers.find((p) => p.id === provider);
+    assert.equal((await p()).unknown, '0.069632');
+    await db.$executeRaw`UPDATE "AiCall" SET sent=sent-interval '2 minutes',ended=ended-interval '2 minutes' WHERE "operationId"=${success}::uuid`;
+    mock.history = true;
+    await maintain(db);
+    mock.history = false;
+    assert.equal(mock.reads, 4);
+    assert.equal((await p()).unknown, '0');
+    assert.equal(mock.calls.length, 7);
+    assert.deepEqual((await authoring.workspace(f.secret)).balance, balance);
+  });
+  mock.content = 'Глава с маяком.';
+  assert.equal((await wait(success, 'succeeded')).result, null);
+  const savedConfig = (await state()).books[0].activations;
+  assert.equal(savedConfig[0].config.pin, 1);
+  await send({
+    type: 'configureScenario',
+    scenario,
+    config: savedConfig[1].config,
+    activate: true,
+  });
+  assert.equal((await state()).books[0].activations[0].config.pin, null);
+  const race = await fixture(1);
+  const consent = await authoring.consent(race.secret, race.draft.id);
+  await authoring.changeConsent(race.secret, {
+    subject: consent.subject,
+    revision: 0,
+    recipients: consent.recipients,
+    granted: true,
+  });
+  const racing = (await authoring.start(race.secret, randomUUID(), race.body))
+    .operation;
+  const finish = Promise.withResolvers();
+  t.after(() => finish.resolve());
+  mock.wait = finish.promise;
+  const result = worker.process(racing.id);
+  const raceCall = await wait(racing.id, 'running');
+  const deadline = t.mock.method(Date, 'now', () =>
+    raceCall.deadline.getTime(),
+  );
+  finish.resolve();
+  await Promise.all([worker.recover(), result]);
+  deadline.mock.restore();
+  assert.equal(
+    (await authoring.workspace(race.secret)).balance.availableChapters,
+    1,
+  );
+  assert.equal((await authoring.stories(race.secret)).items.length, 0);
+  assert.equal(
+    await db.chapterLedger.count({
+      where: { operationId: racing.id, kind: 'release' },
+    }),
+    1,
+  );
+  assert.equal(mock.calls.length, 8);
+  assert.ok(JSON.stringify(mock.calls.at(-1)).includes('Другая версия'));
+  mock.wait = null;
+  mock.price = '0.000002';
+  await send({
+    type: 'connect',
+    provider: 'openrouter',
+    key: `qa-${randomUUID()}`,
+  });
+  const repeated = { ...test, config: { ...config, model: second } };
+  const repeatedId = await send({ type: 'run', model: second, test: repeated });
+  const newRate = await wait(repeatedId, 'succeeded');
+  assert.equal(newRate.snapshot.info.input, '0.000002');
+  assert.equal(mock.calls.at(-1).provider.max_price.prompt, 2);
+  await send({ ...memoryRoute, config: defaults('memory', second) });
+  async function allowBook(subject) {
+    const view = await authoring.consent(f.secret, subject);
+    await authoring.changeConsent(f.secret, {
+      subject,
+      revision: view.revision,
+      recipients: view.recipients,
+      granted: true,
+    });
+  }
+  await allowBook(book.id);
+  await send({ type: 'activate', bookLimit: '1' });
+  await db.$transaction((tx) => grantChapters(tx, f.account.id, 'extra', 7));
+  async function nextChapter(kind, content) {
+    const w = await authoring.continuation(f.secret, book.id);
+    const draft = await authoring.saveContinuation(
+      f.secret,
+      book.id,
+      {
+        expectedRevision:
+          (kind === 'rewrite' ? w.rewrite : w).draft?.revision ?? 0,
+        saveKey: randomUUID(),
+        input: { instructions: 'QA-приватное пожелание' },
+      },
+      kind,
+    );
+    const { operation } = await authoring.start(f.secret, randomUUID(), {
+      kind,
+      storyId: book.id,
+      draftId: draft.id,
+      expectedRevision: draft.revision,
+      expectedStoryRevision: w.storyRevision,
+      baseChapterId: w.latestChapterId,
+    });
+    mock.content = content;
+    await worker.process(operation.id);
+    assert.equal(
+      (await authoring.findOperation(f.secret, { id: operation.id })).status,
+      'succeeded',
+    );
+    return db.aiCall.findFirstOrThrow({
+      where: { operationId: operation.id, background: true },
+    });
+  }
+  const continuation = await nextChapter('continuation', 'Вторая глава');
+  assert.ok(JSON.stringify(mock.calls.at(-1)).includes('Факт первой главы'));
+  await t.test(
+    'S2: только вторая глава без фактов первой не проходит до резерва',
+    async () => {
+      const calls = mock.calls.length,
+        reservations = await db.aiCall.count(),
+        balance = (await authoring.workspace(f.secret)).balance;
+      const publish = async (prompt) => {
+        const draft = { type: 'draft', scenario: 'continuation', prompt };
+        await send(draft);
+        await send({ ...draft, type: 'publish', comment: 'QA' });
+      };
+      await publish({ system: '', user: '{{recent_chapters}}' });
+      await assert.rejects(
+        nextChapter('continuation', 'Не отправлять'),
+        failure('AI_CONTEXT'),
+      );
+      assert.equal(mock.calls.length, calls);
+      assert.equal(await db.aiCall.count(), reservations);
+      assert.deepEqual((await authoring.workspace(f.secret)).balance, balance);
+      await publish(starters.continuation);
+    },
+  );
+  mock.content = facts('Факт второй главы');
+  await processMemory(db, continuation.id);
+  assert.equal(
+    (await wait(continuation.id, 'succeeded')).provider,
+    'openrouter',
+  );
+  for (const choice of ['keep_current', 'accept']) {
+    const candidate = await nextChapter('rewrite', 'Новая версия');
+    assert.equal(candidate.chapterId, null);
+    assert.ok(!JSON.stringify(mock.calls.at(-1)).includes('Факт второй главы'));
+    const w = await authoring.continuation(f.secret, book.id);
+    await authoring.decideCandidate(f.secret, book.id, {
+      choice,
+      expectedStoryRevision: w.storyRevision,
+      candidateId: w.rewrite.candidate.id,
+    });
+    mock.content = facts('Новая память');
+    await processMemory(db, candidate.id);
+    assert.equal(
+      (
+        await wait(
+          candidate.id,
+          choice === 'accept' ? 'succeeded' : 'cancelled',
+        )
+      ).actual,
+      choice === 'accept' ? 60000000n : null,
+    );
+  }
+  assert.equal(
+    await db.aiMemory.count({ where: { chapter: { storyId: book.id } } }),
+    3,
+  );
+  assert.equal(
+    (await authoring.workspace(f.secret)).balance.availableChapters,
+    5,
+  );
+  const journal = await query('generations', {
+    book: book.id,
+    detail: continuation.operationId,
+  });
+  assert.equal(journal.selected.linked, continuation.id);
+  assert.equal(journal.settingsSnapshot.related.length, 2);
+  assert.equal(journal.summary.length, 2);
+  assert.deepEqual(
+    Object.fromEntries(journal.summary.map((r) => [r.currency, r.spent])),
+    { USD: '0.00012', RUB: '0.0003' },
+  );
+  assert.ok(!JSON.stringify(journal).includes('QA-приватное'));
+  await db.accountAccess.update({
+    where: { accountId: actor.id },
+    data: { role: 'admin' },
+  });
+  const support = await query('generations', { detail: continuation.id });
+  assert.ok(
+    !/settingsSnapshot|ceiling|currency|spent|QA-приватное|Факт первой главы/.test(
+      JSON.stringify(support),
+    ),
+  );
+  await request(
+    'query',
+    { section: 'generations', currency: 'USD', low: '1' },
+    403,
+  );
+  await db.accountAccess.update({
+    where: { accountId: actor.id },
+    data: { role: 'owner' },
+  });
+  const before = mock.calls.length;
+  const chapters = await db.chapter.count(),
+    ledger = await db.chapterLedger.count();
+  let testBook;
+  for (const s of ['first_chapter', 'continuation', 'rewrite']) {
+    mock.content = 'Тест ' + s;
+    const gate = Promise.withResolvers();
+    if (s === 'rewrite') {
+      mock.wait = gate.promise;
+      mock.started = Promise.withResolvers();
+    }
+    const id = await send({
+      type: 'run',
+      model,
+      cycle: true,
+      book: testBook?.id,
+      last: testBook?.chapters.at(-1)?.id,
+      test: {
+        scenario: s,
+        config: defaults(s, model),
+        prompt: starters[s],
+        data: testBook ? testStep(testBook, s) : data,
+      },
+    });
+    let revisionBefore;
+    if (s === 'rewrite') {
+      await mock.started.promise;
+      revisionBefore = (await state()).revision;
+      assert.deepEqual(
+        (await query('testing', { aiStory: testBook.id })).studio.stories[0],
+        testBook,
+      );
+      gate.resolve();
+      mock.wait = null;
+    }
+    await wait(id, 'succeeded');
+    const service = await db.aiCall.findFirstOrThrow({
+      where: { parentId: id },
+    });
+    assert.equal(service.sandbox, true);
+    if (s === 'rewrite') {
+      assert.equal((await state()).revision, revisionBefore);
+      const current = (await query('testing', { aiStory: testBook.id })).studio
+        .stories[0];
+      for (const choice of ['accept', 'reject', 'remove']) {
+        await t.test(`N3: ${choice} требует версию книги`, async () => {
+          const outdated = await request('change', {
+            action: 'studio',
+            revision: (await state()).revision,
+            requestKey: randomUUID(),
+            command: {
+              type: 'testDecision',
+              id: testBook.id,
+              choice,
+              revision: testBook.revision,
+            },
+          });
+          assert.match(outdated.issue, /изменилась/);
+          const book = randomUUID(),
+            key = `test:${book}`;
+          const content = {
+            ...current,
+            id: book,
+            candidate: { ...current.candidate, id: randomUUID() },
+          };
+          await db.aiWork.create({ data: { id: key, content } });
+          await db.aiWork.create({
+            data: {
+              id: `candidate:${book}`,
+              content: createHash('sha256')
+                .update(
+                  JSON.stringify([
+                    book,
+                    content.candidate.id,
+                    content.candidate.text,
+                  ]),
+                )
+                .digest('hex'),
+            },
+          });
+          const source = await wait(id, 'succeeded');
+          await db.aiCall.create({
+            data: { ...source, id: content.candidate.id, testBook: book },
+          });
+          try {
+            const posts = mock.calls.length;
+            const support = await consoleFixture();
+            const revision = (await state()).revision;
+            const body = {
+              action: 'studio',
+              revision,
+              requestKey: randomUUID(),
+              command: {
+                type: 'testDecision',
+                id: book,
+                choice,
+                revision: current.revision,
+              },
+            };
+            await support.request('change', body, 403);
+            if (choice === 'accept') {
+              await db.aiWork.update({
+                where: { id: key },
+                data: { content: { ...content, candidate: current.candidate } },
+              });
+              assert.match(
+                (await request('change', { ...body, requestKey: randomUUID() }))
+                  .issue,
+                /повреждён/,
+              );
+              await db.aiWork.update({ where: { id: key }, data: { content } });
+            }
+            await send(
+              { type: 'testDecision', id: book, choice },
+              undefined,
+              422,
+            );
+            for (const stale of [randomUUID(), testBook.revision]) {
+              const refused = await request('change', {
+                ...body,
+                requestKey: randomUUID(),
+                command: { ...body.command, revision: stale },
+              });
+              assert.match(refused.issue, /изменил/);
+            }
+            assert.deepEqual(
+              (await db.aiWork.findUniqueOrThrow({ where: { id: key } }))
+                .content,
+              content,
+            );
+            const result = await request('change', body);
+            assert.equal(result.issue, undefined);
+            assert.deepEqual(await request('change', body), result);
+            await request('change', { ...body, requestKey: randomUUID() }, 409);
+            const stale = await request('change', {
+              ...body,
+              requestKey: randomUUID(),
+              revision: (await state()).revision,
+            });
+            assert.match(stale.issue, /изменил/);
+            const saved = await db.aiWork.findUnique({ where: { id: key } });
+            if (choice === 'remove') assert.equal(saved, null);
+            else {
+              assert.equal(saved.content.candidate, undefined);
+              assert.notEqual(saved.content.revision, current.revision);
+              assert.deepEqual(
+                saved.content.chapters,
+                choice === 'reject'
+                  ? content.chapters
+                  : [...content.chapters.slice(0, -1), content.candidate],
+              );
+            }
+            assert.equal(mock.calls.length, posts);
+            assert.deepEqual(
+              (await query('testing', { aiStory: testBook.id })).studio
+                .stories[0],
+              current,
+            );
+          } finally {
+            await db.aiCall.delete({ where: { id: content.candidate.id } });
+            await db.aiWork.deleteMany({ where: { id: key } });
+          }
+        });
+      }
+      await send({
+        type: 'testDecision',
+        id: testBook.id,
+        choice: 'accept',
+        revision: current.revision,
+      });
+    }
+    mock.content = facts('Тестовая память');
+    await deliver(db, service.id);
+    await wait(service.id, 'succeeded');
+    testBook = (
+      await query('testing', { aiStory: testBook?.id ?? id })
+    ).studio.stories.find((b) => b.id === (testBook?.id ?? id));
+    assert.ok(testBook.chapters.at(-1).memory);
+  }
+  assert.equal(mock.calls.length - before, 6);
+  for (const source of ['openrouter', 'polza']) {
+    const calls = await db.aiCall.findMany({
+      where: { testBook: testBook.id, provider: source, sandbox: true },
+    });
+    assert.equal(calls.length, 3);
+    assert.equal(
+      calls.reduce((sum, c) => sum + c.actual, 0n),
+      180000000n,
+    );
+  }
+  assert.equal(await db.chapter.count(), chapters);
+  assert.equal(await db.chapterLedger.count(), ledger);
+  await t.test(
+    'S3: превышение длины, изоляция повреждённой книги и удаление по HTTP',
+    async () => {
+      const bookId = randomUUID();
+      const content = {
+        id: bookId,
+        data,
+        chapters: [
+          { id: randomUUID(), text: 'Первая', memory: { events: 'История' } },
+          { id: randomUUID(), text: 'Вторая' },
+        ],
+      };
+      const key = `test:${bookId}`;
+      await db.aiWork.create({ data: { id: key, content } });
+      const open = async () =>
+        (await query('testing', { aiStory: bookId })).studio.stories[0];
+      const prior = mock.content;
+      mock.content = JSON.stringify({
+        ...JSON.parse(facts('QA')),
+        events: Array(11).fill('Я'.repeat(3700)),
+      });
+      const id = await send({
+        type: 'run',
+        model,
+        book: bookId,
+        last: content.chapters[1].id,
+        step: {
+          scenario: 'memory',
+          revision: bookId,
+          config: defaults('memory', model),
+          prompt: starters.memory,
+          instructions: '',
+        },
+      });
+      assert.equal((await wait(id, 'failed')).actual, 60000000n);
+      assert.deepEqual(await open(), content);
+      for (const size of [39999, 40000, 40001]) {
+        content.chapters[1].memory = { events: 'Я'.repeat(size) };
+        await db.aiWork.update({ where: { id: key }, data: { content } });
+        assert.equal(
+          (await open())?.chapters[1].memory.events.length,
+          size <= 40000 ? size : undefined,
+        );
+      }
+      assert.equal(
+        (await state()).storyIndex.find((b) => b.id === bookId).revision,
+        bookId,
+      );
+      const damaged = await request('change', {
+        action: 'studio',
+        revision: (await state()).revision,
+        requestKey: randomUUID(),
+        command: {
+          type: 'testDecision',
+          id: bookId,
+          choice: 'accept',
+          revision: bookId,
+        },
+      });
+      assert.match(damaged.issue, /повреждена/);
+      const removal = { type: 'testDecision', id: bookId, choice: 'remove' };
+      const refused = await request('change', {
+        action: 'studio',
+        revision: (await state()).revision,
+        requestKey: randomUUID(),
+        command: { ...removal, revision: randomUUID() },
+      });
+      assert.match(refused.issue, /изменилась/);
+      await send({ ...removal, revision: bookId });
+      assert.equal(await db.aiWork.count({ where: { id: key } }), 0);
+      assert.equal((await wait(id, 'failed')).actual, 60000000n);
+      assert.ok((await state()).storyIndex.some((b) => b.id === testBook.id));
+      mock.content = prior;
+    },
+  );
+  const oldTest = testBook.chapters[0].id,
+    favorite = testBook.chapters[1].id;
+  await send({ type: 'history', id: favorite, action: 'favorite' });
+  const details = async () =>
+    (await query('testing', { aiTests: [oldTest, favorite] })).studio.calls;
+  assert.equal((await details()).length, 2);
+  await db.$executeRaw`UPDATE "AiCall" SET "createdAt"=now()-interval '90 days',sent=now()-interval '90 days',received=now()-interval '90 days'+interval '1 minute',ended=now()-interval '90 days'+interval '1 minute' WHERE id IN (${oldTest}::uuid,${favorite}::uuid)`;
+  await maintain(db);
+  for (const entry of [oldTest, favorite]) {
+    assert.ok((await wait(entry, 'succeeded')).received);
+    assert.ok(
+      (await query('generations', { detail: entry })).selected.received,
+    );
+  }
+  await db.$executeRaw`UPDATE "AiCall" SET received=now()-interval '90 days',ended=now()-interval '90 days' WHERE id IN (${oldTest}::uuid,${favorite}::uuid)`;
+  const beforeCleanup = await details();
+  assert.equal(beforeCleanup.length, 1);
+  assert.equal(beforeCleanup[0].finish, null);
+  assert.equal(
+    (await query('generations', { detail: favorite })).selected.received,
+    null,
+  );
+  await maintain(db);
+  await maintain(db);
+  assert.equal((await wait(oldTest, 'succeeded')).test, null);
+  await t.test('P3: избранное не продлевает хронологию', async () => {
+    assert.equal((await wait(favorite, 'succeeded')).received, null);
+  });
+  assert.equal((await wait(oldTest, 'succeeded')).actual, 60000000n);
+  assert.ok((await wait(favorite, 'succeeded')).test);
+  assert.equal(
+    (await query('testing', { aiStory: testBook.id })).studio.stories.find(
+      (b) => b.id === testBook.id,
+    ).chapters.length,
+    2,
+  );
+  assert.ok(await db.adminAction.count({ where: { requestKey: oldTest } }));
+  const invalid = await nextChapter('continuation', 'Третья глава');
+  mock.content = '{}';
+  await processMemory(db, invalid.id);
+  await wait(invalid.id, 'failed');
+  await t.test(
+    'N4: ошибка памяти после сохранения не отменяет главу',
+    async () => {
+      const saved = await authoring.story(f.secret, book.id);
+      assert.equal(saved.chapters.at(-1).text, 'Третья глава');
+      assert.equal(saved.aiConsent.memoryFailed, true);
+      for (const read of [query, technician.query]) {
+        const report = await read('generations', { detail: invalid.id });
+        assert.match(report.selected.error, /схема памяти/);
+        assert.doesNotMatch(
+          JSON.stringify(report),
+          /Третья глава|QA-приватное|Новая память/,
+        );
+      }
+      assert.equal(
+        await db.chapterLedger.count({
+          where: { operationId: invalid.operationId, kind: 'release' },
+        }),
+        0,
+      );
+    },
+  );
+  await t.test('N4: диагностика не отражает произвольную ошибку', async () => {
+    const where = { id: invalid.id };
+    const { error } = await db.aiCall.findUniqueOrThrow({ where });
+    try {
+      await db.aiCall.update({
+        where,
+        data: { error: 'QA-RAW-SECRET Ответ обрезан' },
+      });
+      for (const read of [query, technician.query]) {
+        assert.doesNotMatch(
+          JSON.stringify(await read('generations', { detail: invalid.id })),
+          /QA-RAW-SECRET/,
+        );
+      }
+    } finally {
+      await db.aiCall.update({ where, data: { error } });
+    }
+  });
+  const lag = await nextChapter('continuation', 'Четвёртая глава');
+  assert.ok(JSON.stringify(mock.calls.at(-1)).includes('Третья глава'));
+  assert.ok(JSON.stringify(mock.calls.at(-1)).includes('Новая память'));
+  await send({ type: 'pause', paused: true });
+  await processMemory(db, lag.id);
+  await wait(lag.id, 'cancelled');
+  assert.equal(
+    (await authoring.workspace(f.secret)).balance.availableChapters,
+    3,
+  );
+  await send({ type: 'pause', paused: false });
+  await send({
+    type: 'configureScenario',
+    scenario: 'continuation',
+    config: { ...defaults('continuation', model), chapters: 1 },
+    activate: true,
+  });
+  await assert.rejects(
+    nextChapter('continuation', 'Не должно уйти'),
+    failure('AI_CONTEXT'),
+  );
+  await send({
+    type: 'configureScenario',
+    scenario: 'continuation',
+    config: defaults('continuation', model),
+    activate: true,
+  });
+  await allowBook(f.story.id);
+  const old = await authoring.start(f.secret, randomUUID(), f.continuationBody);
+  await worker.process(old.operation.id);
+  const prep = await db.aiCall.findFirstOrThrow({
+    where: { storyId: f.story.id, preparation: true },
+  });
+  mock.content = facts('Начальная память');
+  await processMemory(db, prep.id);
+  await wait(prep.id, 'succeeded');
+  mock.content = 'Новая глава старой книги';
+  await worker.process(old.operation.id);
+  await wait(old.operation.id, 'succeeded');
+  const oldMemory = await db.aiCall.findFirstOrThrow({
+    where: { operationId: old.operation.id, background: true },
+  });
+  mock.timeout = true;
+  await processMemory(db, oldMemory.id);
+  await wait(oldMemory.id, 'unknown');
+  const count = mock.calls.length;
+  await processMemory(db, oldMemory.id);
+  assert.equal(mock.calls.length, count);
+  assert.equal(
+    (await authoring.workspace(f.secret)).balance.availableChapters,
+    2,
+  );
+  mock.timeout = false;
+  const legacy = await authoring.continuation(archive.secret, archive.story.id);
+  async function privateUser() {
+    const user = await fixture(1, { publish: false });
+    const { recipients } = await authoring.consent(user.secret, user.draft.id);
+    await authoring.changeConsent(user.secret, {
+      subject: user.draft.id,
+      revision: 0,
+      recipients,
+      granted: true,
+    });
+    return { ...user, recipients };
+  }
+  async function privateStart() {
+    const user = await privateUser();
+    const { operation } = await authoring.start(
+      user.secret,
+      randomUUID(),
+      user.body,
+    );
+    return { ...user, operation };
+  }
+  function barrierDb(action) {
+    let first = true;
+    return {
+      $transaction: async (fn) => {
+        const value = await db.$transaction(fn);
+        if (first) {
+          first = false;
+          await action(value);
+        }
+        return value;
+      },
+    };
+  }
+  await t.test(
+    'B3: тариф второго агрегатора до резерва и после claim',
+    async () => {
+      const user = await privateUser(),
+        before = mock.calls.length,
+        count = await db.aiCall.count();
+      const sync = async (overrides) => {
+        mock.routerOverrides = overrides;
+        await send({ type: 'sync', provider: 'openrouter' });
+      };
+      await sync({ completion_per_million: '0' });
+      await assert.rejects(
+        authoring.start(user.secret, randomUUID(), user.body),
+        failure('AI_MODEL'),
+      );
+      assert.equal(await db.aiCall.count(), count);
+      await sync();
+      const { operation } = await authoring.start(
+        user.secret,
+        randomUUID(),
+        user.body,
+      );
+      const delayed = new FirstChapterProcessor(
+        { database: barrierDb(() => sync({ completion: '0.000003' })) },
+        preparedFirstChapter,
+      );
+      await delayed.process(operation.id);
+      assert.equal(mock.calls.length, before);
+      assert.equal(
+        (await authoring.workspace(user.secret)).balance.availableChapters,
+        1,
+      );
+      const pair = await db.aiCall.findMany({
+        where: { operationId: operation.id },
+      });
+      assert.equal(pair.length, 2);
+      assert.ok(pair.every((c) => c.status === 'cancelled' && !c.sent));
+      assert.equal(
+        pair.find((c) => c.background).snapshot.info.output,
+        '0.000002',
+      );
+      await sync();
+    },
+  );
+  await t.test('B2: пауза песочницы между захватом и HTTP', async () => {
+    const key = randomUUID();
+    await db.$transaction((tx) =>
+      reserve(tx, [
+        {
+          id: key,
+          parentId: id,
+          modelId: model,
+          version: 'sandbox-2',
+          test,
+          sandbox: true,
+          background: false,
+          maxTokens: test.config.maxTokens,
+        },
+      ]),
+    );
+    const before = mock.calls.length;
+    await deliver(
+      barrierDb(async (job) => {
+        assert.equal(job.id, key);
+        await send({ type: 'pause', paused: true });
+        await send({ type: 'pause', paused: false });
+      }),
+      key,
+    );
+    await deliver(db, key);
+    assert.equal(mock.calls.length, before);
+    assert.equal((await wait(key, 'cancelled')).sent, null);
+  });
+  await t.test(
+    'B3: смена тарифа памяти полного теста до отправки текста',
+    async () => {
+      const key = randomUUID();
+      const parent = {
+        id: key,
+        parentId: id,
+        modelId: model,
+        version: 'sandbox-2',
+        test,
+        sandbox: true,
+        background: false,
+        maxTokens: test.config.maxTokens,
+      };
+      const child = {
+        ...parent,
+        id: randomUUID(),
+        parentId: key,
+        modelId: second,
+        background: true,
+        test: {
+          scenario: 'memory',
+          data,
+          prompt: starters.memory,
+          config: defaults('memory', second),
+        },
+      };
+      const before = mock.calls.length;
+      await db.$transaction((tx) => reserve(tx, [parent, child]));
+      try {
+        await deliver(
+          barrierDb(async (job) => {
+            assert.equal(job.id, key);
+            mock.routerOverrides = { completion: '0.000003' };
+            await send({ type: 'sync', provider: 'openrouter' });
+          }),
+          key,
+        );
+        assert.equal(mock.calls.length, before);
+        assert.equal((await wait(key, 'cancelled')).sent, null);
+        assert.equal((await wait(child.id, 'cancelled')).sent, null);
+      } finally {
+        mock.routerOverrides = undefined;
+        await send({ type: 'sync', provider: 'openrouter' });
+      }
+    },
+  );
+  await t.test(
+    'B2: локальная пауза текста и отзыв во время захвата памяти',
+    async () => {
+      const user = await privateStart(),
+        before = mock.calls.length;
+      const delayed = new FirstChapterProcessor(
+        {
+          database: barrierDb(async (value) => {
+            assert.equal(value.job.id, user.operation.id);
+            await send({ type: 'pause', provider, paused: true });
+            await send({ type: 'pause', provider, paused: false });
+          }),
+        },
+        preparedFirstChapter,
+      );
+      await delayed.process(user.operation.id);
+      assert.equal(mock.calls.length, before);
+      assert.equal(
+        (await authoring.workspace(user.secret)).balance.availableChapters,
+        1,
+      );
+      const next = await privateStart();
+      await worker.process(next.operation.id);
+      const pending = await db.aiCall.findFirstOrThrow({
+        where: { operationId: next.operation.id, background: true },
+      });
+      await processMemory(
+        barrierDb(async (job) => {
+          assert.equal(job.id, pending.id);
+          await authoring.changeConsent(next.secret, {
+            subject: next.draft.id,
+            revision: 1,
+            recipients: null,
+            granted: false,
+          });
+        }),
+        pending.id,
+      );
+      await processMemory(db, pending.id);
+      assert.equal(mock.calls.length, before + 1);
+      assert.equal((await wait(pending.id, 'cancelled')).sent, null);
+      assert.equal(
+        (await authoring.workspace(next.secret)).balance.availableChapters,
+        0,
+      );
+    },
+  );
+  await t.test(
+    'B1: отзыв при уже отправленном тексте сохраняется при переносе',
+    async () => {
+      const user = await privateStart(),
+        before = mock.calls.length;
+      const hold = Promise.withResolvers();
+      mock.started = Promise.withResolvers();
+      mock.wait = hold.promise;
+      const work = worker.process(user.operation.id);
+      try {
+        await mock.started.promise;
+        await authoring.changeConsent(user.secret, {
+          subject: user.draft.id,
+          revision: 1,
+          recipients: null,
+          granted: false,
+        });
+      } finally {
+        hold.resolve();
+        mock.wait = null;
+        await work;
+      }
+      const pending = await db.aiCall.findFirstOrThrow({
+        where: { operationId: user.operation.id, background: true },
+      });
+      assert.equal(
+        (await authoring.consent(user.secret, pending.storyId)).granted,
+        false,
+      );
+      await processMemory(db, pending.id);
+      assert.equal(mock.calls.length, before + 1);
+    },
+  );
+  await t.test(
+    'B1: две вкладки формы и отзыв для сохранённой книги',
+    async () => {
+      const user = await privateStart();
+      await twoTabs(headers.origin, origin, user.secret, () =>
+        worker.process(user.operation.id),
+      );
+      const saved = await db.story.findUniqueOrThrow({
+        where: { operationId: user.operation.id },
+      });
+      assert.equal(
+        (await authoring.consent(user.secret, saved.id)).granted,
+        false,
+      );
+      const pending = await db.aiCall.findFirstOrThrow({
+        where: { operationId: user.operation.id, background: true },
+      });
+      const before = mock.calls.length;
+      await processMemory(db, pending.id);
+      assert.equal(mock.calls.length, before);
+    },
+  );
+  await t.test(
+    'B1: отзыв через старый ID после переноса на приватную книгу',
+    async () => {
+      const user = await privateStart();
+      const subject = user.draft.id;
+      const http = async (body, status = 200) => {
+        const res = await fetch(
+          `${origin}/api/me/ai-consent${body ? '' : '?id=' + subject}`,
+          {
+            method: body ? 'PUT' : 'GET',
+            headers: {
+              ...headers,
+              cookie: `fnf_session=${user.secret}`,
+              'x-csrf-token': (await sessions.current(user.secret)).csrfToken,
+            },
+            body: JSON.stringify(body),
+          },
+        );
+        assert.equal(res.status, status);
+        return res.json();
+      };
+      await worker.process(user.operation.id);
+      const saved = await db.story.findUniqueOrThrow({
+        where: { operationId: user.operation.id },
+      });
+      assert.equal(saved.published, false);
+      const view = await http();
+      const body = {
+        subject,
+        revision: view.revision,
+        recipients: null,
+        granted: false,
+      };
+      const result = await http(body);
+      const pending = await db.aiCall.findFirstOrThrow({
+        where: { operationId: user.operation.id, background: true },
+      });
+      const before = mock.calls.length;
+      await processMemory(db, pending.id);
+      assert.deepEqual(
+        [
+          view.subject,
+          result.subject,
+          (await authoring.consent(user.secret, saved.id)).granted,
+          mock.calls.length - before,
+        ],
+        [saved.id, saved.id, false, 0],
+      );
+      await http(body, 409);
+      await http(
+        {
+          ...body,
+          revision: result.revision,
+          recipients: user.recipients,
+          granted: true,
+        },
+        409,
+      );
+      await http({ ...body, subject: f.draft.id }, 404);
+      const fresh = await authoring.newDraft(user.secret, {
+        expectedRevision: user.draft.revision,
+        saveKey: randomUUID(),
+        language: 'ru',
+      });
+      assert.equal((await http()).subject, saved.id);
+      assert.equal(
+        (await authoring.consent(user.secret, fresh.id)).revision,
+        0,
+      );
+    },
+  );
+  await t.test('B2: восстановление после claim до транспорта', async () => {
+    const { operation, secret } = await privateStart();
+    const before = mock.calls.length;
+    const paused = new FirstChapterProcessor(
+      {
+        database: {
+          $transaction: async (fn) => {
+            const value = await db.$transaction(fn);
+            if (value?.job) {
+              const clock = t.mock.method(Date, 'now', () =>
+                value.job.deadline.getTime(),
+              );
+              try {
+                await worker.recover();
+              } finally {
+                clock.mock.restore();
+              }
+            }
+            return value;
+          },
+        },
+      },
+      preparedFirstChapter,
+    );
+    await paused.process(operation.id);
+    await worker.process(operation.id);
+    assert.equal(mock.calls.length, before);
+    assert.equal(
+      (await authoring.workspace(secret)).balance.availableChapters,
+      1,
+    );
+    assert.equal(
+      await db.aiCall.count({
+        where: { operationId: operation.id, status: 'cancelled', actual: null },
+      }),
+      2,
+    );
+  });
+  await t.test('R1: сверка после временной ошибки истории', async (r1) => {
+    mock.noCost = true;
+    mock.finish = 'length';
+    const readsBefore = mock.reads;
+    const before = mock.calls.length;
+    const unknown = await send({ type: 'run', model, test });
+    const row = await wait(unknown, 'unknown');
+    mock.noCost = false;
+    mock.finish = 'stop';
+    assert.equal(row.actual, null);
+    assert.equal(mock.reads, readsBefore + 1);
+    mock.history = true;
+    const saved = randomUUID();
+    await db.aiCall.create({
+      data: {
+        ...row,
+        id: saved,
+        testBook: null,
+        favorite: true,
+        external: 'gen-qa-favorite',
+      },
+    });
+    const age = async (seconds) =>
+      db.$executeRaw`UPDATE "AiCall" SET "createdAt"=now()-interval '91 days',sent=now()-interval '91 days',received=now()-interval '91 days',ended=now()-interval '90 days'+${seconds}*interval '1 second',"checkedCost"=now() WHERE id IN (${unknown}::uuid,${saved}::uuid)`;
+    await r1.test(
+      'P3: точная граница 90 суток в журнале PostgreSQL',
+      async () => {
+        await db.$transaction(async (tx) => {
+          for (const id of [unknown, saved, oldTest, favorite]) {
+            await tx.$executeRaw`UPDATE "AiCall" SET ended=date_trunc('milliseconds',now())-interval '90 days',received=now()-interval '91 days',sent=now()-interval '91 days' WHERE id=${id}::uuid`;
+            const [event] =
+              await tx.$queryRaw`SELECT sent,received,ended,seconds FROM (${journalSql(true)}) events WHERE id=${id}::uuid`;
+            assert.deepEqual(event, {
+              sent: null,
+              received: null,
+              ended: null,
+              seconds: null,
+            });
+          }
+        });
+      },
+    );
+    for (const seconds of [60, 0, -60]) {
+      await age(seconds);
+      for (const key of [unknown, saved]) {
+        const view = await query('generations', { detail: key });
+        assert.equal(!!view.selected.received, seconds > 0);
+        assert.equal(!!view.selected.sent, seconds > 0);
+        assert.equal(view.selected.seconds == null, seconds <= 0);
+      }
+      await maintain(db);
+      for (const key of [unknown, saved]) {
+        const record = await wait(key, 'unknown');
+        assert.equal(!!record.external, seconds > 0);
+        assert.equal(!!record.test, key === saved || seconds > 0);
+        assert.equal(record.actual, null);
+      }
+    }
+    await db.aiCall.delete({ where: { id: saved } });
+    await maintain(db);
+    const expired = await wait(unknown, 'unknown');
+    assert.equal(expired.external, null);
+    assert.equal(expired.received, null);
+    assert.equal(expired.finish, null);
+    assert.ok(
+      expired.sealedExpense && !expired.sealedExpense.includes('gen-123'),
+    );
+    await db.$executeRaw`UPDATE "AiCall" SET "checkedCost"=now()-interval '2 hours' WHERE id=${unknown}::uuid`;
+    const restarted = createDatabase(readLocalConfiguration().databaseUrl);
+    try {
+      await Promise.all([maintain(restarted), maintain(db)]);
+    } finally {
+      await restarted.$disconnect();
+    }
+    assert.equal(mock.reads, readsBefore + 2);
+    assert.equal((await wait(unknown, 'unknown')).actual, 60000000n);
+    assert.equal(mock.calls.length, before + 1);
+    const modes = [
+      'cleanup',
+      'history',
+      'substitution',
+      'attempt',
+      'lost-key',
+      'mismatch',
+      'failure',
+      'late',
+    ];
+    for (const { status, mode } of ['unknown', 'failed'].flatMap((status) =>
+      modes.map((mode) => ({ status, mode })),
+    ))
+      await r1.test(
+        `N2: последняя сверка пересекает очистку ID · ${status} · ${mode}`,
+        async () => {
+          const id = randomUUID(),
+            gate = Promise.withResolvers(),
+            reads = mock.reads,
+            posts = mock.calls.length;
+          const master = process.env.FNF_AI_MASTER_KEY;
+          const client = createDatabase(readLocalConfiguration().databaseUrl);
+          const before = (await usage(db, provider)).total;
+          await db.aiCall.create({
+            data: {
+              ...row,
+              id,
+              status,
+              testBook: null,
+              ceiling: 50000000000n,
+              checks: 2,
+              favorite: true,
+            },
+          });
+          await db.$executeRaw`UPDATE "AiCall" SET "createdAt"=now()-interval '91 days',sent=now()-interval '91 days',ended=now()-interval '90 days' WHERE id=${id}::uuid`;
+          mock.expense = {
+            cost: '0.02',
+            id: mode === 'mismatch' ? 'gen-other' : 'gen-123',
+          };
+          mock.history = mode !== 'failure';
+          mock.readGate = gate.promise;
+          mock.readStarted = Promise.withResolvers();
+          const check = maintain(client);
+          try {
+            await Promise.race([
+              mock.readStarted.promise,
+              check.then(() => assert.fail('Нет GET')),
+            ]);
+            assert.equal((await wait(id, status)).checks, 3);
+            assert.equal(
+              (await usage(db, provider)).total - before,
+              50000000000n,
+            );
+            if (mode === 'substitution')
+              await db.aiCall.update({
+                where: { id },
+                data: { external: 'gen-other' },
+              });
+            if (mode === 'attempt')
+              await db.$executeRaw`UPDATE "AiCall" SET "checkedCost"="checkedCost"-interval '1 second' WHERE id=${id}::uuid`;
+            if (mode !== 'history') {
+              await maintain(db);
+              assert.ok((await wait(id, status)).sealedExpense);
+            }
+            if (mode === 'late')
+              await db.aiCall.update({
+                where: { id },
+                data: { actual: 10000000000n },
+              });
+            if (mode === 'lost-key') delete process.env.FNF_AI_MASTER_KEY;
+            gate.resolve();
+            await check;
+            process.env.FNF_AI_MASTER_KEY = master;
+            await maintain(db);
+            const after = await wait(id, status);
+            const expected = ['cleanup', 'history'].includes(mode)
+              ? 20000000000n
+              : mode === 'late'
+                ? 10000000000n
+                : null;
+            assert.deepEqual(
+              [mock.reads - reads, mock.calls.length - posts, after.actual],
+              [1, 0, expected],
+            );
+            assert.equal(!!after.sealedExpense, expected === null);
+            assert.equal(
+              (await usage(db, provider)).total - before,
+              expected === null ? 50000000000n : 0n,
+            );
+            assert.equal(after.external, null);
+            assert.equal(after.checks, 3);
+            assert.equal(after.received, null);
+            assert.equal(after.finish, null);
+            assert.equal(after.ceiling, 50000000000n);
+            assert.deepEqual(after.test, row.test);
+            assert.deepEqual(after.snapshot, row.snapshot);
+            const report = await query('generations', { detail: id });
+            assert.equal(report.selected.sent, null);
+            assert.ok(!JSON.stringify(report).includes('gen-123'));
+          } finally {
+            process.env.FNF_AI_MASTER_KEY = master;
+            mock.history = true;
+            gate.resolve();
+            await check;
+            await client.$disconnect();
+            mock.readGate = null;
+            mock.expense = undefined;
+            await db.aiCall.delete({ where: { id } });
+          }
+        },
+      );
+  });
+  await t.test(
+    'R1: поздний ответ и конкурентная сверка не применяют текст',
+    async () => {
+      const hold = Promise.withResolvers(),
+        history = Promise.withResolvers(),
+        before = mock.calls.length;
+      mock.wait = hold.promise;
+      mock.started = Promise.withResolvers();
+      mock.readGate = history.promise;
+      mock.readStarted = Promise.withResolvers();
+      try {
+        const id = await send({ type: 'run', model, test });
+        await mock.started.promise;
+        // Моделируем уже известный ID, пока тело исходного ответа задержано.
+        await db.$executeRaw`UPDATE "AiCall" SET deadline=now()-interval '1 second',external='gen-123' WHERE id=${id}::uuid`;
+        await recover(db);
+        await wait(id, 'unknown');
+        await db.$executeRaw`UPDATE "AiCall" SET sent=sent-interval '2 minutes',ended=ended-interval '2 minutes' WHERE id=${id}::uuid`;
+        const check = maintain(db);
+        await mock.readStarted.promise;
+        hold.resolve();
+        for (let i = 0; i < 100 && !(await wait(id, 'unknown')).actual; i++)
+          await setTimeout(10);
+        assert.equal((await wait(id, 'unknown')).actual, 60000000n);
+        history.resolve();
+        await check;
+        const closed = await wait(id, 'unknown');
+        assert.equal(closed.result, null);
+        assert.match(closed.error, /Поздний ответ/);
+        assert.equal(mock.calls.length, before + 1);
+      } finally {
+        hold.resolve();
+        history.resolve();
+        mock.readGate = null;
+        mock.wait = null;
+      }
+    },
+  );
+  await t.test(
+    'N2: поздний ответ после последнего GET не меняет факт',
+    async () => {
+      const key = randomUUID(),
+        hold = Promise.withResolvers(),
+        posts = mock.calls.length,
+        reads = mock.reads;
+      await db.$transaction((tx) =>
+        reserve(tx, [
+          {
+            id: key,
+            parentId: id,
+            modelId: model,
+            version: 'sandbox-2',
+            test,
+            sandbox: true,
+            background: false,
+            maxTokens: test.config.maxTokens,
+          },
+        ]),
+      );
+      mock.started = Promise.withResolvers();
+      mock.wait = hold.promise;
+      mock.expense = { cost: '0.02' };
+      const pending = deliver(db, key);
+      try {
+        await mock.started.promise;
+        await db.$executeRaw`UPDATE "AiCall" SET deadline=now()-interval '1 second',external='gen-123' WHERE id=${key}::uuid`;
+        await recover(db);
+        await db.$executeRaw`UPDATE "AiCall" SET checks=2,sent=now()-interval '91 days',ended=now()-interval '90 days' WHERE id=${key}::uuid`;
+        await maintain(db);
+        assert.equal((await wait(key, 'unknown')).actual, 20000000000n);
+        hold.resolve();
+        await pending;
+        await maintain(db);
+        const after = await wait(key, 'unknown');
+        assert.deepEqual(
+          [
+            after.actual,
+            after.result,
+            after.received,
+            mock.calls.length - posts,
+            mock.reads - reads,
+          ],
+          [20000000000n, null, null, 1, 1],
+        );
+      } finally {
+        hold.resolve();
+        await pending;
+        mock.expense = undefined;
+        mock.wait = null;
+      }
+    },
+  );
+  await t.test(
+    'R1: три отложенных GET, затем удержание без новых обращений',
+    async () => {
+      mock.history = false;
+      mock.noCost = true;
+      const id = await send({ type: 'run', model, test });
+      assert.equal((await wait(id, 'succeeded')).result, mock.content);
+      mock.noCost = false;
+      const reads = mock.reads;
+      await maintain(db);
+      assert.equal(mock.reads, reads);
+      for (let i = 1; i <= 4; i++) {
+        await db.$executeRaw`UPDATE "AiCall" SET sent=sent-interval '2 hours',ended=ended-interval '2 hours',"checkedCost"="checkedCost"-interval '2 hours' WHERE id=${id}::uuid`;
+        await maintain(db);
+        assert.equal(mock.reads, reads + Math.min(i, 3));
+      }
+      const row = await wait(id, 'succeeded');
+      assert.equal(row.actual, null);
+      assert.match(row.error, /Три проверки истории/);
+      assert.ok(row.ceiling > 0n);
+    },
+  );
+  const grantLegacy = await authoring.consent(archive.secret, archive.story.id);
+  await authoring.changeConsent(archive.secret, {
+    subject: archive.story.id,
+    revision: 0,
+    recipients: grantLegacy.recipients,
+    granted: true,
+  });
+  const beginLegacy = async () =>
+    authoring.start(archive.secret, randomUUID(), {
+      ...archive.continuationBody,
+      expectedRevision: legacy.draft.revision,
+      expectedStoryRevision: legacy.storyRevision,
+      baseChapterId: legacy.latestChapterId,
+    });
+  await send({ type: 'activate', bookLimit: '0.067584' });
+  const limited = await beginLegacy();
+  await worker.process(limited.operation.id);
+  const firstStep = await db.aiCall.findFirstOrThrow({
+    where: { parentId: limited.operation.id, preparation: true },
+  });
+  mock.content = facts('Контрольная точка');
+  mock.noCost = true;
+  await processMemory(db, firstStep.id);
+  mock.noCost = false;
+  assert.equal((await wait(firstStep.id, 'succeeded')).actual, null);
+  await worker.process(limited.operation.id);
+  await wait(limited.operation.id, 'cancelled');
+  assert.equal(
+    (
+      await authoring.findOperation(archive.secret, {
+        id: limited.operation.id,
+      })
+    ).aiReason,
+    'AI_PREPARATION',
+  );
+  assert.match(
+    (await query('generations', { detail: limited.operation.id })).selected
+      .error,
+    /подготовки/,
+  );
+  assert.equal(
+    (await authoring.workspace(archive.secret)).balance.availableChapters,
+    3,
+  );
+  await send({ type: 'activate', bookLimit: '1' });
+  await t.test(
+    'N1: расход подготовки OpenRouter через смену месяца',
+    async () => {
+      const reads = mock.reads,
+        posts = mock.calls.length;
+      await db.$executeRaw`UPDATE "AiCall" SET sent=sent-interval '1 month',ended=ended-interval '1 month' WHERE id=${firstStep.id}::uuid`;
+      const money = async () =>
+        (await state()).providers.find((p) => p.id === 'openrouter');
+      const unknown = (await money()).unknown;
+      mock.history = true;
+      await maintain(db);
+      mock.history = false;
+      assert.equal(mock.reads, reads + 1);
+      assert.equal(mock.calls.length, posts);
+      assert.equal((await wait(firstStep.id, 'succeeded')).actual, 60000000n);
+      assert.notEqual((await money()).unknown, unknown);
+    },
+  );
+  const resumed = await beginLegacy();
+  await worker.process(resumed.operation.id);
+  const secondStep = await db.aiCall.findFirstOrThrow({
+    where: { parentId: resumed.operation.id, preparation: true },
+  });
+  assert.equal(secondStep.chapterNumber, 2);
+  await t.test(
+    'S4: уменьшение бюджета после постановки второго шага',
+    async () => {
+      await db.$executeRaw`UPDATE "AiCall" SET sent=sent-interval '1 month',ended=ended-interval '1 month' WHERE id=${firstStep.id}::uuid`;
+      assert.equal((await wait(firstStep.id, 'succeeded')).actual, 60000000n);
+      const before = mock.calls.length;
+      await processMemory(
+        barrierDb(async (job) => {
+          assert.equal(job.id, secondStep.id);
+          await send({ type: 'activate', bookLimit: '0.00006' });
+          await processMemory(db, secondStep.id);
+        }),
+        secondStep.id,
+      );
+      assert.equal(mock.calls.length, before);
+      assert.match(
+        (await wait(secondStep.id, 'cancelled')).error,
+        /лимит подготовки/,
+      );
+      assert.equal(
+        (await authoring.workspace(archive.secret)).balance.availableChapters,
+        3,
+      );
+      await worker.process(resumed.operation.id);
+      await wait(resumed.operation.id, 'cancelled');
+      assert.equal(
+        (await authoring.workspace(archive.secret)).balance.availableChapters,
+        3,
+      );
+    },
+  );
+  await send({ type: 'activate', bookLimit: '1' });
+  await t.test('S4: смена валюты после оплаченного шага', async () => {
+    const changed = await beginLegacy();
+    await worker.process(changed.operation.id);
+    const step = await db.aiCall.findFirstOrThrow({
+      where: { parentId: changed.operation.id, preparation: true },
+    });
+    const before = mock.calls.length;
+    await db.$executeRaw`UPDATE "AiWork" SET content=jsonb_set(content,'{provider}','"polza"') WHERE id='activation'`;
+    await processMemory(db, step.id);
+    assert.match((await wait(step.id, 'cancelled')).error, /валюта/);
+    assert.equal(mock.calls.length, before);
+    await send({ type: 'activate', bookLimit: '1' });
+  });
+  const retry = await beginLegacy();
+  await worker.process(retry.operation.id);
+  const checkpoint = await db.aiCall.findFirstOrThrow({
+    where: { parentId: retry.operation.id, preparation: true },
+  });
+  assert.equal(checkpoint.chapterNumber, 2);
+  await send({ type: 'activate', bookLimit: '0.067644' });
+  await processMemory(
+    barrierDb(async (job) => {
+      assert.equal(job.id, checkpoint.id);
+      await send({ type: 'activate', bookLimit: '1' });
+    }),
+    checkpoint.id,
+  );
+  assert.ok(JSON.stringify(mock.calls.at(-1)).includes('Контрольная точка'));
+  mock.content = 'Продолжение после подготовки';
+  await worker.process(retry.operation.id);
+  await wait(retry.operation.id, 'succeeded');
+  const pendingUpdate = await db.aiCall.findFirstOrThrow({
+    where: { operationId: retry.operation.id, background: true },
+  });
+  await authoring.changeConsent(archive.secret, {
+    subject: archive.story.id,
+    revision: 1,
+    recipients: null,
+    granted: false,
+  });
+  await processMemory(db, pendingUpdate.id);
+  await wait(pendingUpdate.id, 'cancelled');
+  assert.equal(
+    (await authoring.workspace(archive.secret)).balance.availableChapters,
+    2,
+  );
+  assert.equal(
+    await db.aiCall.count({
+      where: { storyId: f.story.id, preparation: true },
+    }),
+    1,
+  );
+  const delayed = await nextChapter('continuation', 'Пятая глава');
+  const barrier = Promise.withResolvers();
+  t.after(() => barrier.resolve());
+  mock.wait = barrier.promise;
+  mock.started = Promise.withResolvers();
+  const pendingFacts = processMemory(db, delayed.id);
+  await wait(delayed.id, 'running');
+  await mock.started.promise;
+  const slots = await db.aiProvider.findUniqueOrThrow({
+    where: { id: delayed.provider },
+  });
+  assert.equal(await hasCapacity(db, slots, true), false);
+  assert.equal(await hasCapacity(db, slots, false), true);
+  mock.wait = null;
+  const replacement = await nextChapter('rewrite', 'Пятая глава заново');
+  const current = await authoring.continuation(f.secret, book.id);
+  await authoring.decideCandidate(f.secret, book.id, {
+    choice: 'accept',
+    expectedStoryRevision: current.storyRevision,
+    candidateId: current.rewrite.candidate.id,
+  });
+  mock.content = facts('Устаревший ответ');
+  barrier.resolve();
+  await pendingFacts;
+  assert.equal((await wait(delayed.id, 'failed')).actual, 60000000n);
+  assert.equal(
+    await db.aiMemory.findUnique({ where: { id: delayed.id } }),
+    null,
+  );
+  mock.content = facts('Актуальные события');
+  await processMemory(db, replacement.id);
+  await wait(replacement.id, 'succeeded');
+  for (const part of ['Третья глава', 'Четвёртая глава', 'Пятая глава заново'])
+    assert.ok(JSON.stringify(mock.calls.at(-1)).includes(part));
+  assert.equal(
+    (await authoring.workspace(f.secret)).balance.availableChapters,
+    0,
+  );
+  for (const [id, keepBooks] of [
+    [archive.account.id, true],
+    [f.account.id, false],
+  ]) {
+    const where = { chapter: { story: { accountId: id } } };
+    assert.ok(await db.aiMemory.count({ where }));
+    const revision = async () =>
+      (await query('books', { account: id })).subject.revision;
+    await update({
+      action: 'archive',
+      id,
+      revision: await revision(),
+      keepBooks,
+    });
+    await update({
+      action: 'purge',
+      id,
+      revision: await revision(),
+      keepBooks,
+      confirmation: 'УДАЛИТЬ',
+    });
+    assert.equal(await db.aiMemory.count({ where }), 0);
+    assert.equal(await db.aiConsent.count({ where: { accountId: id } }), 0);
+    assert.equal(
+      await db.story.count({ where: { accountId: id } }),
+      Number(keepBooks),
+    );
+  }
+  assert.equal((await wait(replacement.id, 'succeeded')).actual, 60000000n);
+  await workerChecks(t, db, privateStart, infrastructure.queue, {
+    ...headers,
+    cookie: `fnf_session=${ownerSession}`,
+    'x-csrf-token': (await sessions.current(ownerSession)).csrfToken,
+  });
+  await send({ type: 'disconnect', provider: 'openrouter', confirmed: true });
+  await send({ type: 'disconnect', provider, confirmed: true });
+});
 
 test('черновик без фандома сохраняется, но не занимает слот и баланс', async () => {
   const f = await fixture(1, { fandom: '   ' });

@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowLeft } from 'lucide-react';
+import { Button } from '@/shared/ui/button';
 import { StoryCreationForm } from '@/widgets/story-creation-form';
 import { AccountAccess } from '@/features/account-access';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
@@ -32,6 +33,11 @@ export function CreateStoryPage() {
           {c('create')}
         </h1>
         <p className="max-w-2xl text-muted-foreground">{t('intro')}</p>
+        {page.kind !== 'access' && page.revoke && (
+          <Button variant="ghost" onClick={page.revoke}>
+            Отозвать согласие на ИИ
+          </Button>
+        )}
       </header>
       {page.kind === 'access' ? (
         <AccountAccess status={page.status} retry={page.retry} />

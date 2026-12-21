@@ -363,7 +363,9 @@ test('переписывание: неизвестный запуск требу
     page.getByRole('button', { name: 'Вернуться к продолжению' }),
   ).toBeDisabled();
   expect(api.starts).toHaveLength(1);
-  await page.getByRole('button', { name: 'Проверить прежний запрос' }).click();
+  await page
+    .getByRole('button', { name: 'Повторить запуск за 1 главу' })
+    .click();
   await expect(
     page.getByText('Готовим другой вариант', { exact: true }),
   ).toBeVisible();

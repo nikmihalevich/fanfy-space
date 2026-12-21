@@ -10,9 +10,13 @@ datasource db {
 }
 
 model Account {
+  adminRevision           Int                   @default(1)
   id                      String                @id @default(uuid()) @db.Uuid
   createdAt               DateTime              @default(now()) @db.Timestamptz(3)
   blockedAt               DateTime?             @db.Timestamptz(3)
+  deletedAt               DateTime?             @db.Timestamptz(3)
+  purgedAt                DateTime?             @db.Timestamptz(3)
+  priorBlock              DateTime?             @db.Timestamptz(3)
   sessions                Session[]
   devIdentity             DevLoginIdentity?
   identities              AuthIdentity[]
@@ -26,6 +30,8 @@ model Account {
   stories                 Story[]
   access                  AccountAccess?
   actions                 AdminAction[]
+
+  @@index([createdAt, id], map: "account_recent")
 }
 
 model AuthIdentity {
@@ -58,6 +64,8 @@ model AccountAccess {
 }
 
 model AdminAction {
+  reason      String?
+  difference  String?
   id          String   @id @default(uuid()) @db.Uuid
   actorId     String?  @db.Uuid
   actor       Account? @relation(fields: [actorId], references: [id], onDelete: Restrict)
@@ -67,6 +75,118 @@ model AdminAction {
   requestKey  String   @unique @db.Uuid
   fingerprint String
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt, id], map: "audit_recent")
+  @@index([targetId, action, createdAt(sort: Desc)], map: "account_actions")
+}
+
+model WorkerSignal {
+  aiProof String?
+  minute DateTime @id @db.Timestamptz(3)
+  seen DateTime @db.Timestamptz(3)
+  enabled Boolean
+}
+
+model AiRevision {
+  id        String   @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scope     String
+  revision  Int
+  payload   Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([scope, revision])
+}
+
+model AiProvider {
+  id String @id
+  sealed String?
+  suffix String?
+  paused Boolean @default(false)
+  removing Boolean @default(false)
+  issue String?
+  balance String?
+  synced DateTime? @db.Timestamptz(3)
+  checked DateTime? @db.Timestamptz(3)
+  monthly BigInt @default(0)
+  single BigInt @default(0)
+  sandbox BigInt @default(0)
+  parallel Int @default(1)
+  background Int @default(1)
+  models AiModel[]
+}
+
+model AiModel {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider String
+  source AiProvider @relation(fields:[provider],references:[id])
+  remote String
+  info Json
+  available Boolean @default(true)
+  chosen Boolean @default(false)
+  scenarios String[] @default([])
+  calls AiCall[]
+  @@unique([provider,remote])
+}
+
+model AiCall {
+  checks Int @default(0)
+  checkedCost DateTime? @db.Timestamptz(3)
+  storyId String? @db.Uuid
+  textVersion Int?
+  chapterNumber Int?
+  parentId String? @db.Uuid
+  preparation Boolean @default(false)
+  expires DateTime? @db.Timestamptz(3)
+  received DateTime? @db.Timestamptz(3)
+  contextSize Int?
+  memoryId String? @db.Uuid
+  testBook String? @db.Uuid
+  @@index([storyId,chapterNumber])
+  test Json?
+  messages Json?
+  favorite Boolean @default(false)
+  finish String?
+  operationId String? @db.Uuid
+  chapterId String? @db.Uuid
+  id String @id @db.Uuid
+  modelId String @db.Uuid
+  model AiModel @relation(fields:[modelId],references:[id])
+  provider String
+  currency String
+  sandbox Boolean
+  background Boolean
+  snapshot Json
+  ceiling BigInt
+  actual BigInt?
+  status String
+  error String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  sent DateTime? @db.Timestamptz(3)
+  deadline DateTime? @db.Timestamptz(3)
+  ended DateTime? @db.Timestamptz(3)
+  input Int?
+  output Int?
+  external String?
+  sealedExpense String?
+  result String?
+  @@index([provider,createdAt])
+  @@index([status,createdAt])
+  @@unique([operationId,background])
+}
+
+model AiWork {
+  id String @id
+  content Json
+  updated DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model AiConsent {
+  subject String @id @db.Uuid
+  accountId String @db.Uuid
+  recipients Json
+  revision Int @default(1)
+  granted Boolean
+  updated DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model CreationDraft {
@@ -83,6 +203,8 @@ model CreationDraft {
 }
 
 model GenerationOperation {
+  external Boolean @default(false)
+  redacted          Boolean            @default(false)
   id                String             @id @default(uuid()) @db.Uuid
   accountId         String             @db.Uuid
   requestKey        String             @db.Uuid
@@ -97,6 +219,7 @@ model GenerationOperation {
   leaseUntil        DateTime?          @db.Timestamptz(3)
   completedAt       DateTime?          @db.Timestamptz(3)
   failure           String?
+  aiReason          String?
   account           Account            @relation(fields: [accountId], references: [id], onDelete: Restrict)
   currentDraft      CreationDraft?
   story             Story?
@@ -111,6 +234,9 @@ model GenerationOperation {
   @@unique([resultChapterId, targetStoryId])
   @@unique([id, accountId])
   @@index([status, leaseUntil])
+  @@index([createdAt, id], map: "generation_recent")
+  @@index([completedAt], map: "generation_completed")
+  @@index([accountId, createdAt], map: "generation_account_time")
 }
 
 model ChapterLedger {
@@ -127,9 +253,12 @@ model ChapterLedger {
 
   @@unique([accountId, grantKey])
   @@unique([operationId, kind])
+  @@index([accountId, createdAt, id], map: "ledger_recent")
 }
 
 model Story {
+  hiddenByDeletion  Boolean               @default(false)
+  withdrawnAt       DateTime?             @db.Timestamptz(3)
   id                String                @id @default(uuid()) @db.Uuid
   accountId         String                @db.Uuid
   operationId       String                @unique @db.Uuid
@@ -148,6 +277,8 @@ model Story {
 
   @@unique([operationId, accountId])
   @@unique([id, accountId])
+  @@index([createdAt, id], map: "story_recent")
+  @@index([accountId], map: "account_stories")
 }
 
 enum DictionaryKind {
@@ -259,6 +390,8 @@ model ContinuationDraft {
 }
 
 model Chapter {
+  textVersion Int @default(1)
+  memories AiMemory[]
   id              String               @id @default(uuid()) @db.Uuid
   storyId         String               @db.Uuid
   number          Int
@@ -269,6 +402,15 @@ model Chapter {
 
   @@unique([storyId, number])
   @@unique([id, storyId])
+}
+
+model AiMemory {
+  id String @id @db.Uuid
+  chapterId String @db.Uuid
+  chapter Chapter @relation(fields:[chapterId],references:[id],onDelete:Cascade)
+  textVersion Int
+  facts Json
+  @@unique([chapterId,textVersion])
 }
 
 model RewriteDraft {

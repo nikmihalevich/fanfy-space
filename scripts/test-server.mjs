@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { serverCompose, parseQaPort } from './lib/server-docker.mjs';
 
@@ -37,6 +38,9 @@ try {
   );
   const environment = {
     ...process.env,
+    FNF_AI_MASTER_KEY: '',
+    NODE_OPTIONS: `--import=${new URL('../apps/api/tests/integration/local-only.mjs', import.meta.url).href}`,
+    NEXT_TELEMETRY_DISABLED: '1',
     NODE_ENV: 'test',
     FNF_SERVER_MODE: 'local',
     FNF_DATABASE_URL: `postgresql://fanfy_local:local-only-not-a-secret@127.0.0.1:${port}/fanfy_next_qa`,
@@ -52,7 +56,38 @@ try {
   integration('packages/backend/tests/integration/*.test.mjs');
   const maintenance = 'packages/backend/dist/dictionary/maintenance.js';
   run([maintenance, 'seed'], environment);
-  integration('apps/api/tests/integration/*.test.mjs');
+  // Браузерные сценарии с Next.js и worker почти исчерпывают лимит процесса.
+  // Сохраняем последовательный запуск на одной QA-БД и таймаут для каждого файла.
+  const suites = globSync('apps/api/tests/integration/*.test.mjs', {
+    cwd: root,
+  }).sort();
+  if (!suites.length) throw new Error('Не найдены интеграционные тесты API.');
+  const provider = process.argv.find((arg) =>
+    /^--studio-cost=(openrouter|polza)$/.test(arg),
+  );
+  if (provider) {
+    run(
+      [
+        '--test',
+        '--test-name-pattern=^X11:',
+        'apps/api/tests/integration/first-chapter.test.mjs',
+      ],
+      {
+        ...environment,
+        FNF_COST_PROVIDER: provider.split('=')[1],
+        FNF_EXACT: process.argv.includes('--exact') ? '1' : '',
+      },
+    );
+  } else if (process.argv.includes('--studio-browser')) {
+    run(
+      [
+        '--test',
+        '--test-name-pattern=^R6:',
+        'apps/api/tests/integration/first-chapter.test.mjs',
+      ],
+      { ...environment, FNF_STUDIO_BROWSER: '1' },
+    );
+  } else for (const suite of suites) integration(suite);
   run([maintenance, 'check'], environment);
 } finally {
   // Только уникальный одноразовый проект с tmpfs; dev-том здесь не используется.

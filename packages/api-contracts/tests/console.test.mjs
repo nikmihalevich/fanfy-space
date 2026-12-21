@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  consoleChange,
+  consoleQuery,
+  settingsSchema,
+  templateSchema,
+} from '../dist/admin.js';
+
+test('активность требует конкретного аккаунта, суточный интервал доступен только в мониторинге', () => {
+  const account = crypto.randomUUID();
+  assert.ok(
+    consoleQuery.safeParse({ section: 'activity', account, kind: 'signIn' })
+      .success,
+  );
+  assert.ok(consoleQuery.safeParse({ section: 'monitor', days: 1 }).success);
+  for (const body of [
+    { section: 'activity' },
+    { section: 'activity', account, book: account },
+    { section: 'activity', account, kind: 'invalid' },
+    { section: 'home', days: 1 },
+    { section: 'monitor', days: 14 },
+  ]) {
+    assert.equal(consoleQuery.safeParse(body).success, false);
+  }
+});
+
+test('фильтры пользователей ограничены разделом и проверяют диапазон и адрес', () => {
+  const valid = {
+    section: 'users',
+    email: 'qa@example.invalid',
+    role: 'owner',
+    privacy: 'yes',
+    minBalance: 0,
+    maxBalance: 0,
+  };
+  assert.ok(consoleQuery.safeParse(valid).success);
+  for (const change of [
+    { section: 'books' },
+    { q: '12345678' },
+    { email: 'qa@' },
+    { role: 'other' },
+    { minBalance: 1 },
+    { minBalance: -1 },
+    { maxBalance: 1.5 },
+  ]) {
+    assert.equal(
+      consoleQuery.safeParse({ ...valid, ...change }).success,
+      false,
+    );
+  }
+});
+
+test('удаление требует явного выбора судьбы книг, окончательное — точного подтверждения', () => {
+  const base = {
+    id: crypto.randomUUID(),
+    requestKey: crypto.randomUUID(),
+    revision: 2,
+    reason: 'Проверка',
+  };
+  for (const action of ['archive', 'purge']) {
+    const body = {
+      ...base,
+      action,
+      ...(action === 'purge' ? { confirmation: 'УДАЛИТЬ' } : {}),
+    };
+    for (const keepBooks of [true, false])
+      assert.ok(consoleChange.safeParse({ ...body, keepBooks }).success);
+    for (const keepBooks of [undefined, null, 'false', 0])
+      assert.equal(
+        consoleChange.safeParse({ ...body, keepBooks }).success,
+        false,
+      );
+  }
+  for (const confirmation of [undefined, 'удалить', 'ДА'])
+    assert.equal(
+      consoleChange.safeParse({
+        ...base,
+        action: 'purge',
+        keepBooks: false,
+        confirmation,
+      }).success,
+      false,
+    );
+});
+
+test('консоль: пределы выдачи, безопасные шаблоны и совместимость маршрута', () => {
+  for (const query of [
+    { size: 1000 },
+    { page: -1 },
+    { sort: 'createdAt DESC' },
+    { from: '2026-02-31' },
+  ])
+    assert.equal(
+      consoleQuery.safeParse({ section: 'books', ...query }).success,
+      false,
+    );
+  for (const invalid of [
+    '{{context}}',
+    '{{task}} {{secret}}',
+    '{{task}}' + '.'.repeat(4000),
+  ]) {
+    assert.equal(templateSchema.safeParse(invalid).success, false);
+  }
+  const provider = {
+    id: 'test',
+    enabled: true,
+    environment: 'FNF_AI_TEST',
+    monthlyCents: 0,
+  };
+  const model = {
+    id: 'sample',
+    enabled: true,
+    provider: 'test',
+    context: 200,
+    inputCents: 0,
+    outputCents: 0,
+  };
+  const route = {
+    operation: 'first_chapter',
+    order: ['sample'],
+    temperature: 1,
+    maxTokens: 100,
+    chapters: 1,
+  };
+  const input = { providers: [provider], models: [model], routes: [route] };
+  assert.deepEqual(settingsSchema.parse(input), input);
+  for (const changes of [
+    { providers: [{ ...provider, enabled: false }] },
+    { providers: [{ ...provider, url: 'https://example.invalid' }] },
+    { models: [{ ...model, enabled: false }] },
+    { routes: [{ ...route, maxTokens: 200 }] },
+    { routes: [{ ...route, order: ['sample', 'sample'] }] },
+  ])
+    assert.equal(
+      settingsSchema.safeParse({ ...input, ...changes }).success,
+      false,
+    );
+});

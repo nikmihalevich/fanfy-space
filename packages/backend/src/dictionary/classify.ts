@@ -200,6 +200,8 @@ export async function publishClassifiedStory(
       id: storyId,
       accountId,
       published: false,
+      withdrawnAt: null,
+      account: { deletedAt: null },
       classification: { isNot: null },
     },
     data: { published: true },

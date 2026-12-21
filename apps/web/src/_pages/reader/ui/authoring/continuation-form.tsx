@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import type { AiReason } from '@fanfy/api-contracts/authoring';
 import type { ContinuationDraftModel } from '@/features/continuation-draft';
 import { useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
@@ -14,6 +15,7 @@ export function ContinuationForm({
   available,
   reserved,
   failed,
+  reason,
   reload,
   kind = 'continuation',
   chapterNumber,
@@ -24,6 +26,7 @@ export function ContinuationForm({
   available: number;
   reserved: number;
   failed: boolean;
+  reason?: AiReason;
   reload: () => void;
   kind?: 'continuation' | 'rewrite';
   chapterNumber: number;
@@ -65,7 +68,7 @@ export function ContinuationForm({
           </Button>
         )}
       </header>
-      {failed && <Notice role="status">{t('failed')}</Notice>}
+      {failed && <Notice role="status">{t(reason ?? 'failed')}</Notice>}
       {!model.storage && <Notice role="alert">{t('storage')}</Notice>}
       {model.backup && !blocked && (
         <Notice>
@@ -131,12 +134,18 @@ export function ContinuationForm({
       </p>
       <div className="flex flex-wrap gap-3">
         {model.pendingStart && !model.launching ? (
-          <Button
-            disabled={model.busy || !model.storage}
-            onClick={() => void model.start()}
-          >
-            {t('check')}
-          </Button>
+          <>
+            <Button disabled={model.busy} onClick={reload}>
+              {t('check')}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={model.busy || !model.storage}
+              onClick={() => void model.start()}
+            >
+              {t('retryStart')}
+            </Button>
+          </>
         ) : (
           <Button
             disabled={

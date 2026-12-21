@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   draftSchema,
+  consentView,
   emptyCreationInput,
   operationSchema,
   readyCreationInputSchema,
@@ -409,8 +410,6 @@ export function useCreationWorkspace(
           },
         };
     if (!pending) return;
-    showPending(pending);
-    if (!persist()) return;
     state.acting = true;
     setBusy(true);
     const epoch = state.epoch;
@@ -420,6 +419,41 @@ export function useCreationWorkspace(
       state.epoch === epoch &&
       state.workspace?.accountId === accountId;
     try {
+      if (state.workspace.aiRequired && !retry) {
+        const view = await creationRequest(
+          `consent/?id=${pending.body.draftId}`,
+          consentView,
+        );
+        if (!hasAccess()) return;
+        const { subject, recipients, revision } = view;
+        if (subject !== pending.body.draftId) {
+          setMessage(
+            'Книга уже создана. Обновите состояние перед новым запуском.',
+          );
+          return;
+        }
+        if (!recipients) {
+          setMessage('Генерация временно недоступна.');
+          return;
+        }
+        if (!view.granted) {
+          const { text, memory } = recipients;
+          if (
+            !window.confirm(
+              `Разрешить передачу данных этой книги, даже если она приватная?\nТекст: ${text.provider} → ${text.model}.\nПродолжение и переписывание: ${[recipients.continuation, recipients.rewrite].map((r) => (r ? `${r.provider} → ${r.model}` : 'не настроено')).join('; ')}.\nПамять после каждой главы: ${memory.provider} → ${memory.model}.\nАгрегаторы передают поставщикам моделей анкету, метки, главы, пожелания и память для генерации и актуализации фактов. Согласие на будущие отправки можно отозвать в книге.`,
+            )
+          )
+            return;
+          await creationRequest('save-consent/', consentView, {
+            method: 'PUT',
+            body: { subject, recipients, revision, granted: true },
+            csrf: state.csrf,
+          });
+          if (!hasAccess()) return;
+        }
+      }
+      showPending(pending);
+      if (!persist()) return;
       const operation = await creationRequest('start/', operationSchema, {
         method: 'POST',
         body: pending.body,
@@ -442,6 +476,14 @@ export function useCreationWorkspace(
         await refresh();
         if (!hasAccess()) return;
         const reasons: Record<string, string> = {
+          AI_CONTEXT:
+            'Не удалось собрать контекст главы. Проверьте объём анкеты или обратитесь в поддержку. Глава не списана.',
+          AI_MODEL:
+            'Модель недоступна. Обратитесь в поддержку. Глава не списана.',
+          AI_PAUSED:
+            'Генерация приостановлена. Дождитесь возобновления. Глава не списана.',
+          AI_CONSENT:
+            'Обновите страницу и проверьте согласие на получателей. Глава не списана.',
           INSUFFICIENT_BALANCE:
             'Недостаточно глав баланса. Покупки пока не подключены.',
           GENERATION_ACTIVE:
@@ -450,8 +492,9 @@ export function useCreationWorkspace(
             'Форму изменили в другом браузере. Локальный ввод сохранён отдельно; загрузите актуальную серверную версию.',
           AUTHENTICATION_REQUIRED:
             'Сессия истекла. Войдите заново; серверный ввод и операция сохраняются.',
-          ACTION_FORBIDDEN:
-            'Недостаточно прав для выбранных параметров публикации. Обновите состояние.',
+          ACTION_FORBIDDEN: state.workspace?.aiRequired
+            ? 'Генерация временно недоступна или изменились получатели. Обновите состояние.'
+            : 'Недостаточно прав для выбранных параметров публикации. Обновите состояние.',
         };
         setMessage(
           reasons[error.code] ??
@@ -506,7 +549,43 @@ export function useCreationWorkspace(
     }
   }
 
+  async function revokeConsent() {
+    const state = current.current,
+      subject = state.workspace?.draft?.id;
+    if (
+      !subject ||
+      !state.workspace?.aiRequired ||
+      !window.confirm(
+        'Запретить будущие отправки для текста и памяти этого черновика и созданной из него книги?',
+      )
+    )
+      return;
+    try {
+      const { revision, subject: target } = await creationRequest(
+        `consent/?id=${subject}`,
+        consentView,
+      );
+      if (subject !== current.current.workspace?.draft?.id) return;
+      const result = await creationRequest('save-consent/', consentView, {
+        method: 'PUT',
+        csrf: state.csrf,
+        body: { subject: target, revision, recipients: null, granted: false },
+      });
+      if (result.granted || result.revision !== revision + 1) throw new Error();
+      setMessage(
+        (result.subject === subject
+          ? 'Согласие отозвано.'
+          : 'Согласие для созданной книги отозвано.') +
+          ' Уже отправленный запрос может завершиться.',
+      );
+    } catch {
+      setMessage(
+        'Отзыв не подтверждён. Откройте книгу в «Моих историях» и повторите отзыв.',
+      );
+    }
+  }
   return {
+    revokeConsent,
     contentRef,
     reservedHeight:
       visible || anonymous || message ? undefined : reservedHeight,

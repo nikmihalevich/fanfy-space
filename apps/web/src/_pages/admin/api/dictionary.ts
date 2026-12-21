@@ -1,5 +1,6 @@
 import {
-  adminDataSchema,
+  dictionaryPage,
+  type DictionaryPageQuery,
   impactSchema,
   receiptSchema,
   type AdminCommand,
@@ -9,13 +10,16 @@ import { authoringRequest } from '@/shared/api';
 
 export async function loadDictionary(
   signal: AbortSignal,
-  session: { account: { id: string } },
+  session: { actor: string; csrf: string },
+  body: DictionaryPageQuery,
 ) {
-  const data = await authoringRequest('dictionary/', adminDataSchema, {
+  const data = await authoringRequest('dictionary-page/', dictionaryPage, {
     signal,
+    method: 'POST',
+    csrf: session.csrf,
+    body,
   });
-  if (data.accountId !== session.account.id)
-    throw new Error('Сессия изменилась');
+  if (data.accountId !== session.actor) throw new Error('Сессия изменилась');
   return data;
 }
 

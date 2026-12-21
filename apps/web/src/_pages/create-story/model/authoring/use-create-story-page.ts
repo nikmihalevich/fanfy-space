@@ -51,9 +51,12 @@ export function useCreateStoryPage() {
     } as const;
   }
   const { operation } = workspace;
+  const revoke =
+    workspace.aiRequired && workspace.draft ? model.revokeConsent : undefined;
   if (operation && operation.status !== 'failed') {
     return {
       kind: 'operation',
+      revoke,
       layout,
       card: {
         title: model.input.title,
@@ -67,6 +70,7 @@ export function useCreateStoryPage() {
   }
   return {
     kind: 'form',
+    revoke,
     layout,
     form: {
       input: model.input,
@@ -82,7 +86,26 @@ export function useCreateStoryPage() {
       availableChapters: workspace.balance.availableChapters,
       canCreatePrivateStories: workspace.canCreatePrivateStories,
       notices: {
-        message: model.message,
+        message:
+          model.message ||
+          (operation?.aiReason
+            ? {
+                AI_TRUNCATED:
+                  'Ответ обрезан: достигнут лимит длины. Обратитесь в поддержку.',
+                AI_EMPTY:
+                  'Модель вернула пустой ответ. Обратитесь в поддержку.',
+                AI_REFUSED: 'Модель отклонила запрос. Пересмотрите анкету.',
+                AI_CONTEXT:
+                  'Не удалось собрать контекст главы. Проверьте объём анкеты или обратитесь в поддержку.',
+                AI_MODEL: 'Модель недоступна. Обратитесь в поддержку.',
+                AI_PAUSED: 'Генерация приостановлена. Дождитесь возобновления.',
+                AI_CONSENT: 'Проверьте получателей и подтвердите согласие.',
+                AI_PREPARATION:
+                  'Достигнут лимит подготовки. Обратитесь в поддержку.',
+                AI_UNKNOWN:
+                  'Исход запроса неизвестен. Не повторяйте запрос, обратитесь в поддержку.',
+              }[operation.aiReason]
+            : model.message),
         generationFailed: operation?.status === 'failed',
         hasBackup: Boolean(model.backup),
         restoreBackup: model.restoreBackup,

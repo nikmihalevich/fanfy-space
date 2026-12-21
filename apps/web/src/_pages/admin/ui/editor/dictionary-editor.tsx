@@ -6,8 +6,11 @@ import {
 import { title, type Entry } from '../../model/items';
 import { EntryForm } from './entry-form';
 import { TargetPicker } from './target-picker';
+import type { Access } from '../../model/use-dictionary-page';
 
-export function DictionaryEditor(props: EditorOptions & { entries: Entry[] }) {
+export function DictionaryEditor(
+  props: EditorOptions & { entries: Entry[]; access?: Access },
+) {
   const { item, entries } = props;
   const { busy, error, retry, save, reject, picker } =
     useDictionaryEditor(props);
@@ -26,7 +29,12 @@ export function DictionaryEditor(props: EditorOptions & { entries: Entry[] }) {
       </header>
       <fieldset disabled={busy || !!retry} className="min-w-0 space-y-5">
         <EntryForm item={item} save={save} reject={reject} />
-        <TargetPicker item={item} entries={entries} {...picker} />
+        <TargetPicker
+          item={item}
+          entries={entries}
+          access={props.access}
+          {...picker}
+        />
       </fieldset>
       {busy && <p role="status">Обрабатываем запрос…</p>}
       {error && <p role="alert">{error}</p>}

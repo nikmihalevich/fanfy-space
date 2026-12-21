@@ -8,13 +8,24 @@ import {
 } from '@nestjs/common';
 import {
   adminCommandSchema,
+  consoleChange,
+  consoleQuery,
   adminDataSchema,
+  dictionaryPage,
+  dictionaryPageQuery,
   previewSchema,
+  studioCommand,
 } from '@fanfy/api-contracts/admin';
+import { studioUpdate, maintain } from '../ai/studio.js';
+import { FirstChapterProcessor } from '../authoring/first-chapter-processor.js';
+import { recover } from '../ai/calls.js';
 import { hashSecret } from '../accounts/session-secrets.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { InfrastructureService } from '../infrastructure/infrastructure.service.js';
 import { applyCommand, inspectMerge } from './dictionary.js';
+import { queryConsole } from './queries.js';
+import { applyChange } from './changes.js';
+import { searchKey } from '../dictionary/matching.js';
 
 async function authorize(tx: Prisma.TransactionClient, secret: string) {
   const [account] = await tx.$queryRaw<{ id: string }[]>`
@@ -26,33 +37,136 @@ async function authorize(tx: Prisma.TransactionClient, secret: string) {
   const access = await tx.accountAccess.findUnique({
     where: { accountId: account.id },
   });
-  if (access?.role !== 'admin') throw new ForbiddenException();
-  return account.id;
+  if (access?.role !== 'admin' && access?.role !== 'owner')
+    throw new ForbiddenException();
+  return { id: account.id, owner: access.role === 'owner' };
 }
 
 @Injectable()
 export class AdminService {
+  private timers: NodeJS.Timeout[] = [];
+  onModuleInit() {
+    const db = this.infrastructure.database;
+    const processor = new FirstChapterProcessor(
+      this.infrastructure,
+      async () => {
+        throw new Error('В API нет генератора глав.');
+      },
+    );
+    this.timers = [
+      setInterval(
+        () =>
+          void recover(db)
+            .then(() => processor.recoverClosed())
+            .catch(() => undefined),
+        5000,
+      ),
+      setInterval(() => void maintain(db).catch(() => undefined), 60000),
+    ];
+  }
+  onModuleDestroy() {
+    this.timers.forEach(clearInterval);
+  }
   constructor(
     @Inject(InfrastructureService)
     private readonly infrastructure: InfrastructureService,
   ) {}
 
-  list(secret: string) {
+  query(secret: string, body: unknown, version: string) {
     return this.infrastructure.database.$transaction(
       async (tx) => {
-        const accountId = await authorize(tx, secret);
-        const proposals = await tx.tagProposal.findMany({
-          where: { status: { in: ['pending', 'rejected'] } },
-          orderBy: { text: 'asc' },
-          select: { id: true, revision: true, text: true, status: true },
-        });
-        const rows = await tx.dictionaryEntry.findMany({
-          where: { mergedIntoId: null },
-          orderBy: { slug: 'asc' },
-          include: { names: { orderBy: { text: 'asc' } } },
-        });
-        const entries = rows.map(
-          ({ id, kind, slug, revision, publicCount, names }) => ({
+        const actor = await authorize(tx, secret);
+        const parsed = consoleQuery.safeParse(body);
+        if (!parsed.success) throw new UnprocessableEntityException();
+        return queryConsole(tx, actor, parsed.data, version);
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  update(secret: string, body: unknown) {
+    const studio = studioCommand.safeParse(body);
+    if (studio.success)
+      return studioUpdate(
+        this.infrastructure.database,
+        (tx) => authorize(tx, secret),
+        studio.data,
+      );
+    return this.infrastructure.database.$transaction(async (tx) => {
+      // Берём блокировку до FOR SHARE: при изменении своего аккаунта
+      // параллельный запрос иначе помешает переходу к FOR UPDATE.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(3102,2)`;
+      const actor = await authorize(tx, secret);
+      const parsed = consoleChange.safeParse(body);
+      if (!parsed.success) throw new UnprocessableEntityException();
+      if (!actor.owner && !('id' in parsed.data))
+        throw new ForbiddenException();
+      return applyChange(tx, actor, parsed.data);
+    });
+  }
+
+  list(secret: string, request?: { body: unknown }) {
+    return this.infrastructure.database.$transaction(
+      async (tx) => {
+        const { id: accountId } = await authorize(tx, secret);
+        // Старый контракт требует полный снимок: частичный список дал бы ложное
+        // отсутствие совпадений при привязке или объединении.
+        const parsed = request && dictionaryPageQuery.safeParse(request.body);
+        if (parsed && !parsed.success) throw new UnprocessableEntityException();
+        const page = parsed?.data;
+        const snapshotLimit = page ? 30 : 5000;
+        const skip = page ? (page.page - 1) * snapshotLimit : 0;
+        const section = page?.section;
+        const term = searchKey(page?.search ?? '');
+        const proposalIds =
+          page && term && (section === 'pending' || section === 'rejected')
+            ? await tx.$queryRaw<
+                { id: string }[]
+              >`SELECT id FROM "TagProposal" WHERE status=${section} AND strpos(replace("exactKey",'ё','е'),${term})>0 ORDER BY text,id LIMIT 31 OFFSET ${skip}`
+            : null;
+        const proposals =
+          section === 'tag' || section === 'fandom'
+            ? []
+            : await tx.tagProposal.findMany({
+                take: snapshotLimit + 1,
+                skip: proposalIds ? 0 : skip,
+                where: {
+                  status: section ?? { in: ['pending', 'rejected'] },
+                  ...(proposalIds
+                    ? { id: { in: proposalIds.map((p) => p.id) } }
+                    : {}),
+                },
+                orderBy: [{ text: 'asc' }, { id: 'asc' }],
+                select: { id: true, revision: true, text: true, status: true },
+              });
+        const termFilter = { contains: term.replace(/[\\_%]/g, '\\$&') };
+        const rows =
+          section === 'pending' || section === 'rejected'
+            ? []
+            : await tx.dictionaryEntry.findMany({
+                take: snapshotLimit + 1,
+                skip,
+                where: {
+                  mergedIntoId: null,
+                  ...(section ? { kind: section } : {}),
+                  ...(term
+                    ? {
+                        OR: [
+                          { slug: termFilter },
+                          { names: { some: { searchKey: termFilter } } },
+                        ],
+                      }
+                    : {}),
+                },
+                orderBy: [{ slug: 'asc' }, { id: 'asc' }],
+                include: { names: { orderBy: { text: 'asc' } } },
+              });
+        const more =
+          rows.length > snapshotLimit || proposals.length > snapshotLimit;
+        if (!page && more) throw new UnprocessableEntityException();
+        const entries = rows
+          .slice(0, snapshotLimit)
+          .map(({ id, kind, slug, revision, publicCount, names }) => ({
             id,
             kind,
             slug,
@@ -63,9 +177,15 @@ export class AdminService {
             translations: Object.fromEntries(
               names.filter((n) => n.locale).map((n) => [n.locale, n.text]),
             ),
-          }),
-        );
-        return adminDataSchema.parse({ accountId, proposals, entries });
+          }));
+        return page
+          ? dictionaryPage.parse({
+              accountId,
+              proposals: proposals.slice(0, snapshotLimit),
+              entries,
+              more,
+            })
+          : adminDataSchema.parse({ accountId, proposals, entries });
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -86,7 +206,7 @@ export class AdminService {
   change(secret: string, body: unknown) {
     return this.infrastructure.database.$transaction(
       async (tx) => {
-        const actorId = await authorize(tx, secret);
+        const { id: actorId } = await authorize(tx, secret);
         const parsed = adminCommandSchema.safeParse(body);
         if (!parsed.success) throw new UnprocessableEntityException();
         const c = parsed.data;
