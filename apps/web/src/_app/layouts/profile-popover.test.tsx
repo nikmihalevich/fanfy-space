@@ -36,6 +36,7 @@ test('гостевая панель не выдумывает сессию и н
   const panel = await open();
   await panel.findByText('Вы ещё не вошли');
   expect(panel.getByRole('button', { name: 'Войти' })).toBeDisabled();
+  expect(panel.queryByRole('link', { name: 'Админ-панель' })).toBeNull();
   expect(panel.queryByRole('combobox')).toBeNull();
   expect(panel.queryByText('Пополнить')).toBeNull();
 });
@@ -85,6 +86,27 @@ test('Google заменяет тестовый вход и позволяет п
     expect.objectContaining({ method: 'POST' }),
   );
 });
+test('ссылка на админ-панель доступна только с разрешением из сессии', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      Response.json(
+        url.includes('/session/')
+          ? {
+              ...session,
+              account: { ...session.account, canAccessAdmin: true },
+            }
+          : workspace,
+      ),
+    ),
+  );
+  render(<ProfilePopover />);
+  const panel = await open();
+  const link = await panel.findByRole('link', { name: 'Админ-панель' });
+  expect(link).toHaveAttribute('href', expect.stringMatching(/^\/admin\/?$/));
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+});
 test('настоящий баланс и выход текущей сессии с CSRF, без демонстрационного пользователя', async () => {
   let signedIn = true;
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
@@ -110,6 +132,7 @@ test('настоящий баланс и выход текущей сессии 
   render(<ProfilePopover />);
   const panel = await open();
   expect(await panel.findByText('7', { exact: true })).toBeVisible();
+  expect(panel.queryByRole('link', { name: 'Админ-панель' })).toBeNull();
   expect(panel.getByText('user@example.org')).toBeVisible();
   expect(panel.queryByText('1', { exact: true })).toBeNull();
   expect(panel.queryByText('Тестовый автор')).toBeNull();

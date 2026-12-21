@@ -16,6 +16,12 @@ export const profileCopy = {
     'Entre para salvar histórias na sua conta.',
   ],
   signIn: ['Войти', 'Sign in', 'Iniciar sesión', 'Entrar'],
+  adminPanel: [
+    'Админ-панель',
+    'Admin panel',
+    'Panel de administración',
+    'Painel administrativo',
+  ],
   signOut: ['Выйти', 'Sign out', 'Cerrar sesión', 'Sair'],
   remaining: [
     'Осталось глав',

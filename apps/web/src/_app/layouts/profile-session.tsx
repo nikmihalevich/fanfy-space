@@ -1,6 +1,6 @@
 'use client';
 
-import { LogIn, LogOut, BookOpen } from 'lucide-react';
+import { LogIn, LogOut, BookOpen, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { workspaceSchema } from '@fanfy/api-contracts/authoring';
@@ -124,6 +124,18 @@ export function ProfileSession({ close }: { close: () => void }) {
         <BookOpen aria-hidden="true" className="size-4" />
         {c('myStories')}
       </Link>
+      {resource.session.account.canAccessAdmin && (
+        <Link
+          href="/admin/"
+          target="_blank"
+          rel="noopener noreferrer"
+          prefetch={false}
+          className={buttonVariants({ variant: 'outline' })}
+        >
+          <ShieldCheck aria-hidden="true" className="size-4" />
+          {t('adminPanel')}
+        </Link>
+      )}
       <Separator decorative />
       <Button
         variant="ghost"

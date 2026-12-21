@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const accountSchema = z.strictObject({
   id: z.uuid(),
   email: z.string().max(320).optional(),
+  canAccessAdmin: z.literal(true).optional(),
 });
 export const googleStartSchema = z.strictObject({
   returnTo: z.string().max(2048),
