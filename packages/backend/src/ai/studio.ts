@@ -281,12 +281,19 @@ async function reconcile(db: PrismaClient) {
       AND c.checks<3 AND p.sealed IS NOT NULL AND NOT p.removing
       AND coalesce(c."checkedCost",c.ended)<=clock_timestamp()-
         CASE c.checks WHEN 0 THEN interval '1 minute' WHEN 1 THEN interval '5 minutes' ELSE interval '1 hour' END
-      ORDER BY c.ended LIMIT 8`;
+      ORDER BY coalesce(c."checkedCost",c.ended), c.id LIMIT 8`;
     const jobs = [];
     for (const row of rows) {
       const key = unlock(row.provider, row.sealed);
       const external = expenseReference(row);
-      if (!key || !external) continue;
+      if (!key || !external) {
+        // Вернуть в конец очереди без списания попытки: запроса к провайдеру не было.
+        await tx.aiCall.update({
+          where: { id: row.id },
+          data: { checkedCost: new Date() },
+        });
+        continue;
+      }
       const [attempt] = await tx.$queryRaw<
         { checkedCost: Date }[]
       >`UPDATE "AiCall" SET checks=checks+1,"checkedCost"=clock_timestamp() WHERE id=${row.id}::uuid RETURNING "checkedCost"`;

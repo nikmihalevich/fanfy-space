@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { ConsoleChange } from '@fanfy/api-contracts/admin';
+import { lock as lockAi } from '../ai/calls.js';
 import type { Account, Prisma } from '../generated/prisma/client.js';
 
 type Tx = Prisma.TransactionClient;
@@ -79,6 +80,8 @@ export async function removeAccount(
     throw new ConflictException();
   const { id } = user;
   const where = { accountId: id };
+  // Как при сохранении первой главы: сначала AI, затем словарь.
+  await lockAi(tx);
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(3102,1)`;
   const now = new Date();
   await tx.account.update({
@@ -97,7 +100,6 @@ export async function removeAccount(
     },
   });
   await tx.devLoginTicket.deleteMany({ where });
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(3102,3)`;
   await tx.$executeRaw`UPDATE "AiCall" SET status='cancelled',ended=now(),error='Книга недоступна.' WHERE status='queued' AND "storyId" IN (SELECT id FROM "Story" WHERE "accountId"=${id}::uuid)`;
   if (purge)
     await tx.aiMemory.deleteMany({ where: { chapter: { story: where } } });

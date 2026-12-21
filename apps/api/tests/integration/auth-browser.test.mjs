@@ -796,7 +796,9 @@ test(
       await user.fill('QA {{tit');
       await user.press('Enter');
       await expect(user).toHaveValue('QA {{title}}');
-      await expect(page.getByText(/^Сохранено \d/)).toBeVisible({
+      await expect(
+        page.getByRole('status').filter({ hasText: /Сохранено \d/ }),
+      ).toBeVisible({
         timeout: 8000,
       });
       await page

@@ -66,7 +66,12 @@ export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
     }
     if (p.sealed && !p.removing) connected.add(p.id);
     const money = await usage(tx, p.id);
-    const percent = p.monthly ? Number((money.total * 100n) / p.monthly) : 0;
+    const percent = p.monthly
+      ? Math.min(
+          Number.MAX_SAFE_INTEGER,
+          Number((money.total * 100n) / p.monthly),
+        )
+      : 0;
     if (percent >= 80)
       aiWarnings.push(
         `${name}: ${percent >= 100 ? 'лимит исчерпан' : percent >= 95 ? 'критический расход' : 'предупреждение'} · ${percent}%`,
@@ -178,7 +183,8 @@ export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
       messages: details,
       result: details,
     },
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    // Обе записи цикла имеют время одной транзакции. Первой открываем главу.
+    orderBy: [{ createdAt: 'desc' }, { background: 'asc' }, { id: 'desc' }],
     take: testing ? 21 : 50,
     skip: testing && !details ? (q.historyPage ?? 0) * 20 : 0,
   });

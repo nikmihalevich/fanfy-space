@@ -4,6 +4,8 @@ import { version } from '../../package.json';
 
 const config: NextConfig = {
   trailingSlash: true,
+  // В QA плавающий значок Next.js перекрывает кнопки на узком экране.
+  devIndicators: process.env.FNF_AUTH_TEST_SERVER === '1' ? false : undefined,
   poweredByHeader: false,
   // В строке запроса может быть ещё не опубликованное название.
   logging: {
