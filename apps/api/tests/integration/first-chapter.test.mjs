@@ -1066,7 +1066,56 @@ test('AI: версии, песочница, согласие, резерв па�
     return receipt.requestKey;
   }
   const provider = 'polza';
-  await send({ type: 'connect', provider, key: `qa-${randomUUID()}` });
+  await t.test(
+    'Polza: предупреждение не блокирует каталог, неполный ответ не заменяет снимок',
+    async () => {
+      const inspect = async (command) =>
+        request('change', {
+          action: 'studio',
+          revision: (await state()).revision,
+          requestKey: randomUUID(),
+          command,
+        });
+      const sync = { type: 'sync', provider };
+      mock.extraModels = [
+        {
+          id: 'demo/empty',
+          architecture: { input_modalities: [], output_modalities: [] },
+        },
+      ];
+      const connected = await inspect({
+        type: 'connect',
+        provider,
+        key: `qa-${randomUUID()}`,
+      });
+      assert.equal(connected.skippedModels, 1);
+      assert.equal(connected.issue, undefined);
+      const snapshot = await state();
+      const current = snapshot.providers.find((p) => p.id === provider);
+      assert.ok(current.synced);
+      assert.equal(current.issue, null);
+      assert.deepEqual(
+        snapshot.models
+          .filter((m) => m.provider === provider && m.available)
+          .map((m) => m.remote),
+        [mock.remote],
+      );
+      mock.partial = true;
+      assert.match((await inspect(sync)).issue, /не полностью/);
+      const saved = await state();
+      assert.equal(
+        saved.providers.find((p) => p.id === provider).synced,
+        current.synced,
+      );
+      assert.deepEqual(saved.models, snapshot.models);
+      mock.partial = false;
+      assert.equal((await inspect(sync)).skippedModels, 1);
+      mock.extraModels = [];
+      const clean = await inspect(sync);
+      assert.equal(clean.issue, undefined);
+      assert.equal(clean.skippedModels, undefined);
+    },
+  );
   await send({
     type: 'limits',
     provider,
