@@ -7,7 +7,10 @@ import { changeRole } from './change-role.js';
 
 async function run() {
   const [action, accountId] = z
-    .tuple([z.enum(['grant', 'revoke', 'owner']), z.uuid().toLowerCase()])
+    .tuple([
+      z.enum(['grant', 'revoke', 'owner', 'revokeOwner']),
+      z.uuid().toLowerCase(),
+    ])
     .parse(process.argv.slice(2));
   const db = createDatabase(readServerConfiguration().databaseUrl);
   try {

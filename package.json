@@ -1,6 +1,6 @@
 {
   "name": "fanfy",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,6 +16,7 @@
     "stage:seed": "node packages/backend/dist/stage/command.js seed",
     "stage:login": "node packages/backend/dist/stage/command.js login",
     "stage:grant": "node packages/backend/dist/stage/command.js grant",
+    "admin:revoke-owner": "node --env-file-if-exists=.env.server.local packages/backend/dist/admin/role-command.js revokeOwner",
     "admin:owner": "node --env-file-if-exists=.env.server.local packages/backend/dist/admin/role-command.js owner",
     "admin:grant": "node --env-file-if-exists=.env.server.local packages/backend/dist/admin/role-command.js grant",
     "admin:revoke": "node --env-file-if-exists=.env.server.local packages/backend/dist/admin/role-command.js revoke",

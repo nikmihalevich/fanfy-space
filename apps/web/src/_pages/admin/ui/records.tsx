@@ -161,6 +161,7 @@ function Filters({ query: q }: { query: ConsoleQuery }) {
                     'promote',
                     'demote',
                     'owner',
+                    'revokeOwner',
                     'grant',
                     'revoke',
                     'approve',
@@ -254,6 +255,7 @@ function value(
                     'promote',
                     'demote',
                     'owner',
+                    'revokeOwner',
                   ].includes(r.kind ?? '')
                 ? 'users'
                 : null
@@ -315,7 +317,7 @@ function Card({
             <a href={`/stories/${r.id}/`} className={anchor}>
               {t('read')}
             </a>
-            {(!r.owner || context.data.actorOwner) && (
+            {(!r.owner || r.accountId === context.data.actor) && (
               <Action
                 action="withdraw"
                 context={context}
@@ -507,7 +509,7 @@ export function Records(
                               </span>
                               <span className="text-xs font-medium underline-offset-4 group-hover:underline group-focus-visible:underline">
                                 {t(
-                                  r.owner && !data.actorOwner
+                                  r.owner && r.id !== data.actor
                                     ? 'openCard'
                                     : 'manage',
                                 )}

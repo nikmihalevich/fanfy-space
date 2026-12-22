@@ -13,6 +13,6 @@ export const activity = Prisma.sql`
     FROM "GenerationOperation" g LEFT JOIN "Story" s ON s."operationId"=g.id WHERE g."completedAt" IS NOT NULL
   UNION ALL SELECT id,"createdAt","accountId",'ledger',kind,NULL,"operationId",NULL,"availableDelta","reservedDelta" FROM "ChapterLedger"
   UNION ALL SELECT id,"createdAt","targetId",'audit',action,NULL,NULL,NULL,NULL,NULL FROM "AdminAction"
-    WHERE action IN ('block','unblock','adjust','promote','demote','archive','purge','restore','revokeSessions','allow','deny','grant','revoke','owner')
+    WHERE action IN ('block','unblock','adjust','promote','demote','archive','purge','restore','revokeSessions','allow','deny','grant','revoke','owner','revokeOwner')
   UNION ALL SELECT a.id,a."createdAt",s."accountId",'audit',a.action,NULL,NULL,s.id,NULL,NULL
     FROM "AdminAction" a JOIN "Story" s ON s.id=a."targetId" WHERE a.action='withdraw'`;

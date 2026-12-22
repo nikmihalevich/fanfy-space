@@ -313,7 +313,7 @@ test('консоль: поиск по видимому ID, подтверждё�
   assert.ok((await query('search', { q })).rows.some((r) => r.id === actor.id));
 });
 
-test('консоль: единственный владелец, управление ролями, защита владельца и свои сеансы', async () => {
+test('консоль: равноправные владельцы, управление ролями, защита владельца и свои сеансы', async () => {
   const { db, actor, update, query, secret, request } = await consoleFixture();
   const f = await fixture(3, { title: `Owner-${randomUUID()}` });
   const { operation } = await authoring.start(f.secret, randomUUID(), f.body);
@@ -327,7 +327,11 @@ test('консоль: единственный владелец, управле�
     ).status;
   assert.equal(role('grant', id), 0);
   assert.equal(role('owner', id), 0);
-  assert.equal(role('owner', actor.id), 1);
+  assert.equal(role('revokeOwner', id), 1);
+  const second = await consoleFixture();
+  const otherId = second.actor.id;
+  assert.equal(role('owner', otherId), 0);
+  assert.equal(await sessions.current(second.secret), null);
   assert.equal(role('revoke', id), 1);
   const { secret: key } = await db.$transaction((tx) => sessions.issue(tx, id));
   const owner = (body, status = 200) =>
@@ -352,6 +356,27 @@ test('консоль: единственный владелец, управле�
   const book = (await query('books', { account: id })).rows[0];
   const withdraw = { action: 'withdraw', id: book.id, revision: book.revision };
   await update(withdraw, 403);
+  const { secret: otherKey } = await db.$transaction((tx) =>
+    sessions.issue(tx, otherId),
+  );
+  const other = (body) =>
+    request(
+      'change',
+      { reason: 'Проверка', requestKey: randomUUID(), ...body },
+      403,
+      otherKey,
+    );
+  assert.equal(
+    (await request('query', { section: 'users' }, 200, otherKey)).actorOwner,
+    true,
+  );
+  const otherRevision = (await row(otherId)).revision;
+  for (const action of ['demote', 'block', 'revokeSessions']) {
+    await other({ action, id, revision });
+    await owner({ action, id: otherId, revision: otherRevision }, 403);
+  }
+  await other({ action: 'archive', id, revision, keepBooks: true });
+  await other(withdraw);
   await owner(withdraw);
   const credit = {
     action: 'adjust',
@@ -393,8 +418,43 @@ test('консоль: единственный владелец, управле�
   );
   await owner({ action: 'revokeSessions', id, revision: revision + 1 });
   assert.equal(await sessions.current(key), null);
-  await db.accountAccess.update({
-    where: { accountId: id },
+  const fresh = await db.$transaction((tx) => sessions.issue(tx, id));
+  const results = await Promise.all(
+    [id, otherId].map(async (target) => {
+      const child = spawn(
+        process.execPath,
+        ['packages/backend/dist/admin/role-command.js', 'revokeOwner', target],
+        { timeout: 15000 },
+      );
+      const [code] = await once(child, 'exit');
+      return code;
+    }),
+  );
+  assert.deepEqual([...results].sort(), [0, 1]);
+  const removed = results[0] === 0 ? id : otherId;
+  const remaining = removed === id ? otherId : id;
+  assert.equal(
+    await sessions.current(removed === id ? fresh.secret : otherKey),
+    null,
+  );
+  assert.ok(await sessions.current(remaining === id ? fresh.secret : otherKey));
+  assert.equal(
+    (await peer.query('users', { id: removed })).rows[0].admin,
+    true,
+  );
+  assert.equal(
+    (await peer.query('users', { id: remaining })).rows[0].owner,
+    true,
+  );
+  assert.equal(role('revokeOwner', remaining), 1);
+  assert.equal(
+    await db.adminAction.count({
+      where: { action: 'revokeOwner', targetId: removed, actorId: null },
+    }),
+    1,
+  );
+  await db.accountAccess.updateMany({
+    where: { accountId: { in: [id, otherId] } },
     data: { role: 'user' },
   });
 });
