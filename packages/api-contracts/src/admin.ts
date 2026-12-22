@@ -18,12 +18,16 @@ export type {
   ModelInfo,
 } from './studio.js';
 import {
+  revealRequest,
+  revealResult,
   consoleQuery,
   consoleResult,
   consoleChange,
   consoleReceipt,
 } from './console.js';
 export {
+  revealRequest,
+  revealResult,
   consoleQuery,
   consoleResult,
   consoleChange,
@@ -145,6 +149,7 @@ export function adminOpenApiPaths() {
   });
   return {
     '/api/admin/query': { post: operation(consoleResult, consoleQuery) },
+    '/api/admin/reveal': { post: operation(revealResult, revealRequest) },
     '/api/admin/change': {
       post: operation(consoleReceipt, z.union([consoleChange, studioCommand])),
     },

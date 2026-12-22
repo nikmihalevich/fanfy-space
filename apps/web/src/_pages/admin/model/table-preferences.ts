@@ -10,7 +10,7 @@ function read(section: string, field: string) {
 
 export function remember(
   section: string,
-  field: 'size' | 'hidden',
+  field: 'size' | 'hidden' | 'mask',
   value: string,
 ) {
   try {
@@ -18,6 +18,9 @@ export function remember(
   } catch {
     // При запрете хранения настройки остаются в текущей таблице.
   }
+}
+export function privateMode(actor: string) {
+  return read(actor, 'mask') === '1';
 }
 
 export function pageSize(section: string) {

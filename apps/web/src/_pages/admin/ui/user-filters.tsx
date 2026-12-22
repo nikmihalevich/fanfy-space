@@ -1,6 +1,8 @@
 import { startTransition, useState, type ReactNode } from 'react';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
-import { consoleQuery, type ConsoleQuery } from '@fanfy/api-contracts/admin';
+import type { ConsoleQuery } from '@fanfy/api-contracts/admin';
+import { userSearch } from '../model/user-search';
+import { usePeople } from './person';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { label, t } from '../config/labels';
@@ -11,7 +13,10 @@ type Props = { query: ConsoleQuery; searchEmail: (value: string) => void };
 const emptyBalance = { minBalance: '', maxBalance: '' };
 
 function Lookup({ query, searchEmail }: Props) {
-  const [term, setTerm] = useState(query.email ?? query.q ?? '');
+  const { masked, data } = usePeople();
+  const [term, setTerm] = useState(
+    (!masked && (query.email ?? query.fragment)) || query.q || '',
+  );
   const [invalid, setInvalid] = useState(false);
   return (
     <form
@@ -21,19 +26,14 @@ function Lookup({ query, searchEmail }: Props) {
       onSubmit={(event) => {
         event.preventDefault();
         const value = term.trim();
-        const email = value.includes('@') ? value : '';
-        if (
-          value &&
-          !(email
-            ? consoleQuery.safeParse({ section: 'users', email }).success
-            : /^[\da-f]{8}(?:-(?:[\da-f]{4}-){3}[\da-f]{12})?$/i.test(value))
-        ) {
+        const fields = userSearch(value, !!data.actorOwner, masked);
+        if (value && !fields) {
           setInvalid(true);
           return;
         }
         startTransition(() => {
-          navigate({ q: email ? '' : value });
-          searchEmail(email);
+          navigate({ q: fields?.q ?? '' });
+          searchEmail(fields?.email ?? fields?.fragment ?? '');
         });
       }}
     >
@@ -42,20 +42,28 @@ function Lookup({ query, searchEmail }: Props) {
           className="h-11"
           type="search"
           aria-label={t('lookup')}
-          placeholder={t('lookup')}
+          placeholder={
+            masked ? 'ID' : t(data.actorOwner ? 'ownerLookup' : 'lookup')
+          }
           autoComplete="off"
           spellCheck={false}
           maxLength={254}
           aria-invalid={invalid}
           value={term}
           onChange={(event) => {
-            setTerm(event.target.value);
+            if (!masked || /^[\da-f-]*$/i.test(event.target.value))
+              setTerm(event.target.value);
             setInvalid(false);
           }}
         />
+        {masked && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t('privateLookup')}
+          </p>
+        )}
         {invalid && (
           <p role="alert" className="mt-1 text-xs text-destructive">
-            {t('lookupHint')}
+            {t(data.actorOwner ? 'ownerLookup' : 'lookupHint')}
           </p>
         )}
       </div>
@@ -154,10 +162,14 @@ export function UserFilters({
   children,
 }: Props & { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const { masked } = usePeople();
   const kind = balanceKind(q);
   const tags: { name: string; clear: Record<string, string> }[] = [];
-  if (q.email || q.q)
-    tags.push({ name: q.email ? 'Email' : `ID: ${q.q}`, clear: { q: '' } });
+  if (q.email || q.fragment || q.q)
+    tags.push({
+      name: q.email || q.fragment ? 'Email' : `ID: ${q.q}`,
+      clear: { q: '' },
+    });
   if (q.role) tags.push({ name: label(q.role), clear: { role: '' } });
   if (q.status)
     tags.push({
@@ -190,7 +202,7 @@ export function UserFilters({
     <>
       <div className="flex min-w-0 flex-1 basis-72 items-start gap-2">
         <Lookup
-          key={q.email ?? q.q ?? ''}
+          key={`${masked}:${q.email ?? q.fragment ?? q.q ?? ''}`}
           query={q}
           searchEmail={searchEmail}
         />

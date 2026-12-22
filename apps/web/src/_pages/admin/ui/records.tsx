@@ -1,16 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { AdminLink } from './admin-link';
+import { Person, usePeople } from './person';
 import { AccountCard, Removal } from './account-card';
 import { GenerationView, SubjectView } from './quick-view';
 import type { PreviewTarget } from '../model/use-quick-view';
-import {
-  Copy,
-  Crown,
-  ShieldCheck,
-  PanelRightOpen,
-  Ellipsis,
-  Columns3,
-} from 'lucide-react';
+import { Copy, PanelRightOpen, Ellipsis, Columns3 } from 'lucide-react';
 import { Status, CopyButton, useCopyId } from './record-meta';
 import { UserFilters } from './user-filters';
 import { hiddenColumns, remember } from '../model/table-preferences';
@@ -71,8 +65,15 @@ const columns: Record<string, (keyof ConsoleRow)[]> = {
     'late',
   ],
   audit: ['kind', 'accountId', 'targetId', 'createdAt'],
-  sessions: ['createdAt', 'expiresAt'],
-  ledger: ['kind', 'available', 'reserved', 'operationId', 'createdAt'],
+  sessions: ['accountId', 'createdAt', 'expiresAt'],
+  ledger: [
+    'kind',
+    'accountId',
+    'available',
+    'reserved',
+    'operationId',
+    'createdAt',
+  ],
 };
 function useFilterDraft(source = '') {
   const [draft, set] = useState({ source, value: source });
@@ -240,32 +241,16 @@ function value(
           : k === 'targetId'
             ? r.kind === 'withdraw'
               ? 'books'
-              : [
-                    'grant',
-                    'revoke',
-                    'adjust',
-                    'allow',
-                    'deny',
-                    'block',
-                    'unblock',
-                    'archive',
-                    'restore',
-                    'purge',
-                    'revokeSessions',
-                    'promote',
-                    'demote',
-                    'owner',
-                    'revokeOwner',
-                  ].includes(r.kind ?? '')
+              : r.accountTarget
                 ? 'users'
                 : null
             : null;
   if (target)
     return (
       <AdminLink
-        className={`${anchor} -mx-2 min-w-0 font-mono`}
+        className={`${anchor} -mx-2 min-w-0 ${target === 'users' ? '' : 'font-mono'}`}
         title={String(v)}
-        aria-label={String(v)}
+        aria-label={target === 'users' ? undefined : String(v)}
         onNavigate={(event) => {
           if (preview && target !== 'generations') {
             event.preventDefault();
@@ -278,7 +263,16 @@ function value(
             : href(target, String(v))
         }
       >
-        {preview ? `${String(v).slice(0, 8)}…` : String(v)}
+        {target === 'users' ? (
+          <>
+            <Person id={String(v)} density="compact" />
+            <span className="sr-only">{String(v)}</span>
+          </>
+        ) : preview ? (
+          `${String(v).slice(0, 8)}…`
+        ) : (
+          String(v)
+        )}
       </AdminLink>
     );
   return v;
@@ -287,7 +281,9 @@ function Details({ record }: { record: ConsoleRow }) {
   return (
     <dl className="grid gap-3 sm:grid-cols-2">
       {(Object.keys(record) as (keyof ConsoleRow)[])
-        .filter((k) => record[k] != null && k !== 'owner')
+        .filter(
+          (k) => record[k] != null && k !== 'owner' && k !== 'accountTarget',
+        )
         .map((k) => (
           <div key={k} className="min-w-0">
             <dt className="text-xs text-muted-foreground">{label(k)}</dt>
@@ -348,6 +344,7 @@ export function Records(
   },
 ) {
   const { data, query: q, detail } = context;
+  const { masked } = usePeople();
   const table = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const node = table.current;
@@ -462,7 +459,7 @@ export function Records(
             <table className="w-full text-left text-sm whitespace-nowrap tabular-nums [&_td]:px-2 [&_td]:py-2 md:[&_td]:px-3 [&_th]:px-2 [&_th]:py-3 md:[&_th]:px-3">
               <thead className="sticky top-0 z-10 bg-muted text-xs text-muted-foreground">
                 <tr>
-                  <th>ID</th>
+                  <th>{q.section === 'users' ? t('user') : 'ID'}</th>
                   {shown.map((k) => (
                     <th className="hidden md:table-cell" key={k}>
                       {k === 'privacy' ? t('privateBooks') : label(k)}
@@ -503,46 +500,41 @@ export function Records(
                           }}
                         >
                           {q.section === 'users' ? (
-                            <span className="flex flex-col items-start gap-1 md:flex-row md:items-baseline md:gap-3">
-                              <span className="font-mono">
-                                {r.id.slice(0, 8)}…
-                              </span>
-                              <span className="text-xs font-medium underline-offset-4 group-hover:underline group-focus-visible:underline">
+                            <>
+                              <span className="sr-only">
                                 {t(
                                   r.owner && r.id !== data.actor
                                     ? 'openCard'
                                     : 'manage',
                                 )}
                               </span>
-                            </span>
+                              <Person
+                                id={r.id}
+                                row={r}
+                                statusColumn={shown.includes('status')}
+                              />
+                            </>
                           ) : (
                             `${r.id.slice(0, 8)}…`
-                          )}
-                          {q.section === 'users' && (r.owner || r.admin) && (
-                            <span className="flex max-w-32 items-center gap-1 text-xs text-balance whitespace-normal text-muted-foreground md:max-w-none">
-                              {r.owner ? (
-                                <Crown
-                                  aria-hidden
-                                  size={14}
-                                  className="shrink-0 text-accent"
-                                />
-                              ) : (
-                                <ShieldCheck
-                                  aria-hidden
-                                  size={14}
-                                  className="shrink-0"
-                                />
-                              )}
-                              {t(r.owner ? 'owner' : 'admin')}
-                              {r.id === data.actor && ` · ${t('myAccount')}`}
-                            </span>
                           )}
                         </AdminLink>
                         <CopyButton id={r.id} feedback={clipboard} />
                       </div>
                       <div className="mt-1 grid max-w-36 justify-items-start gap-1 text-xs [overflow-wrap:anywhere] whitespace-normal md:hidden">
                         {r.title || (!r.status && label(r.kind ?? ''))}
-                        <Status status={r.status} />
+                        {q.section !== 'users' && <Status status={r.status} />}
+                        {r.accountId && (
+                          <AdminLink
+                            href={href('users', r.accountId)}
+                            className={anchor}
+                            onNavigate={(e) => {
+                              e.preventDefault();
+                              preview({ section: 'users', id: r.accountId! });
+                            }}
+                          >
+                            <Person density="minimal" id={r.accountId} />
+                          </AdminLink>
+                        )}
                       </div>
                     </td>
                     {shown.map((k) => (
@@ -550,7 +542,15 @@ export function Records(
                         className="hidden max-w-64 truncate md:table-cell"
                         key={k}
                       >
-                        {value(r, k, preview)}
+                        {q.section === 'users' &&
+                        k === 'status' &&
+                        r.status === 'active' ? (
+                          <span className="text-muted-foreground">
+                            {t('active')}
+                          </span>
+                        ) : (
+                          value(r, k, preview)
+                        )}
                       </td>
                     ))}
                     <td className="text-right">
@@ -655,7 +655,7 @@ export function Records(
         <AdminDrawer title={t('quickView')}>
           {target ? (
             <SubjectView
-              key={target.section + target.id}
+              key={`${target.section}:${target.id}:${masked}`}
               target={target}
               actor={data.actor}
               csrf={context.csrf}

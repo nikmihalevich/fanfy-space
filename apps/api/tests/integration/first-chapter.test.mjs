@@ -267,7 +267,7 @@ test('консоль: очередь pg-boss, завершённые генер�
 });
 
 test('консоль: поиск по видимому ID, подтверждённому адресу и пересечению фильтров', async (t) => {
-  const { db, query, actor } = await consoleFixture();
+  const { db, query, actor, request } = await consoleFixture();
   const email = `qa-${randomUUID()}@example.invalid`;
   const identity = await db.authIdentity.create({
     data: {
@@ -284,6 +284,10 @@ test('консоль: поиск по видимому ID, подтверждё�
   const users = async (params) =>
     (await query('users', params)).rows.map((r) => r.id);
   assert.deepEqual(await users({ email }), []);
+  assert.equal(
+    (await query('users', { id: actor.id })).people[actor.id].mask,
+    null,
+  );
   await db.authIdentity.updateMany({
     where: { accountId: identity.accountId },
     data: { emailVerified: true },
@@ -300,6 +304,8 @@ test('консоль: поиск по видимому ID, подтверждё�
     [actor.id],
   );
   assert.ok(!JSON.stringify(result).toLowerCase().includes(email));
+  assert.equal(result.people[actor.id].mask, 'qa••••@example.invalid');
+  await request('query', { section: 'users', fragment: 'example' }, 403);
   for (const filter of [
     { role: 'user' },
     { role: 'owner' },
@@ -459,6 +465,216 @@ test('консоль: равноправные владельцы, управл�
   });
 });
 
+test('консоль: подписи, совпадения и отзыв разового раскрытия', async (t) => {
+  const first = await consoleFixture(),
+    second = await consoleFixture(),
+    support = await consoleFixture();
+  const {
+    db,
+    actor: { id },
+  } = support;
+  const owners = [first.actor.id, second.actor.id];
+  await db.accountAccess.updateMany({
+    where: { accountId: { in: owners } },
+    data: { role: 'owner' },
+  });
+  t.after(async () => {
+    await db.accountAccess.updateMany({
+      where: { accountId: { in: owners } },
+      data: { role: 'admin' },
+    });
+  });
+  const other = await fixture(1, { publish: false });
+  const target = other.account.id;
+  const identityAccounts = [id, target, ...owners];
+  t.after(async () => {
+    await db.authIdentity.deleteMany({
+      where: { accountId: { in: identityAccounts } },
+    });
+  });
+  await db.authIdentity.create({
+    data: {
+      accountId: owners[0],
+      provider: 'qa',
+      providerSubject: randomUUID(),
+      email: 'protected@example.invalid',
+      emailVerified: true,
+    },
+  });
+  const email = `maria_%${randomUUID()}@example.invalid`;
+  await db.authIdentity.createMany({
+    data: [target, id, target].map((accountId, i) => ({
+      accountId,
+      provider: i === 2 ? 'first' : `qa${i}`,
+      providerSubject: randomUUID(),
+      email: i === 2 ? 'a@example.invalid' : email,
+      emailVerified: true,
+    })),
+  });
+  for (const owner of [first, second]) {
+    for (const filter of [
+      { fragment: 'MARIA_%' },
+      { email: email.toUpperCase() },
+      { fragment: '@example.invalid' },
+      { fragment: 'maria' },
+    ]) {
+      const result = await owner.query('users', filter);
+      assert.equal(
+        result.rows.filter((r) => [id, target].includes(r.id)).length,
+        2,
+      );
+      assert.equal(result.people[id].email, email);
+      if (filter.fragment !== '@example.invalid')
+        assert.equal(result.people[target].email, email);
+    }
+  }
+  const group = randomUUID();
+  const accounts = await db.account.createManyAndReturn({
+    data: Array.from({ length: 12 }, () => ({})),
+    select: { id: true },
+  });
+  identityAccounts.push(...accounts.map((account) => account.id));
+  await db.authIdentity.createMany({
+    data: accounts.map(({ id: accountId }, i) => ({
+      provider: 'qa',
+      providerSubject: randomUUID(),
+      accountId,
+      email: `${i === 0 ? '' : 'extra'}${group}@example.invalid`,
+      emailVerified: true,
+    })),
+  });
+  const exact = { email: `${group}@example.invalid` };
+  const page = await first.query('users', exact);
+  assert.equal(page.rows[0].id, accounts[0].id);
+  assert.equal(page.more, true);
+  assert.equal(Object.keys(page.people).length, 10);
+  const next = await first.query('users', { ...exact, page: 2 });
+  assert.equal(next.more, false);
+  assert.equal(
+    new Set([...page.rows, ...next.rows].map((row) => row.id)).size,
+    12,
+  );
+  assert.equal((await support.query('users', exact)).rows.length, 1);
+  assert.equal(
+    (await first.query('users', { fragment: '_%' + group })).rows.length,
+    0,
+  );
+  assert.ok(
+    (await first.query('users', { fragment: target.slice(0, 8) })).rows.some(
+      (row) => row.id === target,
+    ),
+  );
+  const body = { id: target };
+  const grant = {
+    id,
+    action: 'grantReveal',
+    revision: 1,
+    requestKey: randomUUID(),
+  };
+  await support.request('reveal', body, 403);
+  await support.request('reveal', body, 401, '');
+  await support.update(grant, 403);
+  await first.update(grant);
+  await first.update(grant);
+  assert.equal(
+    (await second.query('books', { account: id })).subject.canReveal,
+    true,
+  );
+  await second.update({ id, action: 'revokeReveal', revision: 1 }, 409);
+  await support.request('reveal', { id: owners[0] }, 403);
+  await support.request('reveal', body, 403, support.secret, false);
+  await support.request('reveal', body, 403, other.secret);
+  const before = await support.query('users', { id: target });
+  assert.equal(before.people[target].mask, '••••@example.invalid');
+  // Отказ записи в настоящий журнал должен отменить выдачу даже при наличии права.
+  await db.$executeRaw`ALTER TABLE "AdminAction" ADD CONSTRAINT qa_reject_disclosure CHECK(action <> 'revealEmail') NOT VALID`;
+  try {
+    const failure = await support.request('reveal', body, 503);
+    assert.ok(!JSON.stringify(failure).includes('a@example.invalid'));
+  } finally {
+    await db.$executeRaw`ALTER TABLE "AdminAction" DROP CONSTRAINT qa_reject_disclosure`;
+  }
+  assert.equal(
+    (await support.request('reveal', body)).email,
+    'a@example.invalid',
+  );
+  const events = await db.adminAction.findMany({
+    where: { actorId: id, action: 'revealEmail', targetId: target },
+  });
+  assert.equal(events.length, 1);
+  assert.ok(!JSON.stringify(events).includes('@'));
+  for (const section of [
+    'users',
+    'home',
+    'books',
+    'generations',
+    'ledger',
+    'sessions',
+    'activity',
+    'audit',
+  ]) {
+    const result = await support.query(
+      section,
+      section === 'users'
+        ? { email }
+        : section === 'home'
+          ? {}
+          : { account: target },
+    );
+    assert.ok(!JSON.stringify(result).includes(email));
+    assert.ok(!JSON.stringify(result).includes('a@example.invalid'));
+  }
+  assert.equal(
+    (await support.query('users', { id: target })).rows[0].revision,
+    before.rows[0].revision,
+  );
+  const csrf = (await sessions.current(support.secret)).csrfToken;
+  const [, concurrent] = await Promise.all([
+    second.update({ id, action: 'revokeReveal', revision: 2 }),
+    fetch(`${origin}/api/admin/reveal`, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        cookie: `fnf_session=${support.secret}`,
+        'x-csrf-token': csrf,
+      },
+      body: JSON.stringify(body),
+    }),
+  ]);
+  assert.ok([200, 403].includes(concurrent.status));
+  assert.equal(
+    await db.adminAction.count({
+      where: { actorId: id, action: 'revealEmail' },
+    }),
+    concurrent.ok ? 2 : 1,
+  );
+  await support.request('reveal', body, 403);
+  await first.update({ ...grant, revision: 3, requestKey: randomUUID() });
+  await first.update({ id, action: 'demote', revision: 4 });
+  await first.update({ id, action: 'promote', revision: 5 });
+  assert.equal(
+    (await db.accountAccess.findUniqueOrThrow({ where: { accountId: id } }))
+      .canReveal,
+    false,
+  );
+  await first.update({ ...grant, revision: 6, requestKey: randomUUID() });
+  for (const action of ['revoke', 'grant']) {
+    assert.equal(
+      spawnSync(
+        process.execPath,
+        ['packages/backend/dist/admin/role-command.js', action, id],
+        { timeout: 15000 },
+      ).status,
+      0,
+    );
+  }
+  assert.equal(
+    (await db.accountAccess.findUniqueOrThrow({ where: { accountId: id } }))
+      .canReveal,
+    false,
+  );
+});
+
 test('консоль: удаление, восстановление, сохранение книг и очистка данных', async () => {
   const { db, query, update, actor } = await consoleFixture();
   for (const keepBooks of [true, false]) {
@@ -528,6 +744,11 @@ test('консоль: удаление, восстановление, сохра
     await update(purge);
     await change('restore', {}, 409);
     assert.equal((await card()).status, 'purged');
+    assert.deepEqual((await query('books', { account: id })).people[id], {
+      status: 'purged',
+      role: 'user',
+      mask: null,
+    });
     assert.equal((await card()).available, 0);
     assert.equal(await read(), keepBooks ? 200 : 404);
     assert.equal(await db.story.count({ where }), Number(keepBooks));

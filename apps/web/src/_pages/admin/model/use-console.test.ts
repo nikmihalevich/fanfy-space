@@ -4,15 +4,59 @@ import { consoleQuery } from '@fanfy/api-contracts/admin';
 import { AuthoringRequestError } from '@/shared/api';
 import { fetchConsole } from '../api/console';
 import { useConsole } from './use-console';
+import { sessionChangeEvent } from '@/shared/lib/session-events';
 
 vi.mock(import('../api/console'), async (importOriginal) => ({
   ...(await importOriginal()),
   fetchConsole: vi.fn(),
 }));
 afterEach(() => {
+  localStorage.clear();
   vi.clearAllMocks();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+test('приватность разделена по операторам и прерывает незавершённый поиск', async () => {
+  const route = consoleQuery.parse({ section: 'users' });
+  const fetch = vi.mocked(fetchConsole);
+  let actor = crypto.randomUUID();
+  const first = actor;
+  fetch.mockReset().mockImplementation(async () => ({
+    data: {
+      actor,
+      actorOwner: true,
+      environment: 'local',
+      pending: 0,
+      version: 'test',
+      rows: [],
+      more: false,
+    },
+    csrf: 'csrf',
+    apiMs: 1,
+    time: '12:00',
+  }));
+  const { result, unmount } = renderHook(() => useConsole(route));
+  expect(result.current.masked).toBe(true);
+  await act(async () => {});
+  expect(result.current.masked).toBe(false);
+  fetch.mockImplementationOnce(() => new Promise(() => {}));
+  await act(async () => result.current.searchEmail('maria'));
+  const signal = fetch.mock.calls.at(-1)?.[1];
+  await act(async () => result.current.togglePrivacy());
+  expect(signal?.aborted).toBe(true);
+  expect(result.current.query.fragment).toBeUndefined();
+  expect(JSON.stringify(localStorage)).not.toContain('maria');
+  actor = crypto.randomUUID();
+  await act(async () => {
+    window.dispatchEvent(new Event(sessionChangeEvent));
+  });
+  expect(result.current.masked).toBe(false);
+  actor = first;
+  await act(async () => {
+    window.dispatchEvent(new Event(sessionChangeEvent));
+  });
+  expect(result.current.masked).toBe(true);
+  unmount();
 });
 test('при отказе доступа поиск очищается без повторной отправки адреса', async () => {
   const query = consoleQuery.parse({ section: 'users' });

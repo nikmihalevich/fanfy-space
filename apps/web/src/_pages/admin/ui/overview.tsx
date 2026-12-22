@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AdminLink } from './admin-link';
+import { Person } from './person';
 import type { ConsoleResult, ConsoleQuery } from '@fanfy/api-contracts/admin';
 import { t } from '../config/labels';
 import { Status } from './record-meta';
@@ -240,7 +241,11 @@ export function Overview({
                 }
               >
                 <span className="truncate">
-                  {r.title || <code>{r.id.slice(0, 8)}…</code>}
+                  {key === 'users' ? (
+                    <Person density="minimal" id={r.id} />
+                  ) : (
+                    r.title || <code>{r.id.slice(0, 8)}…</code>
+                  )}
                 </span>
                 <Status status={r.status} />
               </AdminLink>

@@ -1,6 +1,7 @@
-import { Crown, ShieldCheck, UserRound, Wallet, Trash2 } from 'lucide-react';
+import { ShieldCheck, Wallet, Trash2 } from 'lucide-react';
 import type { ConsoleRow } from '@fanfy/api-contracts/admin';
-import { Badge } from '@/shared/ui/badge';
+import { Person, usePeople } from './person';
+import { ContactActions, Disclosure } from './contact-actions';
 import { label, t } from '../config/labels';
 import { href } from '../model/navigation';
 import { AdminLink } from './admin-link';
@@ -17,6 +18,8 @@ const stamp = (value: string) => `${formatter.format(new Date(value))} UTC`;
 
 export function AccountCard({ user, context }: Props) {
   const { id, status, revision } = user;
+  const { masked } = usePeople();
+  const person = context.data.people?.[id];
   const self = id === context.data.actor;
   const protectedUser = user.owner && !self;
   const manageRole = context.data.actorOwner && !self && !user.owner;
@@ -25,17 +28,13 @@ export function AccountCard({ user, context }: Props) {
   const props = { context, fields: { id, revision } };
   return (
     <section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
-      <header className="flex items-center gap-4">
-        <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--color-accent-soft)] text-accent">
-          {user.owner ? <Crown aria-hidden /> : <UserRound aria-hidden />}
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <div className={rowStyle}>
-            <h2 className="text-xl font-semibold">
-              {t(user.owner ? 'owner' : user.admin ? 'admin' : 'accountId')}
+            <h2 className="min-w-0 text-xl font-semibold">
+              <Person expanded id={id} row={user} />
             </h2>
-            <Status status={status} />
-            {self && <Badge variant="accent">{t('myAccount')}</Badge>}
+            {status === 'active' && <Status status={status} />}
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span className="flex min-w-0 items-center">
@@ -45,6 +44,14 @@ export function AccountCard({ user, context }: Props) {
             <time dateTime={user.createdAt}>{stamp(user.createdAt)}</time>
           </p>
         </div>
+        {!masked &&
+        person?.mask &&
+        context.data.actorCanReveal &&
+        !user.owner ? (
+          <Disclosure key={id} id={id} context={context} />
+        ) : (
+          <ContactActions id={id} email={person?.email} />
+        )}
       </header>
       {protectedUser && (
         <p className="rounded-xl bg-muted p-4 text-sm">{t('protectedUser')}</p>
@@ -128,9 +135,18 @@ export function AccountCard({ user, context }: Props) {
                   />
                 )}
               {manageRole && user.admin && (
-                <p className="text-sm text-muted-foreground">
-                  {t('demoteFirst')}
-                </p>
+                <>
+                  {(status === 'active' || user.canReveal) && (
+                    <Action
+                      key={`reveal:${user.canReveal}`}
+                      action={user.canReveal ? 'revokeReveal' : 'grantReveal'}
+                      {...props}
+                    />
+                  )}
+                  <p className="text-sm text-muted-foreground">
+                    {t('demoteFirst')}
+                  </p>
+                </>
               )}
               {!protectedUser && status === 'deleted' && (
                 <Action action="restore" {...props} />

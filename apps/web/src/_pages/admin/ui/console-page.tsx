@@ -10,6 +10,7 @@ import { route, href, inStudio, type Section } from '../model/navigation';
 import { useConsole } from '../model/use-console';
 import { AdminPage } from './admin-page';
 import { Shell } from './shell';
+import { PeopleContext } from './person';
 import { Records } from './records';
 import { Overview } from './overview';
 import { Monitor } from './monitor';
@@ -56,6 +57,8 @@ function Workspace({
     loading,
     query,
     searchEmail,
+    masked,
+    togglePrivacy,
   } = useConsole(routeQuery, scope);
   const [message, setMessage] = useState<ConsoleQuery>();
   const ready = snapshot?.scope === scope;
@@ -103,91 +106,93 @@ function Workspace({
     },
   };
   return (
-    <Shell
-      key={data.actor}
-      section={section}
-      data={data}
-      clear={clear}
-      failed={!!error}
-    >
-      {(section !== 'dictionary' || !ready) && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {inStudio(section) ? 'AI-студия' : t(section)}
-          </h1>
-          {ready && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>{time}</span>
-              {!!interval && (
-                <Button variant="ghost" onClick={() => pause(!paused)}>
-                  {t(paused ? 'resume' : 'pause')} · {interval / 1000}
+    <PeopleContext value={{ data, masked, togglePrivacy }}>
+      <Shell
+        key={data.actor}
+        section={section}
+        data={data}
+        clear={clear}
+        failed={!!error}
+      >
+        {(section !== 'dictionary' || !ready) && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {inStudio(section) ? 'AI-студия' : t(section)}
+            </h1>
+            {ready && (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span>{time}</span>
+                {!!interval && (
+                  <Button variant="ghost" onClick={() => pause(!paused)}>
+                    {t(paused ? 'resume' : 'pause')} · {interval / 1000}
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  aria-label={t('refresh')}
+                  onClick={refresh}
+                >
+                  <RefreshCw
+                    size={16}
+                    className={
+                      loading === 'auto'
+                        ? 'motion-safe:animate-spin motion-safe:[animation-delay:150ms]'
+                        : undefined
+                    }
+                  />
                 </Button>
-              )}
-              <Button
-                variant="outline"
-                aria-label={t('refresh')}
-                onClick={refresh}
-              >
-                <RefreshCw
-                  size={16}
-                  className={
-                    loading === 'auto'
-                      ? 'motion-safe:animate-spin motion-safe:[animation-delay:150ms]'
-                      : undefined
-                  }
-                />
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
-      {error && (
-        <p role="alert">
-          {t(section === 'monitor' && ready ? 'outdated' : error)}{' '}
-          <Button onClick={refresh}>{t('refresh')}</Button>
-        </p>
-      )}
-      {message === query && <p role="status">{t('saved')}</p>}
-      {section === 'monitor' &&
-        data.aiWarnings?.map((w) => (
-          <p role="status" key={w}>
-            {w}
+              </div>
+            )}
+          </div>
+        )}
+        {error && (
+          <p role="alert">
+            {t(section === 'monitor' && ready ? 'outdated' : error)}{' '}
+            <Button onClick={refresh}>{t('refresh')}</Button>
           </p>
-        ))}
-      {!error && (!ready || (loading && section !== 'dictionary')) && (
-        <Feedback
-          key={`loading:${scope}`}
-          background={ready && loading === 'auto'}
-          section={ready ? undefined : section}
-        />
-      )}
-      {ready && (
-        <div
-          key={scope}
-          className={`${styles.content} min-w-0 space-y-5`}
-          aria-busy={!!loading}
-        >
-          {section === 'dictionary' ? (
-            <AdminPage
-              changed={refresh}
-              access={{ actor: data.actor, csrf, clear }}
-              pending={data.pending}
-            />
-          ) : data.overview ? (
-            <Overview
-              data={data.overview}
-              query={query}
-              pending={data.pending}
-            />
-          ) : inStudio(section) ? (
-            <Studio {...context} refresh={refresh} />
-          ) : section === 'monitor' ? (
-            <Monitor data={data} days={query.days} apiMs={snapshot.apiMs} />
-          ) : (
-            <Records {...context} detail={detail} searchEmail={searchEmail} />
-          )}
-        </div>
-      )}
-    </Shell>
+        )}
+        {message === query && <p role="status">{t('saved')}</p>}
+        {section === 'monitor' &&
+          data.aiWarnings?.map((w) => (
+            <p role="status" key={w}>
+              {w}
+            </p>
+          ))}
+        {!error && (!ready || (loading && section !== 'dictionary')) && (
+          <Feedback
+            key={`loading:${scope}`}
+            background={ready && loading === 'auto'}
+            section={ready ? undefined : section}
+          />
+        )}
+        {ready && (
+          <div
+            key={scope}
+            className={`${styles.content} min-w-0 space-y-5`}
+            aria-busy={!!loading}
+          >
+            {section === 'dictionary' ? (
+              <AdminPage
+                changed={refresh}
+                access={{ actor: data.actor, csrf, clear }}
+                pending={data.pending}
+              />
+            ) : data.overview ? (
+              <Overview
+                data={data.overview}
+                query={query}
+                pending={data.pending}
+              />
+            ) : inStudio(section) ? (
+              <Studio {...context} refresh={refresh} />
+            ) : section === 'monitor' ? (
+              <Monitor data={data} days={query.days} apiMs={snapshot.apiMs} />
+            ) : (
+              <Records {...context} detail={detail} searchEmail={searchEmail} />
+            )}
+          </div>
+        )}
+      </Shell>
+    </PeopleContext>
   );
 }

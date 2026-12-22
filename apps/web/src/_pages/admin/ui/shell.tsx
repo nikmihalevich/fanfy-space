@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { AdminLink } from './admin-link';
+import { PrivacyButton, Person, usePeople } from './person';
+import { userSearch } from '../model/user-search';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   LayoutDashboard,
@@ -59,6 +61,7 @@ export function Shell({
   const [compact, setCompact] = useState(false),
     [mobile, setMobile] = useState(false),
     [open, setOpen] = useState(false);
+  const { masked } = usePeople();
   const warning =
     failed ||
     data.aiWarnings?.length ||
@@ -186,7 +189,7 @@ export function Shell({
           <span className="hidden truncate text-muted-foreground sm:block">
             / {t(section)}
           </span>
-          <code className="rounded bg-muted px-2 py-1 text-xs">
+          <code className="hidden rounded bg-muted px-2 py-1 text-xs sm:block">
             {data.environment}
           </code>
           {data.worker && (
@@ -215,6 +218,7 @@ export function Shell({
             <Search size={16} />
             <span className="hidden md:inline">{t('search')}　 Ctrl K</span>
           </Button>
+          <PrivacyButton />
           <ThemeToggle />
           <AccountMenu>
             <MenuTrigger
@@ -257,23 +261,58 @@ export function Shell({
         </DialogContent>
       </Dialog>
       <Dialog open={open} onOpenChange={setOpen}>
-        {open && <Palette clear={clear} close={() => setOpen(false)} />}
+        {open && (
+          <Palette
+            key={`${section}:${masked}`}
+            clear={clear}
+            close={() => setOpen(false)}
+          />
+        )}
       </Dialog>
     </div>
   );
 }
 function Palette({ clear, close }: { clear: () => void; close: () => void }) {
+  const { data: session, masked } = usePeople();
+  const owner = !!session.actorOwner,
+    actor = session.actor;
   const [q, setQ] = useState(''),
+    [titles, setTitles] = useState(false),
+    [people, setPeople] = useState<ConsoleResult['people']>(),
     [results, setResults] = useState<ConsoleResult['rows']>([]),
     [error, setError] = useState(false);
   useEffect(() => {
-    if (!q.trim()) return;
+    const term = q.trim();
+    if (!term) return;
+    const fields = userSearch(term, owner, masked);
+    const id = /^[a-f\d]{8}(?:-(?:[a-f\d]{4}-){3}[a-f\d]{12})?$/i.test(term);
+    const legacy = id || (titles && !term.includes('@') && term.length <= 120);
+    if (!legacy && !fields) return;
     const controller = new AbortController();
+    const search = (body: unknown) =>
+      fetchConsole(body, controller.signal, undefined, actor);
     const timer = setTimeout(
       () =>
-        void fetchConsole({ section: 'search', q }, controller.signal)
-          .then(({ data }) => {
-            if (!controller.signal.aborted) setResults(data.rows);
+        void Promise.all([
+          legacy ? search({ section: 'search', q: term }) : undefined,
+          !titles && fields && !fields.q
+            ? search({ section: 'users', ...fields })
+            : undefined,
+        ])
+          .then(([existing, users]) => {
+            if (controller.signal.aborted) return;
+            const rows = existing?.data.rows ?? [];
+            setPeople({ ...existing?.data.people, ...users?.data.people });
+            setResults(
+              users
+                ? [
+                    ...users.data.rows
+                      .slice(0, 5)
+                      .map((r) => ({ ...r, kind: 'users' })),
+                    ...rows.filter((r) => r.kind !== 'users'),
+                  ]
+                : rows,
+            );
           })
           .catch((e) => {
             if (!controller.signal.aborted) {
@@ -287,7 +326,7 @@ function Palette({ clear, close }: { clear: () => void; close: () => void }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [q, clear]);
+  }, [q, clear, actor, owner, masked, titles]);
   return (
     <DialogContent title={t('search')}>
       <div
@@ -312,15 +351,51 @@ function Palette({ clear, close }: { clear: () => void; close: () => void }) {
         <Input
           autoFocus
           aria-label={t('search')}
-          maxLength={120}
-          placeholder={`ID · ${t('title')}`}
+          maxLength={titles ? 120 : 254}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={
+            titles
+              ? t('title')
+              : masked
+                ? 'ID'
+                : t(owner ? 'ownerLookup' : 'lookup')
+          }
           value={q}
           onChange={(e) => {
             setResults([]);
             setError(false);
-            setQ(e.target.value);
+            const value = e.target.value;
+            if (
+              !masked ||
+              (!value.includes('@') &&
+                (titles ||
+                  /^[\da-f-]*$/i.test(value) ||
+                  sections.some((k) =>
+                    t(k).toLowerCase().includes(value.toLowerCase()),
+                  )))
+            )
+              setQ(value);
           }}
         />
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            aria-pressed={titles}
+            onClick={() => {
+              setTitles(!titles);
+              setQ('');
+              setResults([]);
+              setError(false);
+            }}
+          >
+            {titles ? t('users') : t('title')}
+          </Button>
+          <PrivacyButton />
+        </div>
+        {masked && (
+          <p className="text-sm text-muted-foreground">{t('privateLookup')}</p>
+        )}
         {sections
           .filter((k) => t(k).toLowerCase().includes(q.toLowerCase()))
           .map((k) => (
@@ -356,7 +431,11 @@ function Palette({ clear, close }: { clear: () => void; close: () => void }) {
                       : href(r.kind ?? '', r.id)
                   }
                 >
-                  {r.title || r.id}
+                  {key === 'users' ? (
+                    <Person row={r} id={r.id} person={people?.[r.id]} />
+                  ) : (
+                    r.title || r.id
+                  )}
                 </AdminLink>
               ))}
             </section>

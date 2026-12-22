@@ -6,6 +6,345 @@ import {
   mockAuthoring,
 } from '../fixtures/authoring';
 
+test('подписи аккаунтов: список, связанная таблица и персональная приватность', async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  await mockAuthoring(page);
+  const actor = accountSession.account.id,
+    id = '5c65bddc-521b-42ec-a103-546168f4ca12';
+  const email = 'maria.writer.with.a.very.long.name@example.invalid';
+  const mask = 'ma••••@example.invalid';
+  const examples = [
+    {
+      id: '534bce21-653d-4596-a99c-1196e1886911',
+      email: 'support@example.invalid',
+      mask: 'su••••@example.invalid',
+      role: 'admin',
+      status: 'active',
+    },
+    {
+      id: 'b1da9020-5209-4ad0-92e1-344ef1289886',
+      email: 'j@example.invalid',
+      mask: '••••@example.invalid',
+      role: 'user',
+      status: 'blocked',
+    },
+    {
+      id: 'c322f502-e032-46e2-b982-3eabcd9dced8',
+      email: undefined,
+      mask: null,
+      role: 'user',
+      status: 'active',
+    },
+  ];
+  const user = {
+    id,
+    status: 'active',
+    createdAt: '2026-12-01T10:00:00Z',
+    available: 7,
+    reserved: 0,
+    privacy: true,
+    revision: 1,
+  };
+  let owner = true;
+  await page.route('**/api/authoring/console/', (route) => {
+    const { section, account } = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        actor,
+        actorOwner: owner,
+        environment: 'local',
+        version: 'test',
+        pending: 0,
+        more: false,
+        people: {
+          ...Object.fromEntries(
+            examples.map(({ id, email, ...rest }) => [
+              id,
+              { ...rest, ...(owner ? { email } : {}) },
+            ]),
+          ),
+          [id]: {
+            role: 'user',
+            status: 'active',
+            mask,
+            ...(owner ? { email } : {}),
+          },
+        },
+        subject: account
+          ? {
+              ...user,
+              bookCount: 2,
+              generationCount: 4,
+              lastLogin: user.createdAt,
+            }
+          : undefined,
+        rows:
+          section === 'users'
+            ? [
+                user,
+                ...examples.map(({ id, role, status }, i) => ({
+                  ...user,
+                  id,
+                  status,
+                  admin: role === 'admin',
+                  available: i * 3,
+                })),
+              ]
+            : [
+                {
+                  id: crypto.randomUUID(),
+                  accountId: id,
+                  createdAt: user.createdAt,
+                  title: 'Поезд на север',
+                  status: 'public',
+                  chapters: 2,
+                },
+              ],
+      },
+    });
+  });
+  const capture = async (name: string) => {
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      )
+      .toBe(true);
+    await page.screenshot({
+      path: testInfo.outputPath(`${name}.png`),
+      animations: 'disabled',
+      style: 'nextjs-portal{visibility:hidden}',
+    });
+  };
+  await page.goto('/admin/users/');
+  await expect(page.getByText(email)).toBeVisible();
+  await capture(isMobile ? 'mobile' : 'owner');
+  await page.getByRole('searchbox').fill('maria');
+  await page.getByRole('button', { name: 'Скрыть email' }).click();
+  await expect(page.getByText(mask)).toBeVisible();
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+  expect(await page.content()).not.toContain(email);
+  await capture('private');
+  await page.reload();
+  await expect(page.getByText(mask)).toBeVisible();
+  await page.getByRole('button', { name: 'Email скрыты' }).click();
+  await page.goto('/admin/books/');
+  await expect(page.getByText(email).filter({ visible: true })).toBeVisible();
+  await capture('books');
+  owner = false;
+  await page.goto('/admin/users/');
+  await expect(page.getByText(mask)).toBeVisible();
+  await capture('admin');
+});
+
+test('Ctrl+K → аккаунт → генерации → просмотр → активность и возврат', async ({
+  page,
+  isMobile,
+  context,
+}) => {
+  await mockAuthoring(page);
+  await context.grantPermissions(['clipboard-write', 'clipboard-read']);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const actor = accountSession.account.id,
+    id = crypto.randomUUID(),
+    operation = crypto.randomUUID();
+  const email = 'maria.writer@example.invalid';
+  const user = {
+    id,
+    status: 'active',
+    revision: 2,
+    createdAt: '2026-10-10T12:00:00Z',
+    available: 4,
+    reserved: 0,
+    privacy: true,
+  };
+  const searches: string[] = [];
+  await page.route('**/api/authoring/console/', (route) => {
+    const { section, account, fragment } = route.request().postDataJSON();
+    if (fragment) searches.push(fragment);
+    return route.fulfill({
+      json: {
+        actor,
+        actorOwner: true,
+        pending: 0,
+        environment: 'local',
+        version: 'test',
+        more: false,
+        people: {
+          [id]: {
+            role: 'user',
+            status: 'active',
+            mask: 'ma••••@example.invalid',
+            email,
+          },
+        },
+        subject: account
+          ? {
+              ...user,
+              bookCount: 2,
+              generationCount: 3,
+              lastLogin: user.createdAt,
+            }
+          : undefined,
+        rows:
+          section === 'users'
+            ? [user]
+            : section === 'generations'
+              ? [
+                  {
+                    id: operation,
+                    accountId: id,
+                    createdAt: user.createdAt,
+                    kind: 'continuation',
+                    status: 'succeeded',
+                  },
+                ]
+              : [],
+      },
+    });
+  });
+  await page.goto('/admin/books/');
+  await expect(page.getByRole('table')).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('maria');
+  await expect(dialog.getByText(email)).toBeVisible();
+  await dialog.getByRole('textbox').press('Enter');
+  await expect(page).toHaveURL(`/admin/users/${id}/`);
+  expect(searches).toEqual(['maria']);
+  await page.getByRole('button', { name: 'Начислить главы' }).click();
+  await expect(dialog).toContainText(email);
+  await expect(dialog).toContainText(id);
+  await dialog.getByRole('button', { name: 'Скрыть email' }).click();
+  await expect(dialog).not.toContainText(email);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Email скрыты' }).click();
+  await page
+    .locator('main')
+    .getByRole('link', { name: 'Генерации', exact: true })
+    .click();
+  const table = page.getByRole('table');
+  const link = table.getByText(email).filter({ visible: true });
+  await link.click();
+  await expect(dialog).toContainText('Последний вход');
+  await expect(dialog).toContainText(email);
+  for (const [name, value] of [
+    ['Копировать email', email],
+    ['Копировать ID', id],
+    ['Копировать ссылку', new URL(`/admin/users/${id}/`, page.url()).href],
+  ]) {
+    await dialog.getByRole('button', { name }).click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(value);
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    table.locator(`a[href="/admin/users/${id}/"]`).filter({ visible: true }),
+  ).toBeFocused();
+  if (isMobile) await link.click();
+  else await page.keyboard.press('Enter');
+  await dialog.getByRole('link', { name: 'Активность' }).click();
+  await expect(page).toHaveURL(/tab=activity/);
+  await page.goBack();
+  await expect(page).toHaveURL(/tab=generations/);
+  await expect(link).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      JSON.stringify([
+        history.state,
+        localStorage,
+        sessionStorage,
+        location.href,
+      ]),
+    ),
+  ).not.toContain('maria');
+});
+
+test('admin: только полный поиск, позднее раскрытие не переживает приватность и смену цели', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  const actor = accountSession.account.id,
+    id = crypto.randomUUID();
+  const email = 'maria.writer@example.invalid';
+  const requests: string[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let attempt = 0;
+  await page.route('**/api/authoring/console-reveal/', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ id });
+    if (++attempt === 1) await gate;
+    await route.fulfill({ json: { actor, id, email } });
+  });
+  await page.route('**/api/authoring/console/', (route) => {
+    const { account } = route.request().postDataJSON();
+    requests.push(route.request().postData() ?? '');
+    const user = {
+      id,
+      status: 'active',
+      revision: 1,
+      createdAt: '2026-10-10T12:00:00Z',
+    };
+    return route.fulfill({
+      json: {
+        actor,
+        actorOwner: false,
+        actorCanReveal: true,
+        pending: 0,
+        environment: 'local',
+        version: 'test',
+        more: false,
+        people: {
+          [id]: {
+            role: 'user',
+            status: 'active',
+            mask: 'ma••••@example.invalid',
+          },
+        },
+        subject: account ? user : undefined,
+        rows: account ? [] : [user],
+      },
+    });
+  });
+  await page.goto('/admin/users/');
+  const input = page.getByRole('searchbox');
+  await input.fill('maria');
+  await input.press('Enter');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  expect(requests.join('')).not.toContain('maria');
+  await input.fill(email);
+  await input.press('Enter');
+  await expect.poll(() => requests.at(-1)).toContain(email);
+  await page.getByTitle(id, { exact: true }).click();
+  const show = page.getByRole('button', { name: /Показать email/ });
+  await show.click();
+  await expect.poll(() => attempt).toBe(1);
+  await page
+    .locator('header')
+    .getByRole('button', { name: 'Скрыть email' })
+    .click();
+  release();
+  await page.getByRole('button', { name: 'Email скрыты' }).click();
+  await expect(show).toBeVisible();
+  await expect(page.getByText(email)).toHaveCount(0);
+  await page.clock.install();
+  await show.click();
+  await expect(page.getByText(email)).toBeVisible();
+  await page.clock.fastForward(31000);
+  await expect(page.getByText(email)).toHaveCount(0);
+  await show.click();
+  await expect(page.getByText(email)).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('searchbox')).toBeVisible();
+  expect(await page.content()).not.toContain(email);
+});
+
 test('профиль и консоль открывают друг друга в новых вкладках', async ({
   page,
   isMobile,
@@ -322,7 +661,12 @@ test('поиск аккаунта: адрес только в POST, фильтр
   };
   await input.fill(id.slice(0, 8));
   await input.press('Enter');
-  await expect.poll(() => requests.at(-1)?.q).toBe(id.slice(0, 8));
+  // Владелец ищет одновременно по префиксу UUID и фрагменту почты.
+  await expect.poll(() => requests.at(-1)?.fragment).toBe(id.slice(0, 8));
+  expect(page.url()).not.toContain(id.slice(0, 8));
+  await input.fill(id);
+  await input.press('Enter');
+  await expect.poll(() => requests.at(-1)?.q).toBe(id);
   await input.fill(email);
   await input.press('Enter');
   await expect.poll(() => requests.at(-1)?.email).toBe(email);

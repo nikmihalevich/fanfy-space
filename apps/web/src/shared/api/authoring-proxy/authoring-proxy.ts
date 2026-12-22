@@ -21,6 +21,7 @@ const paths: Record<
   dictionary: { method: 'GET', path: '/api/admin/dictionary' },
   'dictionary-page': { method: 'POST', path: '/api/admin/dictionary/page' },
   console: { method: 'POST', path: '/api/admin/query' },
+  'console-reveal': { method: 'POST', path: '/api/admin/reveal' },
   'console-change': { method: 'POST', path: '/api/admin/change' },
   'dictionary-preview': {
     method: 'POST',
