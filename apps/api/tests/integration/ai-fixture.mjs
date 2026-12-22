@@ -66,6 +66,25 @@ export function simulate(t) {
           })
         : new Response(null, { status: 503 });
     }
+    if (router && pathname === `/api/v1/models/${mock.remote}/endpoints`) {
+      assert.equal(options.method, 'GET');
+      return Response.json({
+        data: {
+          id: mock.remote,
+          endpoints: [
+            {
+              tag: 'qa',
+              status: 0,
+              pricing: {
+                prompt: mock.price,
+                completion: '0.000002',
+                ...mock.routerOverrides,
+              },
+            },
+          ],
+        },
+      });
+    }
     if (pathname === '/api/v1/models')
       return Response.json({
         has_more: mock.partial,

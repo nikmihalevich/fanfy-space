@@ -1,10 +1,17 @@
 import { z } from 'zod';
+import { badRoute, noRoute, priceLimit, httpIssue } from './routing-issues.js';
 import {
   configuration,
   requestMessages,
   type ModelInfo,
 } from '@fanfy/api-contracts/admin';
 import { amount, units } from './money.js';
+import {
+  validRoute,
+  selection,
+  suppliers,
+  type RoutingPolicy,
+} from './routing.js';
 
 const record = z.record(z.string(), z.unknown());
 function fields(v: unknown) {
@@ -19,13 +26,22 @@ function integer(v: unknown) {
     ? n
     : null;
 }
-class RemoteError extends Error {}
+class RemoteError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+class PriceRejection extends RemoteError {}
+class InvalidMetadata extends Error {}
 export class BeforeTransportTimeout extends Error {}
 export const issueOf = (e: unknown) =>
   e instanceof RemoteError
     ? e.message
     : 'Поставщик временно недоступен. Повторите проверку.';
-export const invalid = 'Ключ недействителен. Замените ключ.';
+export { invalid } from './routing-issues.js';
 export const supportsExpense = (id: string) => /^gen[-_][\w-]{1,124}$/.test(id);
 // Сопоставляем только поля одного назначения в валюте конкретного API.
 function expenseAmount(
@@ -197,6 +213,7 @@ function normalize(
       return 'Маршрутизация не подтверждена';
     return null;
   }
+  const blocked = blockReason();
   return {
     tariffVersion: 2,
     name: typeof item.name === 'string' ? item.name.slice(0, 240) : remote,
@@ -207,7 +224,10 @@ function normalize(
     developer: remote.split('/')[0] ?? '',
     context,
     max,
-    blocked: blockReason(),
+    blocked,
+    ...(!router && !blocked && top.pricing && validRoute(top.name)
+      ? { route: top.name }
+      : {}),
     input: input === null ? null : amount(input),
     output: output === null ? null : amount(output),
     features: supported.filter((s) =>
@@ -298,6 +318,39 @@ function duplicateFields(source: string) {
   return { duplicate, ambiguousId };
 }
 
+const polzaRejection = z.strictObject({
+  error: z.strictObject({
+    code: z.literal('BAD_REQUEST'),
+    message: z.string(),
+    trace_id: z.string().regex(/^\S+$/),
+  }),
+  trace_id: z.string(),
+});
+function priceRejection(source: string, model: string) {
+  try {
+    const raw = polzaRejection.parse(JSON.parse(source));
+    if (duplicateFields(source).duplicate) return false;
+    return (
+      raw.trace_id === raw.error.trace_id &&
+      raw.error.message ===
+        `Ни один провайдер модели "${model}" не укладывается в заданный provider.max_price. Цены указываются в рублях и сравниваются с ценой Polza с наценкой.`
+    );
+  } catch {
+    return false;
+  }
+}
+function rejected(error: string) {
+  return {
+    actual: 0n,
+    error,
+    result: null,
+    external: null,
+    input: null,
+    output: null,
+    finish: null,
+  };
+}
+
 export function adapter(provider: string, key: string) {
   const router = provider === 'openrouter';
   if (!router && provider !== 'polza') throw new Error();
@@ -322,45 +375,50 @@ export function adapter(provider: string, key: string) {
       body: payload,
     });
     if (!response.ok) {
-      await response.body?.cancel();
-      throw new RemoteError(
-        response.status === 401
-          ? invalid
-          : response.status === 402
-            ? 'Недостаточно средств или исчерпан лимит ключа.'
-            : response.status === 403
-              ? 'Проверьте права ключа.'
-              : response.status === 429
-                ? 'Слишком много запросов. Повторите проверку позже.'
-                : 'Ошибка поставщика. Проверьте подключение.',
-      );
+      if (!router && body && response.status === 400) {
+        if (
+          'model' in body &&
+          typeof body.model === 'string' &&
+          priceRejection(await response.text().catch(() => ''), body.model)
+        )
+          throw new PriceRejection(priceLimit, 400);
+      } else await response.body?.cancel();
+      throw new RemoteError(httpIssue(response.status), response.status);
     }
     // Node 24 даёт исходную десятичную запись числа до потери точности в Number.
     const source = await response.text();
-    const parsed: unknown = JSON.parse(
-      source,
-      (field: string, v: unknown, ctx?: { source?: string }) => {
-        if (
-          field.includes(key) ||
-          (typeof v === 'string' && (v.includes(key) || v.includes('\0')))
-        )
+    try {
+      const parsed: unknown = JSON.parse(
+        source,
+        (field: string, v: unknown, ctx?: { source?: string }) => {
+          if (
+            field.includes(key) ||
+            (typeof v === 'string' && (v.includes(key) || v.includes('\0')))
+          )
+            throw new Error();
+          return typeof v === 'number' ? ctx?.source : v;
+        },
+      );
+      const result = record.parse(parsed);
+      const { duplicate, ambiguousId } = duplicateFields(source);
+      if (duplicate) {
+        if (!body) {
+          if (
+            path.startsWith('v1/generation?') ||
+            path.startsWith('v1/history/')
+          )
+            return {};
           throw new Error();
-        return typeof v === 'number' ? ctx?.source : v;
-      },
-    );
-    const result = record.parse(parsed);
-    const { duplicate, ambiguousId } = duplicateFields(source);
-    if (duplicate) {
-      if (!body) {
-        if (path.startsWith('v1/generation?') || path.startsWith('v1/history/'))
-          return {};
-        throw new Error();
+        }
+        // Текст остаётся доступен, расход подтверждаем только по истории.
+        delete result.usage;
+        if (ambiguousId) delete result.id;
       }
-      // Текст остаётся доступен, расход подтверждаем только по истории.
-      delete result.usage;
-      if (ambiguousId) delete result.id;
+      return result;
+    } catch (error) {
+      if (path.startsWith('v1/models/')) throw new InvalidMetadata();
+      throw error;
     }
-    return result;
   }
   return {
     async verify() {
@@ -412,31 +470,92 @@ export function adapter(provider: string, key: string) {
       timeout: number,
       options: Record<string, number> = {},
       deadline?: Date,
+      policy?: RoutingPolicy,
     ) {
       const prompt = rate(info.input),
         completion = rate(info.output);
       if (prompt === null || completion === null) throw new Error();
-      const raw = await request(
-        'v1/chat/completions',
-        {
-          model,
-          messages: requestMessages.parse(messages),
-          ...configuration.shape.options.parse(options),
-          max_tokens: maxTokens,
-          stream: false,
-          provider: {
-            allow_fallbacks: false,
-            ...(router ? { require_parameters: true } : {}),
-            max_price: {
-              prompt,
-              completion,
-              request: 0,
+      const end = deadline ?? new Date(Date.now() + timeout);
+      let routing: object = { allow_fallbacks: false };
+      if (policy && (router || info.route)) {
+        if (
+          !/^[\w.-]+\/[\w.-]+(:free)?$/.test(model) ||
+          (!router && !validRoute(info.route)) ||
+          (model.endsWith(':free') && (prompt || completion))
+        )
+          return rejected(badRoute);
+        const path = `v1/models/${model}${router ? '/endpoints' : ''}`;
+        let metadata;
+        try {
+          metadata = await request(
+            path,
+            undefined,
+            3000,
+            new Date(Math.min(end.getTime(), Date.now() + 3000)),
+          );
+        } catch (e) {
+          if (e instanceof BeforeTransportTimeout) throw e;
+          if (e instanceof InvalidMetadata) return rejected(badRoute);
+          if (e instanceof RemoteError && e.status < 500)
+            return rejected(issueOf(e));
+          // Временный сбой справочника не отменяет ограничения цены и маршрута каталога.
+        }
+        let only = info.route && !router ? [info.route] : undefined;
+        if (metadata) {
+          const input = units(info.input)!,
+            output = units(info.output)!;
+          only = metadata.error
+            ? []
+            : suppliers(
+                router ? fields(metadata.data) : metadata,
+                model,
+                router,
+                maxTokens,
+                (price) => {
+                  const data = fields(price);
+                  if (router && units(data.discount) === 0n)
+                    delete data.discount;
+                  const t = tariff(data, router);
+                  return (
+                    !t.issue &&
+                    t.input !== null &&
+                    t.output !== null &&
+                    t.input <= input &&
+                    t.output <= output
+                  );
+                },
+              );
+          if (!only.length) return rejected(noRoute);
+        }
+        routing = selection(policy.strategy, only);
+      }
+      let raw;
+      try {
+        raw = await request(
+          'v1/chat/completions',
+          {
+            model,
+            messages: requestMessages.parse(messages),
+            ...configuration.shape.options.parse(options),
+            max_tokens: maxTokens,
+            stream: false,
+            provider: {
+              ...routing,
+              ...(router ? { require_parameters: true } : {}),
+              max_price: {
+                prompt,
+                completion,
+                request: 0,
+              },
             },
           },
-        },
-        timeout,
-        deadline,
-      );
+          timeout,
+          end,
+        );
+      } catch (e) {
+        if (e instanceof PriceRejection) return rejected(e.message);
+        throw e;
+      }
       const usage = fields(raw.usage);
       const actual = expenseAmount(usage, router, false, raw);
       const choice = fields(Array.isArray(raw.choices) ? raw.choices[0] : null);

@@ -6,7 +6,7 @@ import {
   readLocalConfiguration,
 } from '@fanfy/backend/infrastructure';
 import { removeAccount } from '../../dist/admin/account-removal.js';
-import { lock } from '../../dist/ai/calls.js';
+import { lock, shouldPauseOverrun } from '../../dist/ai/calls.js';
 import { maintain } from '../../dist/ai/studio.js';
 import { seal } from '../../dist/ai/vault.js';
 import { studioView } from '../../dist/ai/view.js';
@@ -56,7 +56,7 @@ const info = {
   blocked: null,
 };
 async function fixture(t) {
-  const { sealed, synced, checked, monthly } =
+  const { sealed, synced, checked, monthly, single, sandbox } =
     await db.aiProvider.findUniqueOrThrow({ where: { id: provider } });
   const { id: modelId } = await db.aiModel.create({
     data: { provider, remote: randomUUID(), info },
@@ -66,7 +66,7 @@ async function fixture(t) {
     await db.aiModel.delete({ where: { id: modelId } });
     await db.aiProvider.update({
       where: { id: provider },
-      data: { sealed, synced, checked, monthly },
+      data: { sealed, synced, checked, monthly, single, sandbox },
     });
   });
   return {
@@ -80,6 +80,34 @@ async function fixture(t) {
     status: 'unknown',
   };
 }
+
+test('поздняя сверка проверяет лимиты месяца отправки по UTC', async (t) => {
+  const data = await fixture(t);
+  await db.aiProvider.update({
+    where: { id: provider },
+    data: { monthly: 100n, single: 100n, sandbox: 100n },
+  });
+  const id = randomUUID();
+  const sent = new Date('2024-12-31T23:59:59.999Z');
+  await db.aiCall.createMany({
+    data: [
+      { ...data, id, sent, actual: 4n },
+      { ...data, id: randomUUID(), sent: new Date('2024-12-01Z'), actual: 6n },
+      { ...data, id: randomUUID(), sent: new Date('2025-01-01Z'), actual: 8n },
+    ],
+  });
+  for (const [monthly, sandbox, pause] of [
+    ['10', '10', false],
+    ['9', '10', true],
+    ['10', '9', true],
+  ]) {
+    await db.aiCall.update({
+      where: { id },
+      data: { snapshot: { reserveMode: 'standard', monthly, sandbox } },
+    });
+    assert.equal(await shouldPauseOverrun(db, id), pause);
+  }
+});
 
 test('нечитаемые ссылки не блокируют очередь и не расходуют попытки сверки', async (t) => {
   const data = await fixture(t);

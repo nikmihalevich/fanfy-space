@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { catalogLink, estimate, type Model } from './studio';
+import { catalogLink, estimate, reserveCost, type Model } from './studio';
 import { route } from './navigation';
 
 const model: Model = {
@@ -25,6 +25,14 @@ it('калькулятор сохраняет малые цены и не под
   expect(estimate(model, 0, 0)).toBe('0');
   expect(estimate({ ...model, input: null }, 0, 0)).toBe('—');
   expect(estimate(model, -1, 0)).toBe('—');
+});
+it('резерв увеличивает обе ставки, округляет вход вверх и ограничивает окном', () => {
+  const m = { ...model, input: '1', output: '2', context: 10 };
+  expect(reserveCost(m, {}, 3, 2)).toBe('10.8');
+  expect(reserveCost(m, {}, undefined, 2)).toBe('16.8');
+  expect(reserveCost(m, { reserveMode: 'strict' }, 3, 2)).toBe('16.8');
+  expect(reserveCost(m, { markup: 0 }, 9, 2)).toBe('14');
+  expect(reserveCost(model, { markup: 100 }, 1, 0)).toBe('0.000000000004');
 });
 it('явный переход из карточки сохраняет фильтр, у каждой вкладки свой маршрут', () => {
   expect(catalogLink('polza')).toBe(

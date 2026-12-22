@@ -1,5 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { Providers } from './providers';
+import { Sandbox } from './sandbox';
+import { initial } from '../../model/prompts';
 import { Editor } from './editor';
 import { Scenarios } from './scenarios';
 import { defaults, starters } from '@fanfy/api-contracts/admin';
@@ -25,6 +29,178 @@ function workspace(): Lab {
   };
 }
 afterEach(() => vi.useRealTimers());
+vi.mock('../../api/console', () => ({
+  fetchConsole: vi.fn(async () => new Promise(() => {})),
+}));
+it('показывает последний запрос без ожидания подробностей и не повторяет его автоматически', () => {
+  const w = workspace();
+  const start = initial(w, 'first_chapter');
+  const call = {
+    id: crypto.randomUUID(),
+    modelId: start.config.model,
+    provider: 'polza' as const,
+    status: 'queued',
+    error: null,
+    createdAt: '2026-01-01',
+    ms: null,
+    input: null,
+    output: null,
+    actual: null,
+    ceiling: '1',
+    result: null,
+  };
+  w.studio.calls = [call];
+  const view = () => <Sandbox w={w} actor="owner" start={start} />;
+  const { rerender } = render(view());
+  expect(screen.getByText('В очереди')).toBeVisible();
+  w.studio.calls = [{ ...call, status: 'running' }];
+  rerender(view());
+  expect(screen.getByText('Выполняется')).toBeVisible();
+  expect(screen.queryByText('Повторить платно')).toBeNull();
+  w.studio.calls = [
+    {
+      ...call,
+      status: 'failed',
+      error: 'Нет доступных поставщиков для модели.',
+      actual: '0',
+      ms: 123,
+    },
+  ];
+  rerender(view());
+  expect(
+    screen.getByText('Нет доступных поставщиков для модели.'),
+  ).toBeVisible();
+  expect(screen.getByText(/0 RUB · 123 мс/)).toBeVisible();
+  w.studio.calls = [
+    {
+      ...call,
+      status: 'succeeded',
+      result: 'Маяк на острове',
+      actual: '1',
+      ms: 345,
+    },
+  ];
+  rerender(view());
+  expect(screen.getByText('Готово')).toBeVisible();
+  expect(screen.getByText('Маяк на острове')).toBeVisible();
+  expect(w.send).not.toHaveBeenCalled();
+});
+function connect(w: Lab) {
+  w.studio.providers.push({
+    id: 'polza',
+    suffix: '1234',
+    paused: false,
+    removing: false,
+    issue: null,
+    balance: null,
+    synced: '2026-01-01',
+    monthly: '50',
+    single: '2',
+    sandbox: '5',
+    parallel: 2,
+    background: 1,
+    spent: '0',
+    held: '0',
+    unknown: '0',
+    used: '0',
+    testUsed: '0',
+    percent: 0,
+  });
+}
+it('платный повтор показывает новый резерв и отправляется только после согласия', async () => {
+  const w = workspace();
+  connect(w);
+  w.studio.models.push({
+    id: crypto.randomUUID(),
+    provider: 'polza',
+    chosen: true,
+    available: true,
+    remote: 'lab',
+    name: 'Остров',
+    context: 64000,
+    max: 16384,
+    features: ['system', 'max_tokens'],
+    input: '0.00001',
+    output: '0.00002',
+    stats: null,
+    blocked: null,
+    scenarios: [],
+    developer: 'qa',
+    description: '',
+  });
+  const start = initial(w, 'first_chapter');
+  w.studio.calls = [
+    {
+      id: crypto.randomUUID(),
+      modelId: start.config.model,
+      provider: 'polza',
+      status: 'failed',
+      error: 'Поставщик недоступен.',
+      createdAt: '2026-01-01',
+      ms: 30,
+      input: null,
+      output: null,
+      actual: '0',
+      ceiling: '1',
+      result: null,
+      test: start,
+    },
+  ];
+  const confirm = vi
+    .spyOn(window, 'confirm')
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  render(<Sandbox w={w} start={start} actor="owner" />);
+  const retry = screen.getByText('Повторить платно');
+  fireEvent.click(retry);
+  expect(confirm).toHaveBeenCalledWith(
+    expect.stringMatching(/Резерв: [\d.]+ RUB/),
+  );
+  expect(w.send).not.toHaveBeenCalled();
+  await act(async () => {
+    fireEvent.click(retry);
+  });
+  expect(w.send).toHaveBeenCalledExactlyOnceWith({
+    type: 'run',
+    model: start.config.model,
+    test: start,
+  });
+  confirm.mockRestore();
+});
+it('сохраняет стратегию и режим резерва с целочисленной надбавкой', async () => {
+  const w = workspace();
+  connect(w);
+  render(<Providers {...w} />);
+  fireEvent.click(screen.getByText('Настроить'));
+  const markup = await screen.findByLabelText('Запас к тарифам, %');
+  expect(markup).toHaveValue('20');
+  for (const value of ['', '-1', '1.5', '101']) {
+    fireEvent.change(markup, { target: { value } });
+    expect(screen.getByText('Сохранить')).toBeDisabled();
+  }
+  fireEvent.change(markup, { target: { value: '0' } });
+  const user = userEvent.setup();
+  for (const [name, option] of [
+    ['Режим резерва', 'Строгий'],
+    ['Стратегия', 'Скорость'],
+  ]) {
+    await user.click(screen.getByRole('combobox', { name }));
+    await user.click(await screen.findByRole('option', { name: option }));
+  }
+  fireEvent.click(screen.getByText('Сохранить'));
+  expect(w.send).toHaveBeenCalledWith(
+    {
+      type: 'limits',
+      provider: 'polza',
+      limits: expect.objectContaining({
+        markup: 0,
+        reserveMode: 'strict',
+        strategy: 'speed',
+      }),
+    },
+    5,
+  );
+});
 it.each([true, false])(
   'S1: активация показывает обоих получателей, общая пауза %s',
   async (paused) => {

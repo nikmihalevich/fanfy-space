@@ -11,8 +11,10 @@ import {
 
 const provider = z.enum(['openrouter', 'polza']);
 export type Provider = z.infer<typeof provider>;
-const money = z.string().regex(/^(0|[1-9]\d{0,6})(\.\d{1,12})?$/);
-const limit = money.refine((v) => Number(v) > 0 && Number(v) <= 1_000_000);
+const money = z
+  .string()
+  .regex(/^((0|[1-9]\d{0,5})(\.\d{1,12})?|1000000(\.0{1,12})?)$/);
+const limit = money.regex(/[1-9]/);
 const slots = z.int().min(1).max(32);
 const testChapter = z.strictObject({
   id: z.uuid(),
@@ -53,7 +55,13 @@ export function testStep(book: TestStory, s: string, instructions = '') {
     instructions,
   };
 }
+const routing = {
+  reserveMode: z.enum(['standard', 'strict']).optional(),
+  strategy: z.enum(['economy', 'balanced', 'speed']).optional(),
+  markup: z.int().min(0).max(100).optional(),
+};
 export const limitsSchema = z.strictObject({
+  ...routing,
   monthly: limit,
   single: limit,
   sandbox: limit,
@@ -65,6 +73,11 @@ export const studioCommand = z.strictObject({
   requestKey: z.uuid(),
   revision: z.int().nonnegative(),
   command: z.discriminatedUnion('type', [
+    z.strictObject({
+      type: z.literal('settle'),
+      id: z.uuid(),
+      actual: money,
+    }),
     z.strictObject({ type: z.literal('activate'), bookLimit: limit }),
     z.strictObject({
       type: z.literal('connect'),
@@ -147,6 +160,7 @@ const text = z.string();
 const nullable = text.nullable();
 const count = z.int().nonnegative();
 export const modelInfo = z.strictObject({
+  route: z.string().min(1).max(128).optional(),
   tariffVersion: z.literal(2).optional(),
   name: text,
   developer: text,
@@ -196,6 +210,7 @@ export const studioState = z.strictObject({
       issue: nullable,
       balance: nullable,
       synced: nullable,
+      ...routing,
       monthly: text,
       single: text,
       sandbox: text,

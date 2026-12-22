@@ -667,6 +667,10 @@ export function Records(
                   <GenerationView
                     key={item.id}
                     actor={data.actor}
+                    owner={data.actorOwner}
+                    csrf={context.csrf}
+                    clear={context.clear}
+                    saved={context.saved}
                     snapshot={data.settingsSnapshot}
                     record={item}
                     open={preview}

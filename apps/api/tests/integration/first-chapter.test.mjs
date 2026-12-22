@@ -825,6 +825,12 @@ test('AI: доступ, синхронизация, конкурентный р�
     );
   const connect = { type: 'connect', provider, key };
   await command(connect, 0, randomUUID(), 403);
+  await command(
+    { type: 'settle', id: randomUUID(), actual: '0' },
+    0,
+    randomUUID(),
+    403,
+  );
   assert.equal(await state(), undefined);
   await db.accountAccess.update({
     where: { accountId: actor.id },
@@ -844,6 +850,8 @@ test('AI: доступ, синхронизация, конкурентный р�
   mock.partial = false;
   await command({ type: 'sync', provider });
   const initial = await state();
+  assert.equal(initial.providers[0].reserveMode, 'standard');
+  assert.equal(initial.providers[0].markup, 20);
   const model = initial.models.find(
     (m) => m.provider === provider && m.available,
   ).id;
@@ -876,6 +884,9 @@ test('AI: доступ, синхронизация, конкурентный р�
     type: 'limits',
     provider,
     limits: {
+      reserveMode: 'strict',
+      markup: 0,
+      strategy: 'balanced',
       monthly: '0.04',
       sandbox: '0.04',
       single: '0.04',
@@ -884,6 +895,7 @@ test('AI: доступ, синхронизация, конкурентный р�
     },
   };
   await command(limits);
+  assert.equal((await state()).providers[0].strategy, 'balanced');
   const reservation = () => ({
     id: randomUUID(),
     modelId: model,
@@ -982,7 +994,52 @@ test('AI: доступ, синхронизация, конкурентный р�
   assert.equal((await state()).providers[0].unknown, '0.0365568');
   await db.$executeRaw`UPDATE "AiCall" SET sent=now()-interval '2 months' WHERE id=${lost}::uuid`;
   assert.equal((await state()).providers[0].unknown, '0.0365568');
+  const settle = { type: 'settle', id: lost, actual: '0' };
+  const keySettle = randomUUID(),
+    revSettle = (await state()).revision;
+  assert.equal((await command(settle, revSettle, keySettle)).issue, undefined);
+  await command(settle, revSettle, keySettle);
+  assert.equal((await state()).providers[0].unknown, '0');
+  assert.match(
+    (await state()).calls.find((c) => c.id === lost).error,
+    /подтверждён владельцем/,
+  );
+  assert.equal(
+    (await db.aiCall.findUniqueOrThrow({ where: { id: lost } })).actual,
+    0n,
+  );
+  assert.match((await command({ ...settle, actual: '1' })).issue, /сверк/);
+  const audit = await db.adminAction.findUniqueOrThrow({
+    where: { requestKey: keySettle },
+  });
+  assert.equal(audit.action, 'studio.settle');
+  assert.equal(
+    (await db.aiRevision.findUniqueOrThrow({ where: { id: audit.targetId } }))
+      .payload.command.actual,
+    '0',
+  );
   mock.timeout = false;
+  await command({
+    ...limits,
+    limits: {
+      ...limits.limits,
+      reserveMode: 'standard',
+      strategy: 'economy',
+      markup: 20,
+    },
+  });
+  const standardId = randomUUID();
+  await command(run, undefined, standardId);
+  const standard = await waitFor(standardId, 'succeeded');
+  assert.ok(standard.contextSize > 0);
+  assert.equal(
+    standard.ceiling,
+    BigInt(Math.ceil(standard.contextSize * 1.5)) * 1320000n +
+      BigInt(standard.snapshot.maxTokens) * 2400000n,
+  );
+  assert.deepEqual(mock.calls.at(-1).provider.only, ['qa']);
+  assert.equal(mock.calls.at(-1).provider.max_price.prompt, 1.32);
+  assert.equal(mock.calls.at(-1).provider.max_price.completion, 2.4);
   const gate = Promise.withResolvers();
   mock.wait = gate.promise;
   await command({
@@ -992,6 +1049,7 @@ test('AI: доступ, синхронизация, конкурентный р�
   const pending = randomUUID();
   await command(run, undefined, pending);
   await waitFor(pending, 'running');
+  assert.match((await command({ ...settle, id: pending })).issue, /сверк/);
   const busy = await db.aiProvider.findUniqueOrThrow({
     where: { id: provider },
   });
@@ -1120,6 +1178,8 @@ test('AI: версии, песочница, согласие, резерв па�
     type: 'limits',
     provider,
     limits: {
+      reserveMode: 'strict',
+      markup: 0,
       monthly: '10',
       single: '1',
       sandbox: '2',
@@ -1673,6 +1733,8 @@ test('AI: версии, песочница, согласие, резерв па�
     type: 'limits',
     provider: 'openrouter',
     limits: {
+      reserveMode: 'strict',
+      markup: 0,
       monthly: '10',
       single: '1',
       sandbox: '2',

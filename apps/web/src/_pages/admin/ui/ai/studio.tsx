@@ -23,7 +23,7 @@ import { AdminLink } from '../admin-link';
 import { anchor, disclosure, panel, rowStyle, type Context } from '../controls';
 import { LegacyEditor } from '../studio';
 import { href, studioTabs } from '../../model/navigation';
-import { date, providers, useStudio } from '../../model/studio';
+import { callStates, date, providers, useStudio } from '../../model/studio';
 import { Providers } from './providers';
 import { Models } from './models';
 
@@ -298,14 +298,6 @@ function Owner(props: Context & { refresh: () => void; studio: StudioState }) {
     </>
   );
 }
-const states: Record<string, string> = {
-  queued: 'В очереди',
-  running: 'Отправлено',
-  cancelled: 'Отменено',
-  unknown: 'Исход неизвестен',
-  failed: 'Ошибка',
-  succeeded: 'Готово',
-};
 export function CallList({
   studio,
   model,
@@ -333,7 +325,7 @@ export function CallList({
           className={`${panel} space-y-2 text-sm [overflow-wrap:anywhere]`}
         >
           <strong>
-            {states[c.status]} · {providers[c.provider].name}
+            {callStates[c.status]} · {providers[c.provider].name}
           </strong>{' '}
           · {date(c.createdAt)}
           <p>

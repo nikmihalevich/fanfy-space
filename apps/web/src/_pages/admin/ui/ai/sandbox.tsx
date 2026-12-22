@@ -33,6 +33,8 @@ import { AdminDrawer, DrawerBody, DrawerActions } from '../admin-drawer';
 import { Choice, disclosure, panel, rowStyle } from '../controls';
 import {
   budgetIssue,
+  callStates,
+  reserveCost,
   date,
   providers,
   estimate,
@@ -258,28 +260,57 @@ function Questionnaire({
 }
 const words = (c: Call) => c.result?.trim().split(/\s+/).length ?? 0;
 const tabs = ['Результат', 'Запрос', 'Память', 'Метрики'];
+function RunStatus({ c }: { c: Call }) {
+  return (
+    <div
+      role="status"
+      className="space-y-1 text-sm [overflow-wrap:anywhere] tabular-nums"
+    >
+      <p>
+        <strong>{callStates[c.status] ?? c.status}</strong> ·{' '}
+        {providers[c.provider].name} · {date(c.createdAt)} · Расход{' '}
+        {c.actual ?? '—'} {providers[c.provider].unit} · {c.ms ?? '—'} мс
+      </p>
+      {c.error && <p className="text-destructive">{c.error}</p>}
+    </div>
+  );
+}
 function Result({
   c,
   w,
   replay,
+  latest = false,
 }: {
+  latest?: boolean;
   c: Call;
   w: Workspace;
-  replay?: () => void;
+  replay?: (test: Experiment) => void;
 }) {
   const [tab, choose] = useState(tabs[0]),
     [full, read] = useState(false);
   const reader = useRef<HTMLElement>(null);
   const m = w.studio.models.find((v) => v.id === c.modelId),
     unit = providers[c.provider].unit;
+  const [retryIssue, warn] = useState('');
+  const account = w.studio.providers.find((v) => v.id === c.provider);
+  function retry() {
+    if (!m || !account || !c.test || !replay) return;
+    const { input, blocks } = assemble(c.test, m);
+    const output = c.test.config.maxTokens;
+    const cost = reserveCost(m, account, input, output);
+    const issue = unavailable(w, m) || blocks[0] || budgetIssue(account, cost);
+    warn(issue);
+    if (issue) return;
+    if (
+      confirm(
+        `Новый платный запрос по текущему тарифу ≈ ${estimate(m, input, output)} ${unit}. Резерв: ${cost} ${unit}. Расход предыдущего теста не возвращается. Повторить?`,
+      )
+    )
+      replay(c.test);
+  }
   const result = (
     <article className="mx-auto max-w-[65ch] py-5 font-serif text-xl leading-[1.75] [overflow-wrap:anywhere] whitespace-pre-wrap sm:px-4">
-      {c.result ??
-        (c.status === 'queued'
-          ? 'В очереди'
-          : c.status === 'running'
-            ? 'Отправлено'
-            : '—')}
+      {c.result}
     </article>
   );
   return (
@@ -287,11 +318,10 @@ function Result({
       <strong className="text-lg">
         {c.tariff?.name ?? m?.name} · {providers[c.provider].name}
       </strong>
-      <p className="text-sm text-muted-foreground tabular-nums">
-        {date(c.createdAt)} · {c.actual ?? '—'} {unit} · {c.ms ?? '—'} мс ·{' '}
-        {words(c)} слов
-      </p>
-      {c.error && <p role="status">{c.error}</p>}
+      {!latest && <RunStatus c={c} />}
+      {c.result && (
+        <p className="text-sm text-muted-foreground">{words(c)} слов</p>
+      )}
       <div className="grid grid-cols-2 gap-1 border-b border-border pb-2 sm:flex sm:flex-wrap">
         {tabs.map((v) => (
           <Button
@@ -307,7 +337,8 @@ function Result({
       </div>
       {tab === tabs[0] && (
         <>
-          {result}
+          {c.result && result}
+          {retryIssue && <p role="alert">{retryIssue}</p>}
           <div className={`${rowStyle} border-t border-border pt-3`}>
             {c.result && (
               <>
@@ -322,8 +353,13 @@ function Result({
                 </Button>
               </>
             )}
-            {replay && (
-              <Button className="sm:ml-auto" variant="outline" onClick={replay}>
+            {replay && c.test && !['queued', 'running'].includes(c.status) && (
+              <Button
+                className="sm:ml-auto"
+                variant="outline"
+                disabled={w.busy || !m || !account}
+                onClick={retry}
+              >
                 <RotateCw aria-hidden size={16} />
                 Повторить платно
               </Button>
@@ -465,8 +501,10 @@ export function Sandbox({
     [mobile, result] = useState(false),
     [compare, compareMode] = useState(false);
   const browse = useExperiments(actor, w.studio, selected, compare);
-  const calls = browse.detail.data?.calls.filter((c) => c.test) ?? [],
-    current = calls.find((c) => c.id === selected[0]) ?? calls[0],
+  const calls = browse.detail.data?.calls ?? [],
+    current = selected.length
+      ? calls.find((c) => c.id === selected[0])
+      : (calls[0] ?? w.studio.calls[0]),
     m = w.studio.models.find((v) => v.id === x.config.model),
     p = w.studio.providers.find((v) => v.id === m?.provider);
   const running = w.studio.calls.some(
@@ -494,6 +532,12 @@ export function Sandbox({
           service,
         )
       : null;
+  const reserve =
+    m && p ? reserveCost(m, p, report.input, x.config.maxTokens) : '—';
+  const memoryReserve =
+    next && service && budget && memory
+      ? reserveCost(service, budget, undefined, memory.maxTokens)
+      : '—';
   const issue =
     unavailable(w, m) ||
     (book &&
@@ -519,7 +563,10 @@ export function Sandbox({
           : unavailable(w, service))) ||
     report.errors[0]?.reason ||
     report.blocks[0] ||
-    (m && p && budgetIssue(m, p, x.config.maxTokens)) ||
+    (m && p && budgetIssue(p, reserve)) ||
+    (next &&
+      budget &&
+      budgetIssue(budget, memoryReserve, p === budget ? reserve : '0')) ||
     (!experiment.safeParse(x).success
       ? 'Проверьте диапазоны параметров и длину полей.'
       : '');
@@ -597,6 +644,7 @@ export function Sandbox({
           История тестов
         </Button>
       </div>
+      {!selected.length && current && <RunStatus c={current} />}
       {[browse.list, browse.detail, browse.story].map((r, i) =>
         r.error ? (
           <Button
@@ -862,7 +910,7 @@ export function Sandbox({
                 Текст и память · 2 запроса без списания глав. При переписывании
                 второй — только после принятия.{' '}
                 {memory && budget && service
-                  ? `Резерв памяти ${estimate(service, service.context, memory.maxTokens)} ${providers[budget.id].unit} · ${providers[budget.id].name}: ${budget.testUsed} / ${budget.sandbox}`
+                  ? `Резерв памяти на полное окно (глава ещё не написана): ${memoryReserve} ${providers[budget.id].unit} · ${providers[budget.id].name}: ${budget.testUsed} / ${budget.sandbox}`
                   : 'Активируйте сценарий памяти.'}
               </p>
             ) : (
@@ -871,14 +919,13 @@ export function Sandbox({
             <Cost w={w} x={x} pair={cycle} sandbox missing={missing} />
             {m && !m.blocked && (
               <p className="font-medium">
-                Для допуска нужен резерв:{' '}
-                {estimate(m, m.context, x.config.maxTokens)}{' '}
-                {providers[m.provider].unit}.
+                Для допуска нужен резерв: {reserve} {providers[m.provider].unit}
+                .
               </p>
             )}
-            {calls.some(
+            {w.studio.calls.some(
               (c) =>
-                (c.status === 'unknown' || c.status === 'succeeded') &&
+                ['unknown', 'failed', 'succeeded'].includes(c.status) &&
                 c.actual === null,
             ) && (
               <p role="status">
@@ -920,7 +967,7 @@ export function Sandbox({
               Выйти из сравнения
             </Button>
           )}
-          {browse.detail.loading ? (
+          {browse.detail.loading && (compare || !current) ? (
             <p role="status">Загружаем результат…</p>
           ) : compare ? (
             <div className="grid gap-6 md:grid-cols-2">
@@ -932,33 +979,20 @@ export function Sandbox({
             </div>
           ) : current ? (
             <Result
+              key={current.id}
+              latest={!selected.length}
               c={current}
               w={w}
-              replay={() => {
-                const test = current.test!;
-                setBook(undefined);
-                restore(crypto.randomUUID());
-                set(test);
-                result(false);
-                const model = w.studio.models.find(
-                    (v) => v.id === test.config.model,
-                  ),
-                  r = assemble(test, model);
-                if (
-                  !model ||
-                  unavailable(w, model) ||
-                  r.blocks.length ||
-                  running ||
-                  w.busy
-                )
-                  return;
-                if (
-                  confirm(
-                    `Новый платный запрос по текущему тарифу ≈ ${estimate(model, r.input, test.config.maxTokens)} ${providers[model.provider].unit}. Расход предыдущего теста не возвращается. Повторить?`,
-                  )
-                )
-                  void run(test, true);
-              }}
+              replay={
+                running
+                  ? undefined
+                  : (test) => {
+                      restore(crypto.randomUUID());
+                      setBook(undefined);
+                      set(test);
+                      void run(test, true);
+                    }
+              }
             />
           ) : (
             <p>
@@ -1018,8 +1052,7 @@ export function Sandbox({
                   {c.scenario ? names[c.scenario] : 'Тест'} · {c.tariff?.name} ·{' '}
                   {providers[c.provider].name}
                 </p>
-                <p className="text-muted-foreground">{date(c.createdAt)}</p>
-                {c.error && <p>{c.error}</p>}
+                <RunStatus c={c} />
                 <div className={rowStyle}>
                   <Button
                     variant="outline"

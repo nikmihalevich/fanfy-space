@@ -19,6 +19,7 @@ import {
   expenseReference,
   lock,
   lockUnpriced,
+  shouldPauseOverrun,
   unavailable,
   unpriced,
   type Tx,
@@ -75,6 +76,39 @@ async function sync(tx: Tx, p: AiProvider, result: Inspection, key?: string) {
   });
 }
 async function change(tx: Tx, c: Command, id: string, result?: Inspection) {
+  if (c.type === 'settle') {
+    const actual = units(c.actual);
+    const row = await tx.aiCall.findUnique({
+      where: { id: c.id },
+      select: { provider: true, ceiling: true, ended: true, sent: true },
+    });
+    const current =
+      row?.ended && row.sent
+        ? await lockUnpriced(tx, c.id, row.provider)
+        : null;
+    if (actual === null || !row || !current)
+      throw new AdmissionError('Запрос не требует сверки или ещё выполняется.');
+    await tx.aiCall.update({
+      where: { id: c.id },
+      data: {
+        actual,
+        external: null,
+        sealedExpense: null,
+        checkedCost: new Date(),
+        error: outputReason(current.error)
+          ? current.error
+          : current.status === 'succeeded'
+            ? null
+            : 'Расход подтверждён владельцем. Результат не применён.',
+      },
+    });
+    if (actual > row.ceiling && (await shouldPauseOverrun(tx, c.id)))
+      await tx.aiProvider.update({
+        where: { id: row.provider },
+        data: { paused: true, issue: 'Расход превысил резерв' },
+      });
+    return;
+  }
   if (c.type === 'activate') return activate(tx, c.bookLimit);
   if (c.type === 'testDecision') return testDecision(tx, c);
   if (c.type === 'run') {
@@ -132,7 +166,7 @@ async function change(tx: Tx, c: Command, id: string, result?: Inspection) {
     throw new ConflictException();
   const where = { id: p.id };
   if (c.type === 'limits') {
-    const { parallel, background } = c.limits;
+    const { parallel, background, strategy, markup, reserveMode } = c.limits;
     const monthly = units(c.limits.monthly),
       sandbox = units(c.limits.sandbox),
       single = units(c.limits.single);
@@ -147,7 +181,16 @@ async function change(tx: Tx, c: Command, id: string, result?: Inspection) {
       throw new AdmissionError('Проверьте подлимиты и параллелизм.');
     await tx.aiProvider.update({
       where,
-      data: { monthly, single, sandbox, parallel, background },
+      data: {
+        monthly,
+        single,
+        sandbox,
+        parallel,
+        background,
+        strategy,
+        markup,
+        reserveMode,
+      },
     });
   } else if (c.type === 'pause') {
     const issue = unavailable({ ...p, paused: false });
@@ -223,13 +266,15 @@ export async function studioUpdate(
           payload: {
             paused,
             command:
-              safe.type === 'run'
-                ? { type: safe.type, model: safe.model }
-                : 'scenario' in safe
-                  ? { type: safe.type, scenario: safe.scenario }
-                  : 'id' in safe
-                    ? { type: safe.type, id: safe.id }
-                    : safe,
+              safe.type === 'settle'
+                ? safe
+                : safe.type === 'run'
+                  ? { type: safe.type, model: safe.model }
+                  : 'scenario' in safe
+                    ? { type: safe.type, scenario: safe.scenario }
+                    : 'id' in safe
+                      ? { type: safe.type, id: safe.id }
+                      : safe,
           },
         },
       });
@@ -347,7 +392,12 @@ async function reconcile(db: PrismaClient) {
                   : 'Расход подтверждён по истории. Результат не применён.',
         },
       });
-      if (changed.count && actual !== null && actual > job.ceiling)
+      if (
+        changed.count &&
+        actual !== null &&
+        actual > job.ceiling &&
+        (await shouldPauseOverrun(tx, job.id))
+      )
         await tx.aiProvider.update({
           where: { id: job.provider },
           data: { paused: true, issue: 'Расход превысил резерв' },
