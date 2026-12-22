@@ -403,6 +403,12 @@ export const consoleCopy = {
     'Confira IDs, modelos ativos, ordem sem repetições e limite inferior ao contexto.',
   ],
   days: ['дней', 'calendar days', 'días', 'dias'],
+  revokeOwner: [
+    'Снятие прав владельца',
+    'Owner role revoked',
+    'Rol de propietario revocado',
+    'Função de proprietário revogada',
+  ],
   revoke: ['Снятие роли', 'Role revoked', 'Rol revocado', 'Função revogada'],
   approve: ['Одобрение', 'Approval', 'Aprobación', 'Aprovação'],
   reject: ['Отклонение', 'Rejection', 'Rechazo', 'Rejeição'],

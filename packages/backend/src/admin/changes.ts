@@ -20,7 +20,10 @@ async function withdraw(tx: Tx, id: string, revision: number, actor: Actor) {
  SELECT input->>'language' language,"accountId" FROM "Story" WHERE id=${id}::uuid AND revision=${revision} AND published
  AND EXISTS(SELECT FROM "Chapter" WHERE "storyId"=${id}::uuid AND number=1) FOR UPDATE`;
   if (!story) throw new ConflictException();
-  if (!actor.owner && (await roleOf(tx, story.accountId)) === 'owner')
+  if (
+    actor.id !== story.accountId &&
+    (await roleOf(tx, story.accountId)) === 'owner'
+  )
     throw new ForbiddenException();
   await tx.story.update({
     where: { id },
