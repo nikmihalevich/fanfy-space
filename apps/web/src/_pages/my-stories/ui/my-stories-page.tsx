@@ -6,7 +6,7 @@ export function MyStoriesPage() {
     <main
       id="main-content"
       tabIndex={-1}
-      className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-4 py-8 sm:space-y-10 sm:px-8 sm:py-12"
+      className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-4 sm:px-8 sm:py-7"
     >
       <MyStoriesHeader />
       <MyStoriesCollection />

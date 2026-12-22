@@ -48,7 +48,7 @@ export function ChapterNavigation({
       <Button
         variant="ghost"
         size="small"
-        className="min-w-0 flex-1 sm:flex-none"
+        className="min-w-0 flex-1 group-[.chapter-start]:hidden sm:flex-none"
         onClick={openContents}
       >
         <List aria-hidden="true" className="size-4 shrink-0" />

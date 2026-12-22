@@ -9,8 +9,8 @@ test('авторский dev-просмотр сохраняет ссылки д
     'href',
     '/stories/new?preview=1',
   );
-  expect(screen.getByRole('link', { name: 'Мои истории' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Читать истории' })).toHaveAttribute(
     'href',
-    '/my-stories?preview=1',
+    '/library',
   );
 });

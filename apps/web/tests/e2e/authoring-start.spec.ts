@@ -4,7 +4,27 @@ import {
   accountWorkspace,
   savedBook,
   continuationWorkspace,
+  mockAuthoring,
 } from '../fixtures/authoring';
+
+test('фоновая проверка не прерывает ввод и сохраняет выделение', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  await page.goto('/stories/new/');
+  const field = page.locator('#creation-world');
+  await field.fill('Море и маяк');
+  await field.evaluate((element: HTMLTextAreaElement) =>
+    element.setSelectionRange(2, 6),
+  );
+  const response = page.waitForResponse('**/api/authoring/workspace/');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await (await response).finished();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Море и маяк');
+  await expect(field).toHaveJSProperty('selectionStart', 2);
+  await expect(field).toHaveJSProperty('selectionEnd', 6);
+});
 
 const draft = {
   id: '00000000-0000-4000-8000-000000000010',
@@ -167,7 +187,7 @@ test('запуск → каркас читалки → глава: один пе
       for (const forbidden of [
         'Проверяем доступ…',
         'Открыть в читалке',
-        'Исход запуска неизвестен',
+        'Ответ не получен. Проверь предыдущий запуск',
       ]) {
         if (text.includes(forbidden)) {
           // Только диагностические метки: личные данные в журнал не передаются.
@@ -190,17 +210,19 @@ test('запуск → каркас читалки → глава: один пе
   await expect(page).toHaveURL(/\/stories\/new\/$/);
   accept.resolve();
   await expect(page).toHaveURL(operationPath);
-  await expect(page.getByText('Загружаем состояние главы…')).toBeVisible();
+  await expect(
+    page.getByText('Глава появится здесь автоматически.'),
+  ).toBeVisible();
   await expect(page.getByText(savedBook.chapter.text)).toHaveCount(0);
   const waitingPanel = page.getByRole('article');
   await expect(waitingPanel).toBeVisible();
   const waitingBox = await waitingPanel.boundingBox();
   checkReader.resolve();
-  await expect(page.getByText('Загружаем состояние главы…')).toBeVisible();
-  readOperation.resolve();
   await expect(
-    page.getByText('Заявка принята и ожидает обработки.'),
+    page.getByText('Глава появится здесь автоматически.'),
   ).toBeVisible();
+  readOperation.resolve();
+  await expect(page.getByText('Скоро начнём писать.')).toBeVisible();
   ready = true;
   await page.getByRole('button', { name: 'Проверить состояние' }).click();
   await expect(page.getByText(savedBook.chapter.text)).toBeVisible();
@@ -294,7 +316,7 @@ test('отклонённый запуск оставляет сохранённ�
   await page.goto('/stories/new/');
   await page.getByRole('button', { name: 'Создать первую главу' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    'Недостаточно глав',
+    'Для запуска нужна 1 глава на балансе.',
   );
   await expect(page.getByLabel('Название (обязательно)')).toHaveValue(
     savedBook.input.title,
@@ -327,7 +349,7 @@ test('неизвестный исход не повторяется автома
   await page.goto('/stories/new/');
   await page.getByRole('button', { name: 'Создать первую главу' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    'Исход запуска неизвестен',
+    'Ответ не получен. Проверь предыдущий запуск',
   );
   await expect(
     page.getByRole('button', { name: 'Создать первую главу' }),
@@ -371,7 +393,7 @@ test('ошибка генерации и истечение сессии не р
   signedIn = false;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(
-    page.getByRole('heading', { name: 'Сначала войдите' }),
+    page.getByRole('heading', { name: 'Войди в аккаунт' }),
   ).toBeVisible();
   await expect(page.getByText(savedBook.chapter.text)).toHaveCount(0);
 });

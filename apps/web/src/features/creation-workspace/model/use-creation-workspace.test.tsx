@@ -41,7 +41,7 @@ const operation = {
   failure: null,
 };
 
-test('фоновый опрос сохраняет карточку операции, возврат к вкладке скрывает её до проверки', async () => {
+test('фоновый опрос и возврат к вкладке сохраняют карточку операции', async () => {
   const fetcher = vi.fn(async (url: string) =>
     Response.json(
       url.includes('/session/') ? session : { ...workspace, operation },
@@ -68,7 +68,7 @@ test('фоновый опрос сохраняет карточку операц
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new Event('focus'));
     });
-    expect(result.current.visible).toBe(false);
+    expect(result.current.visible).toBe(true);
     await act(async () => vi.advanceTimersByTimeAsync(0));
     expect(result.current.visible).toBe(true);
     expect(fetcher).toHaveBeenCalledTimes(2);

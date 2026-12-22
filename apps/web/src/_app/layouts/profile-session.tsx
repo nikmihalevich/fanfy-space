@@ -17,6 +17,7 @@ import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
 import { Separator } from '@/shared/ui/separator';
+import { LoadingPlaceholder } from '@/shared/ui/skeleton';
 import { profileCopy } from './profile-copy';
 
 async function loadBalance(signal: AbortSignal, session: AuthenticatedSession) {
@@ -63,9 +64,10 @@ export function ProfileSession({ close }: { close: () => void }) {
   }
   if (resource.status === 'loading')
     return (
-      <p role="status" style={{ minHeight: resource.reservedHeight }}>
-        {t('checking')}
-      </p>
+      <LoadingPlaceholder
+        label={t('checking')}
+        minHeight={resource.reservedHeight}
+      />
     );
   if (resource.status === 'error')
     return (

@@ -18,16 +18,16 @@ export function HomeTopics({
 
   const headingId = `home-${kind}-heading`;
   return (
-    <section aria-labelledby={headingId} className="space-y-4">
-      <h2 id={headingId} className="text-2xl font-semibold tracking-tight">
+    <section aria-labelledby={headingId} className="space-y-2">
+      <h2 id={headingId} className="text-lg font-semibold tracking-tight">
         {t(kind === 'fandom' ? 'fandomsTitle' : 'tagsTitle')}
       </h2>
-      <ul className="flex flex-wrap gap-3">
+      <ul className="flex flex-wrap gap-2">
         {values.map(({ value, label }) => (
           <li key={value} className="max-w-full min-w-0">
             <Link
               href={homeTopicHref(kind, value)}
-              className="inline-flex min-h-11 max-w-full items-center rounded-xl border border-border bg-background px-4 py-2 text-sm interaction-transition hover:bg-muted"
+              className="inline-flex min-h-11 max-w-full items-center rounded-full border border-border bg-background px-4 py-2 text-sm interaction-transition hover:bg-muted"
             >
               {label}
             </Link>

@@ -35,6 +35,15 @@ export const commonCopy = {
   ],
   myStories: ['Мои истории', 'My stories', 'Mis historias', 'Minhas histórias'],
   library: ['Библиотека', 'Library', 'Biblioteca', 'Biblioteca'],
+  home: ['Главная', 'Home', 'Inicio', 'Início'],
+  createShort: ['Создать', 'Create', 'Crear', 'Criar'],
+  aboutStory: [
+    'Об истории',
+    'About the story',
+    'Sobre la historia',
+    'Sobre a história',
+  ],
+  backHome: ['На главную', 'Back home', 'Volver al inicio', 'Voltar ao início'],
   create: [
     'Создать историю',
     'Create story',

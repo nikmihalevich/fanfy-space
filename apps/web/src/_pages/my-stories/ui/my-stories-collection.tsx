@@ -32,6 +32,7 @@ export function MyStoriesCollection() {
   const t = useCopy(myStoriesCopy);
   const c = useCopy(commonCopy);
   const p = useCopy(ownedCollectionCopy);
+  const [refreshing, setRefreshing] = useState(false);
   const [page, setPage] = useState<{
     accountId: string;
     cursors: (string | undefined)[];
@@ -101,16 +102,34 @@ export function MyStoriesCollection() {
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
-          <h2 id="my-stories-heading" className="text-lg font-medium">
+          <h2 id="my-stories-heading" className="sr-only">
             {t('savedStories')}
           </h2>
           <p role="status" className="text-sm text-muted-foreground">
             {t('found', { count: value.items.length })}
           </p>
         </div>
-        <Button variant="ghost" onClick={() => void refresh()}>
-          <RefreshCw aria-hidden="true" className="size-4" />
-          {t('refresh')}
+        <Button
+          variant="ghost"
+          aria-label={t('refresh')}
+          title={t('refresh')}
+          disabled={refreshing}
+          aria-busy={refreshing}
+          onClick={async () => {
+            setRefreshing(true);
+            try {
+              await refresh(true);
+            } finally {
+              setRefreshing(false);
+            }
+          }}
+        >
+          <RefreshCw
+            aria-hidden="true"
+            className={
+              refreshing ? 'size-4 motion-safe:animate-spin' : 'size-4'
+            }
+          />
         </Button>
       </div>
       {!value.items.length && !pending ? (
@@ -159,12 +178,6 @@ export function MyStoriesCollection() {
             {p('more')}
           </Button>
         )}
-        <Link
-          href="/stories/new/"
-          className={buttonVariants({ variant: 'ghost' })}
-        >
-          {p('draft')}
-        </Link>
       </div>
     </section>
   );

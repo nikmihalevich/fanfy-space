@@ -6,7 +6,6 @@ import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { Select } from '@/shared/ui/select';
 import { Button } from '@/shared/ui/button';
-import { FormSection } from '@/shared/ui/form-section';
 import { useCopy } from '@/shared/lib/i18n';
 import { creationCopy } from '../config/messages';
 
@@ -32,49 +31,43 @@ export function CreationFields({
     tags: input.tags.map(() => null),
   };
   return (
-    <fieldset disabled={disabled} className="min-w-0 space-y-6">
+    <fieldset
+      disabled={disabled}
+      className="min-w-0 space-y-5 rounded-2xl border border-border bg-background p-4 sm:p-6"
+    >
       <legend className="sr-only">{t('parameters')}</legend>
-      <FormSection title={t('basics')} description={t('basicsHint')}>
+      <div className="space-y-2">
+        <label htmlFor="creation-title">{t('title')}</label>
+        <Input
+          id="creation-title"
+          className="min-h-11 text-base"
+          value={input.title}
+          maxLength={200}
+          required
+          onChange={(event) => change({ ...input, title: event.target.value })}
+        />
+      </div>
+      <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-2">
-          <label htmlFor="creation-title">{t('title')}</label>
-          <Input
-            id="creation-title"
+          <label htmlFor="creation-language">{t('language')}</label>
+          <Select
+            id="creation-language"
+            disabled={disabled}
+            items={languageItems}
+            value={input.language}
             className="min-h-11 text-base"
-            value={input.title}
-            maxLength={200}
-            required
-            onChange={(event) =>
-              change({ ...input, title: event.target.value })
-            }
+            onValueChange={(language) => {
+              if (
+                language === 'ru' ||
+                language === 'en' ||
+                language === 'es' ||
+                language === 'pt-BR'
+              )
+                change({ ...input, language });
+            }}
           />
         </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div className="space-y-2">
-            <label htmlFor="creation-language">{t('language')}</label>
-            <Select
-              id="creation-language"
-              disabled={disabled}
-              items={languageItems}
-              value={input.language}
-              className="min-h-11 text-base"
-              aria-describedby="creation-language-hint"
-              onValueChange={(language) => {
-                if (
-                  language === 'ru' ||
-                  language === 'en' ||
-                  language === 'es' ||
-                  language === 'pt-BR'
-                )
-                  change({ ...input, language });
-              }}
-            />
-            <p
-              id="creation-language-hint"
-              className="text-sm text-muted-foreground"
-            >
-              {t('languageHint')}
-            </p>
-          </div>
+        <div className="space-y-1">
           <DictionaryField
             kind="fandom"
             label={t('fandom')}
@@ -91,12 +84,14 @@ export function CreationFields({
               })
             }
           />
+          <p className="text-sm text-muted-foreground">{t('basicsHint')}</p>
         </div>
-      </FormSection>
-      <FormSection title={t('world')} description={t('worldHint')}>
+      </div>
+      <div className="space-y-2">
         <label htmlFor="creation-world">{t('premise')}</label>
         <Textarea
           id="creation-world"
+          placeholder={t('worldHint')}
           className="min-h-40 text-base"
           value={input.world}
           maxLength={10000}
@@ -104,9 +99,18 @@ export function CreationFields({
           rows={6}
           onChange={(event) => change({ ...input, world: event.target.value })}
         />
-        <p className="text-sm text-muted-foreground">{t('worldLimit')}</p>
-      </FormSection>
-      <FormSection title={t('characters')} description={t('charactersHint')}>
+        {input.world.length >= 9000 && (
+          <p className="text-sm text-muted-foreground">
+            {input.world.length} / 10 000
+          </p>
+        )}
+      </div>
+      <div className="space-y-3">
+        {input.characters.length > 0 && (
+          <h2 className="font-medium">
+            {t('characters')} · {input.characters.length} / 20
+          </h2>
+        )}
         {input.characters.map((character, index) => (
           <div
             key={index}
@@ -179,8 +183,11 @@ export function CreationFields({
         >
           {t('addCharacter')}
         </Button>
-      </FormSection>
-      <FormSection title={t('tags')} description={t('tagsHint')}>
+      </div>
+      <div className="space-y-3">
+        {input.tags.length > 0 && (
+          <p className="text-sm text-muted-foreground">{t('tagsHint')}</p>
+        )}
         <TagFields
           rows={input.tags.map((text, i) => ({
             text,
@@ -194,8 +201,10 @@ export function CreationFields({
             })
           }
         />
-        <p className="text-sm text-muted-foreground">{t('tagsLimit')}</p>
-      </FormSection>
+        {input.tags.length > 0 && (
+          <p className="text-sm text-muted-foreground">{t('tagsLimit')}</p>
+        )}
+      </div>
     </fieldset>
   );
 }

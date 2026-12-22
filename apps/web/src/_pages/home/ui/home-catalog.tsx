@@ -11,7 +11,7 @@ import { useResource } from '@/shared/lib/use-resource';
 import { createPageHistory } from '@/shared/lib/page-history';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
-import { Skeleton } from '@/shared/ui/skeleton';
+import { LoadingPlaceholder, Skeleton } from '@/shared/ui/skeleton';
 import { homeCopy } from '../config/messages';
 import { homeLimits } from '../model/home-discovery';
 import { HomeStoryCard } from './home-story-card';
@@ -39,10 +39,7 @@ export function HomeCatalog({
 
   if (resource.status === 'loading') {
     return (
-      <section aria-busy="true" className="space-y-6">
-        <p role="status" className="text-sm text-muted-foreground">
-          {t('loading')}
-        </p>
+      <LoadingPlaceholder label={t('loading')}>
         <div aria-hidden="true" className="space-y-6">
           <Skeleton className="h-8 w-2/3" />
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -51,7 +48,7 @@ export function HomeCatalog({
             ))}
           </div>
         </div>
-      </section>
+      </LoadingPlaceholder>
     );
   }
 
@@ -90,7 +87,7 @@ export function HomeCatalog({
   return (
     <>
       <HomeTopics kind="fandom" values={discovery.fandoms} />
-      <HomeTopics kind="tag" values={discovery.tags} />
+
       <section aria-labelledby="home-stories-heading" className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2
@@ -122,6 +119,7 @@ export function HomeCatalog({
           </div>
         )}
       </section>
+      <HomeTopics kind="tag" values={discovery.tags} />
     </>
   );
 }

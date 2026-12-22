@@ -1,19 +1,6 @@
 import type { Catalog } from '@/shared/lib/i18n';
 
 export const myStoriesCopy = {
-  space: ['Ваше пространство', 'Your space', 'Tu espacio', 'Seu espaço'],
-  hint: [
-    'Возвращайтесь к своим историям или начните новый мир.',
-    'Return to your stories or start a new world.',
-    'Retoma tus historias o empieza un mundo nuevo.',
-    'Retome suas histórias ou comece um novo mundo.',
-  ],
-  privacy: [
-    'Здесь только ваши книги. Публичный каталог и чтение без входа пока не подключены.',
-    'Only your books appear here. The public catalog and anonymous reading are not connected yet.',
-    'Aquí solo aparecen tus libros. El catálogo público y la lectura sin sesión aún no están conectados.',
-    'Aqui aparecem apenas seus livros. O catálogo público e a leitura sem login ainda não estão conectados.',
-  ],
   previewHint: [
     'Проверяем авторский путь без API: личный список → создание → главы → возвращение к истории.',
     'Try the author flow without an API: my stories → create → chapters → resume.',
@@ -51,13 +38,13 @@ export const myStoriesCopy = {
     'Carregando suas histórias…',
   ],
   empty: [
-    'У вас пока нет сохранённых историй',
+    'Здесь пока нет историй',
     'You have no saved stories yet',
     'Aún no tienes historias guardadas',
     'Você ainda não tem histórias salvas',
   ],
   emptyHint: [
-    'Книга появится здесь после успешной первой главы. Незавершённая форма сохраняется в аккаунте — к ней можно вернуться.',
+    'Здесь появятся книги с первой главой. Черновик сохранится в аккаунте.',
     'Your book appears after its first chapter succeeds. Unfinished forms are saved in your account.',
     'Tu libro aparecerá tras crear el primer capítulo. Los formularios incompletos se guardan en tu cuenta.',
     'Seu livro aparece após o primeiro capítulo. Formulários incompletos são salvos na sua conta.',
@@ -69,7 +56,7 @@ export const myStoriesCopy = {
     'É necessária uma sessão ativa',
   ],
   sessionHint: [
-    'Ваши истории доступны только вашему аккаунту. Восстановите сессию того же аккаунта и повторите проверку.',
+    'Войди в тот же аккаунт, чтобы увидеть свои истории.',
     'Your stories are available only to your account. Sign back into the same account and check again.',
     'Solo tu cuenta puede acceder a tus historias. Vuelve a iniciar sesión con la misma cuenta y comprueba de nuevo.',
     'Só sua conta pode acessar suas histórias. Entre novamente na mesma conta e verifique outra vez.',
@@ -87,26 +74,26 @@ export const myStoriesCopy = {
     'Não foi possível carregar as histórias',
   ],
   errorHint: [
-    'Проверьте соединение и попробуйте ещё раз. Ваши сохранённые истории остаются на сервере.',
+    'Проверь соединение и попробуй ещё раз. Твои истории сохранены.',
     'Check your connection and try again. Your saved stories remain on the server.',
     'Revisa la conexión e inténtalo de nuevo. Tus historias siguen en el servidor.',
     'Verifique a conexão e tente novamente. Suas histórias continuam no servidor.',
   ],
   errorAlert: [
-    'Не удалось загрузить истории. Проверьте соединение и попробуйте ещё раз.',
+    'Не удалось загрузить истории. Проверь соединение и попробуй ещё раз.',
     'Could not load stories. Check your connection and try again.',
     'No se pudieron cargar las historias. Revisa la conexión e inténtalo de nuevo.',
     'Não foi possível carregar as histórias. Verifique a conexão e tente novamente.',
   ],
   draft: [
-    'Не опубликована · только вам',
+    'Только мне',
     'Unpublished · only you',
     'Sin publicar · solo tú',
     'Não publicada · só você',
   ],
   published: ['Опубликована', 'Published', 'Publicada', 'Publicada'],
   readHint: [
-    'Откройте историю, чтобы продолжить чтение.',
+    'Открой историю, чтобы продолжить чтение.',
     'Open the story to continue reading.',
     'Abre la historia para seguir leyendo.',
     'Abra a história para continuar lendo.',

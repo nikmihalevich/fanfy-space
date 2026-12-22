@@ -142,7 +142,10 @@ test('четыре языка переключаются на месте, выб
   expect(requests).toBe(initialRequests);
   await page.clock.resume();
   await chooseLanguage(page, 'English');
-  await page.getByRole('banner').getByRole('link').click();
+  await page
+    .getByRole('banner')
+    .getByRole('link', { name: /Fanfy Space/ })
+    .click();
   await page.getByRole('link', { name: 'My stories', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'My stories',

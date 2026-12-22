@@ -42,15 +42,13 @@ test('различает загрузку, пустой список и серв
   expect(screen.getByRole('status')).toHaveTextContent(
     'Загружаем ваши истории',
   );
-  await screen.findByText('У вас пока нет сохранённых историй');
-  expect(
-    screen.getByText(/Незавершённая форма сохраняется в аккаунте/),
-  ).toBeVisible();
+  await screen.findByText('Здесь пока нет историй');
+  expect(screen.getByText(/Черновик сохранится в аккаунте/)).toBeVisible();
 });
 test('показывает статус и UUID-ссылку на свою книгу, без публикации или редактора', async () => {
   mockList(() => Response.json(list));
   render(<MyStoriesCollection />);
-  await screen.findByText('Не опубликована · только вам');
+  await screen.findByText('Только мне');
   expect(screen.getByRole('link', { name: story.title })).toHaveAttribute(
     'href',
     `/stories/${story.id}`,
@@ -59,7 +57,7 @@ test('показывает статус и UUID-ссылку на свою кн�
   expect(screen.queryByRole('link', { name: /Редактировать/ })).toBeNull();
 });
 test.each(['focus', 'pageshow', 'fanfy:session-changed'])(
-  '%s скрывает прежние карточки до перепроверки',
+  '%s: прежние карточки скрываются при потере доступа',
   async (event) => {
     let signedIn = true;
     vi.stubGlobal(
@@ -78,11 +76,13 @@ test.each(['focus', 'pageshow', 'fanfy:session-changed'])(
     await screen.findByText(story.title);
     signedIn = false;
     act(() => window.dispatchEvent(new Event(event)));
+    if (event === 'focus') expect(screen.getByText(story.title)).toBeVisible();
+    else expect(screen.queryByText(story.title)).toBeNull();
+    await screen.findByText('Войди в аккаунт');
     expect(screen.queryByText(story.title)).toBeNull();
-    await screen.findByText('Сначала войдите');
     signedIn = true;
     await userEvent.click(
-      screen.getByRole('button', { name: 'Проверить доступ' }),
+      screen.getByRole('button', { name: 'Попробовать снова' }),
     );
     await screen.findByText(story.title);
   },
@@ -103,7 +103,7 @@ test('временный отказ требует явного повтора �
   );
   await screen.findByText(story.title);
 });
-test('обновление сразу скрывает список, поздний ответ не показывает прежний аккаунт', async () => {
+test('обновление сохраняет список до ответа, несовпадение аккаунта скрывает его', async () => {
   const pending = Promise.withResolvers<Response>();
   let refreshing = false;
   mockList(() => (refreshing ? pending.promise : Response.json(list)));
@@ -113,7 +113,10 @@ test('обновление сразу скрывает список, поздн�
   await userEvent.click(
     screen.getByRole('button', { name: 'Обновить список' }),
   );
-  expect(screen.queryByText(story.title)).toBeNull();
+  expect(screen.getByText(story.title)).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Обновить список' }),
+  ).toBeDisabled();
   await act(async () =>
     pending.resolve(
       Response.json({

@@ -12,7 +12,7 @@ export function OwnedReaderFrame({ children }: { children: ReactNode }) {
     <main
       id="main-content"
       tabIndex={-1}
-      className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8 [overflow-wrap:anywhere] sm:px-8 sm:py-12"
+      className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-4 [overflow-wrap:anywhere] sm:px-8 sm:py-7"
     >
       <Link
         href="/my-stories/"

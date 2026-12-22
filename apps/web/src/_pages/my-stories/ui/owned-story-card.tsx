@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, Globe2, NotebookPen } from 'lucide-react';
+import { BookOpen, Globe2 } from 'lucide-react';
 import Link from 'next/link';
 
 import type { OwnedStorySummary } from '@/shared/api';
@@ -8,7 +8,6 @@ import { commonCopy, useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { languageLabel } from '@/shared/lib/language-label';
 import { Badge } from '@/shared/ui/badge';
 import { buttonVariants } from '@/shared/ui/button';
-import { IconTile } from '@/shared/ui/icon-tile';
 import { myStoriesCopy } from '../config/messages';
 import { ownedCollectionCopy } from '../config/owned-collection-copy';
 import type { GenerationOperation } from '@fanfy/api-contracts/authoring';
@@ -45,9 +44,8 @@ export function OwnedStoryCard({ story }: { story: StoryCard }) {
   const title = story.title || c('untitled');
   const hasChapters = story.chapterCount > 0;
   return (
-    <article className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-background p-5 [overflow-wrap:anywhere] sm:p-6">
+    <article className="relative flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-background p-5 [overflow-wrap:anywhere] interaction-transition hover:border-muted-foreground sm:p-6">
       <div className="flex items-start justify-between gap-3">
-        <IconTile icon={<NotebookPen />} />
         <Badge
           variant={
             story.publicationStatus === 'published' ? 'accent' : 'outline'
@@ -57,11 +55,11 @@ export function OwnedStoryCard({ story }: { story: StoryCard }) {
           {story.publicationStatus === 'draft' ? t('draft') : t('published')}
         </Badge>
       </div>
-      <div className="space-y-2">
+      <div className="space-y-1">
         <h3 className="text-xl leading-snug font-medium tracking-tight">
           <Link
             href={href}
-            className="inline-flex min-h-11 items-center py-1 underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center py-1 underline-offset-4 after:absolute after:inset-0 after:rounded-2xl hover:underline"
           >
             {title}
           </Link>
@@ -82,10 +80,10 @@ export function OwnedStoryCard({ story }: { story: StoryCard }) {
           {p(rewriteActive ? 'rewriting' : 'candidatePending')}
         </p>
       )}
-      <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
+      <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground empty:hidden">
         {story.excerpt ||
           story.world ||
-          (hasChapters ? t('readHint') : t('noChaptersHint'))}
+          (hasChapters ? '' : t('noChaptersHint'))}
       </p>
       {story.tags.length > 0 && (
         <ul aria-label={t('tags')} className="flex flex-wrap gap-2">
@@ -122,7 +120,7 @@ export function OwnedStoryCard({ story }: { story: StoryCard }) {
           </dd>
         </div>
       </dl>
-      <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+      <div className="relative flex flex-wrap gap-2">
         <Link
           href={href}
           aria-label={c(hasChapters ? 'readLabel' : 'openLabel', { title })}

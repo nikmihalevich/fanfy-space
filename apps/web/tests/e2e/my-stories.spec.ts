@@ -38,7 +38,9 @@ test('личные карточки → чтение; общая навигац�
   await expect(
     page.getByRole('article').getByRole('link', { name: /Редактировать/ }),
   ).toHaveCount(0);
-  const home = page.getByRole('banner').getByRole('link');
+  const home = page
+    .getByRole('banner')
+    .getByRole('link', { name: /Fanfy Space/ });
   await expect(home).toHaveText('Fanfy Space');
   await page.getByRole('button', { name: 'Переключить тему' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -78,7 +80,7 @@ test('загрузка → пустой список и переход к соз
   await expect(page.getByRole('main')).toBeFocused();
   ready.resolve();
   await expect(
-    page.getByRole('heading', { name: 'У вас пока нет сохранённых историй' }),
+    page.getByRole('heading', { name: 'Здесь пока нет историй' }),
   ).toBeVisible();
   const create = page
     .getByRole('main')
@@ -92,7 +94,7 @@ test('загрузка → пустой список и переход к соз
   );
 });
 
-test('перепроверка скрывает карточки без сброса прокрутки', async ({
+test('перепроверка сохраняет карточки без сброса прокрутки', async ({
   page,
 }) => {
   await mockAuthoring(page);
@@ -112,7 +114,7 @@ test('перепроверка скрывает карточки без сбро
   });
   try {
     expect(position).toBeGreaterThan(0);
-    await expect(cards).toHaveCount(0);
+    await expect(cards).toHaveCount(2);
     expect(await page.evaluate(() => scrollY)).toBe(position);
   } finally {
     ready.resolve();
@@ -143,7 +145,7 @@ test('ошибка требует повтора; истёкшая сессия 
     page.getByRole('heading', { name: 'Не удалось загрузить истории' }),
   ).toBeVisible();
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    'Проверьте соединение',
+    'Проверь соединение',
   );
   await expect(page.getByText('PRIVATE_INTERNAL_DETAIL')).toHaveCount(0);
   const initialRequests = requests;
@@ -155,10 +157,10 @@ test('ошибка требует повтора; истёкшая сессия 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByRole('article')).toHaveCount(0);
   await expect(
-    page.getByRole('heading', { name: 'Сначала войдите' }),
+    page.getByRole('heading', { name: 'Войди в аккаунт' }),
   ).toBeVisible();
   state = 'ready';
-  await page.getByRole('button', { name: 'Проверить доступ' }).click();
+  await page.getByRole('button', { name: 'Попробовать снова' }).click();
   await expect(page.getByRole('article')).toHaveCount(2);
 });
 

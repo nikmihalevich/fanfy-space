@@ -37,7 +37,7 @@ export const ownedCollectionCopy = {
     'Primeiro capítulo não criado',
   ],
   failedHint: [
-    'Резерв возвращён, ввод сохранён. Откройте операцию, чтобы вернуться к форме.',
+    'Резерв возвращён, ввод сохранён. Открой операцию, чтобы вернуться к форме.',
     'The reservation was released and input is saved. Open the operation to return to the form.',
     'Se devolvió la reserva y se guardaron los datos. Abre la operación para volver al formulario.',
     'A reserva foi devolvida e os dados foram salvos. Abra a operação para voltar ao formulário.',

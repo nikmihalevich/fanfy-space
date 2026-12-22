@@ -112,7 +112,7 @@ export function useCreationWorkspace(
       if (state.checking) return;
       if (state.saving) {
         state.needsRefresh = true;
-        setVisible(false);
+        if (!polling) setVisible(false);
         return;
       }
       state.checking = true;
@@ -190,7 +190,7 @@ export function useCreationWorkspace(
         } else if (state.editRevision !== (fresh.draft?.revision ?? 0)) {
           setSaveState('conflict');
           setMessage(
-            'Форму изменили в другом браузере. Локальный ввод сохранён отдельно; загрузите актуальную серверную версию.',
+            'Форму изменили в другом браузере. Твой ввод сохранён отдельно. Загрузи актуальную версию.',
           );
         }
         showWorkspace(fresh);
@@ -240,8 +240,8 @@ export function useCreationWorkspace(
         setStory(null);
         setMessage(
           error instanceof AuthoringRequestError && error.status === 401
-            ? 'Сессия истекла. Войдите заново; серверный ввод и операция сохраняются.'
-            : 'Не удалось проверить доступ и состояние. Личные данные скрыты до успешной проверки.',
+            ? 'Сессия истекла. Войди заново. Черновик и начатая работа сохранены.'
+            : 'Не удалось проверить доступ. Личные данные скрыты.',
         );
       } finally {
         state.checking = false;
@@ -258,17 +258,22 @@ export function useCreationWorkspace(
     const state = current.current;
     state.alive = true;
     void Promise.resolve().then(() => refresh());
-    const unsubscribe = subscribeAccessCheck(() => {
-      setReservedHeight(contentRef.current?.getBoundingClientRect().height);
-      state.epoch++;
-      setVisible(false);
-      setStory(null);
-      if (state.checking || state.saving) {
-        state.needsRefresh = true;
-        return;
-      }
-      void refresh();
-    });
+    const unsubscribe = subscribeAccessCheck(
+      () => {
+        setReservedHeight(contentRef.current?.getBoundingClientRect().height);
+        state.epoch++;
+        setVisible(false);
+        setStory(null);
+        if (state.checking || state.saving) {
+          state.needsRefresh = true;
+          return;
+        }
+        void refresh();
+      },
+      () => {
+        if (!state.acting) void refresh(false, true);
+      },
+    );
     const timer = setInterval(() => {
       if (!document.hidden && active(state.workspace))
         void refresh(false, true);
@@ -340,14 +345,14 @@ export function useCreationWorkspace(
       );
       setMessage(
         error instanceof AuthoringRequestError && error.status === 409
-          ? 'Конфликт сохранения. Ввод не потерян; загрузите серверную версию.'
-          : 'Не удалось подтвердить сохранение. Проверьте состояние или повторите сохранение того же ввода.',
+          ? 'Конфликт сохранения. Ввод не потерян; загрузи серверную версию.'
+          : 'Не удалось подтвердить сохранение. Проверь состояние или повтори сохранение того же ввода.',
       );
     } finally {
       state.saving = false;
       if (state.needsRefresh) {
         state.needsRefresh = false;
-        void refresh();
+        void refresh(false, true);
       }
     }
   }
@@ -392,11 +397,11 @@ export function useCreationWorkspace(
     )
       return;
     if (!retry && state.input.classification?.tags.includes(null)) {
-      setMessage('Выберите, предложите или уберите незавершённые метки.');
+      setMessage('Выбери, предложи или убери незавершённые метки.');
       return;
     }
     if (!retry && !readyCreationInputSchema.safeParse(state.input).success) {
-      setMessage('Заполните название, фандом, мир и завязку.');
+      setMessage('Заполни название, фандом, мир и завязку.');
       return;
     }
     const pending = retry
@@ -428,7 +433,7 @@ export function useCreationWorkspace(
         const { subject, recipients, revision } = view;
         if (subject !== pending.body.draftId) {
           setMessage(
-            'Книга уже создана. Обновите состояние перед новым запуском.',
+            'Книга уже создана. Обнови состояние перед новым запуском.',
           );
           return;
         }
@@ -477,32 +482,31 @@ export function useCreationWorkspace(
         if (!hasAccess()) return;
         const reasons: Record<string, string> = {
           AI_CONTEXT:
-            'Не удалось собрать контекст главы. Проверьте объём анкеты или обратитесь в поддержку. Глава не списана.',
+            'Не удалось собрать контекст главы. Проверь объём анкеты или обратись в поддержку. Глава не списана.',
           AI_MODEL:
-            'Модель недоступна. Обратитесь в поддержку. Глава не списана.',
+            'Модель недоступна. Обратись в поддержку. Глава не списана.',
           AI_PAUSED:
-            'Генерация приостановлена. Дождитесь возобновления. Глава не списана.',
+            'Генерация приостановлена. Дождись возобновления. Глава не списана.',
           AI_CONSENT:
-            'Обновите страницу и проверьте согласие на получателей. Глава не списана.',
-          INSUFFICIENT_BALANCE:
-            'Недостаточно глав баланса. Покупки пока не подключены.',
+            'Обнови страницу и проверь согласие на получателей. Глава не списана.',
+          INSUFFICIENT_BALANCE: 'Для запуска нужна 1 глава на балансе.',
           GENERATION_ACTIVE:
-            'Уже готовится другая глава. Обновите состояние и откройте текущую операцию.',
+            'Уже готовится другая глава. Обнови состояние и открой текущую операцию.',
           DRAFT_CONFLICT:
-            'Форму изменили в другом браузере. Локальный ввод сохранён отдельно; загрузите актуальную серверную версию.',
+            'Форму изменили в другом браузере. Твой ввод сохранён отдельно. Загрузи актуальную версию.',
           AUTHENTICATION_REQUIRED:
-            'Сессия истекла. Войдите заново; серверный ввод и операция сохраняются.',
+            'Сессия истекла. Войди заново. Черновик и начатая работа сохранены.',
           ACTION_FORBIDDEN: state.workspace?.aiRequired
-            ? 'Генерация временно недоступна или изменились получатели. Обновите состояние.'
-            : 'Недостаточно прав для выбранных параметров публикации. Обновите состояние.',
+            ? 'Генерация временно недоступна или изменились получатели. Обнови состояние.'
+            : 'Недостаточно прав для выбранных параметров публикации. Обнови состояние.',
         };
         setMessage(
           reasons[error.code] ??
-            'Запуск отклонён. Обновите состояние перед новым действием.',
+            'Запуск отклонён. Обнови состояние перед новым действием.',
         );
       } else
         setMessage(
-          'Исход запуска неизвестен. Новое действие заблокировано; проверьте прежнее тем же ключом.',
+          'Ответ не получен. Проверь предыдущий запуск, прежде чем начинать новый.',
         );
     } finally {
       state.acting = false;
@@ -541,7 +545,7 @@ export function useCreationWorkspace(
         await refresh();
       }
       setMessage(
-        'Новая форма не подтверждена. Сначала обновите состояние; сохранённая книга не удаляется.',
+        'Новая форма не подтверждена. Сначала обнови состояние; сохранённая книга не удаляется.',
       );
     } finally {
       state.acting = false;
@@ -580,7 +584,7 @@ export function useCreationWorkspace(
       );
     } catch {
       setMessage(
-        'Отзыв не подтверждён. Откройте книгу в «Моих историях» и повторите отзыв.',
+        'Отзыв не подтверждён. Открой книгу в «Моих историях» и повтори отзыв.',
       );
     }
   }

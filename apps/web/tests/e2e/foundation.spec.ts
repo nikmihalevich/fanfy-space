@@ -20,7 +20,7 @@ test('главная доступна без backend, отказ каталог�
   await page.goto('/');
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Твоя магия фанфиков',
+    'Любимые миры. Твои истории.',
   );
   await expect(
     page.getByRole('heading', { name: 'Первая глава начинается с идеи' }),

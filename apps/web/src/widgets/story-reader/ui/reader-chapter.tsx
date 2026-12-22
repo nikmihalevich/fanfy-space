@@ -26,9 +26,9 @@ export function ReaderChapter({
       aria-labelledby="chapter-heading"
       className="min-w-0 rounded-2xl border border-border bg-background p-4 sm:p-8"
     >
-      <div className="mx-auto max-w-[68ch] space-y-8">
-        {navigation}
-        <header className="space-y-3 border-b border-border pb-6">
+      <div className="mx-auto max-w-[68ch] space-y-5">
+        {count > 1 && <div className="group chapter-start">{navigation}</div>}
+        <header className="space-y-2">
           <p className="text-sm text-muted-foreground">
             {t('chapterPosition', { current: index + 1, total: count })}
           </p>
@@ -44,7 +44,9 @@ export function ReaderChapter({
         <div className="text-lg leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-wrap">
           {chapter.body}
         </div>
-        <div className="border-t border-border pt-6">{navigation}</div>
+        {count > 1 && (
+          <div className="border-t border-border pt-5">{navigation}</div>
+        )}
       </div>
     </article>
   );

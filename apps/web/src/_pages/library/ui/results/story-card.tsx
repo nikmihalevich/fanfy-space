@@ -7,7 +7,6 @@ import type { StorySummary } from '@/shared/api';
 import { commonCopy, useCopy, useLocaleSettings } from '@/shared/lib/i18n';
 import { languageLabel } from '@/shared/lib/language-label';
 import { buttonVariants } from '@/shared/ui/button';
-import { IconTile } from '@/shared/ui/icon-tile';
 import { libraryCopy } from '../../config/messages';
 import {
   addLibraryTag,
@@ -33,15 +32,13 @@ export function StoryCard({
       story.tags.map((label, i) => [story.tagSlugs?.[i] ?? label, label]),
     ),
   ];
-  const excerpt =
-    story.excerpt || (hasChapters ? t('readHint') : t('noChapters'));
+  const excerpt = story.excerpt || (hasChapters ? '' : t('noChapters'));
   return (
-    <article className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-background p-5 [overflow-wrap:anywhere] sm:p-6">
-      <IconTile icon={<BookOpen />} />
-      <div className="space-y-2">
+    <article className="relative flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-background p-5 [overflow-wrap:anywhere] interaction-transition hover:border-muted-foreground sm:p-6">
+      <div className="space-y-1">
         <h3 className="text-xl leading-snug font-medium tracking-tight">
           <Link
-            className="inline-flex min-h-11 items-center py-1 underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center py-1 underline-offset-4 after:absolute after:inset-0 after:rounded-2xl hover:underline"
             href={`/stories/${story.id}/`}
           >
             {title}
@@ -54,7 +51,7 @@ export function StoryCard({
               fandom: story.fandomSlug ?? story.fandom,
             })}
             scroll={false}
-            className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            className="relative inline-flex min-h-11 items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
             {story.fandom}
           </Link>
@@ -62,17 +59,17 @@ export function StoryCard({
           <p className="text-sm text-muted-foreground">{c('noFandom')}</p>
         )}
       </div>
-      <p className="line-clamp-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+      <p className="line-clamp-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground empty:hidden">
         {excerpt.slice(0, 180)}
         {excerpt.length > 180 && '…'}
       </p>
       {tags.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-1">
           <ul aria-label={c('tags')} className="flex flex-wrap gap-2">
             {tags.slice(0, 3).map(([tag, label]) => (
               <li key={tag} className="max-w-full min-w-0">
                 <Link
-                  className="inline-flex min-h-11 max-w-full items-center rounded-lg bg-muted px-3 py-2 text-sm text-foreground interaction-transition hover:bg-muted-hover"
+                  className="relative inline-flex min-h-11 max-w-full items-center rounded-lg bg-muted px-3 py-2 text-sm text-foreground interaction-transition hover:bg-muted-hover"
                   href={libraryHref(addLibraryTag(filters, tag))}
                   scroll={false}
                 >
@@ -82,7 +79,7 @@ export function StoryCard({
             ))}
           </ul>
           {tags.length > 3 && (
-            <details className="group">
+            <details className="group relative">
               <summary className="flex min-h-11 w-fit cursor-pointer items-center rounded-lg px-2 text-sm text-muted-foreground underline-offset-4 hover:underline">
                 {t('moreTags', { count: tags.length - 3 })}
               </summary>
@@ -92,7 +89,7 @@ export function StoryCard({
                     <Link
                       href={libraryHref(addLibraryTag(filters, tag))}
                       scroll={false}
-                      className="inline-flex min-h-11 max-w-full items-center rounded-lg bg-muted px-3 py-2 text-sm text-foreground interaction-transition hover:bg-muted-hover"
+                      className="relative inline-flex min-h-11 max-w-full items-center rounded-lg bg-muted px-3 py-2 text-sm text-foreground interaction-transition hover:bg-muted-hover"
                     >
                       {label}
                     </Link>
@@ -119,7 +116,7 @@ export function StoryCard({
           </dd>
         </div>
       </dl>
-      <div className="border-t border-border pt-4">
+      <div className="relative">
         <Link
           href={`/stories/${story.id}/`}
           aria-label={c(hasChapters ? 'readLabel' : 'openLabel', { title })}

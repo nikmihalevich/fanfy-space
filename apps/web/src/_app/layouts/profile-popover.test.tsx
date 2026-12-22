@@ -34,7 +34,7 @@ test('гостевая панель не выдумывает сессию и н
   render(<ProfilePopover />);
   expect(fetcher).not.toHaveBeenCalled();
   const panel = await open();
-  await panel.findByText('Вы ещё не вошли');
+  await panel.findByText('Гостевой режим');
   expect(panel.getByRole('button', { name: 'Войти' })).toBeDisabled();
   expect(panel.queryByRole('link', { name: 'Админ-панель' })).toBeNull();
   expect(panel.queryByRole('combobox')).toBeNull();
@@ -77,9 +77,7 @@ test('Google заменяет тестовый вход и позволяет п
   });
   expect(panel.queryByRole('link', { name: 'Войти' })).toBeNull();
   await userEvent.click(button);
-  expect(await panel.findByRole('alert')).toHaveTextContent(
-    'Попробуйте ещё раз',
-  );
+  expect(await panel.findByRole('alert')).toHaveTextContent('Попробуй ещё раз');
   expect(button).toBeEnabled();
   expect(fetcher).toHaveBeenLastCalledWith(
     '/api/auth/google/start/',
@@ -139,7 +137,7 @@ test('настоящий баланс и выход текущей сессии 
   await userEvent.click(panel.getByRole('button', { name: 'Выйти' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   const guest = await open();
-  await guest.findByText('Вы ещё не вошли');
+  await guest.findByText('Гостевой режим');
   expect(guest.queryByText('7', { exact: true })).toBeNull();
 });
 test.each(['', '1'])(
@@ -155,7 +153,7 @@ test.each(['', '1'])(
     );
     render(<ProfilePopover />);
     const panel = await open();
-    await panel.findByText('Вы ещё не вошли');
+    await panel.findByText('Гостевой режим');
     expect(panel.queryByRole('combobox')).toBeNull();
     expect(panel.queryByText('Тестовые данные')).toBeNull();
     expect(panel.queryByText('12', { exact: true })).toBeNull();

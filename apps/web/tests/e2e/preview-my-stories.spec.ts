@@ -84,10 +84,9 @@ test('полный путь: личный список → создание → 
   await returnToList(page);
   await expect(card).toContainText('Глав: 2');
   await expect(card.getByRole('status')).toContainText('Вернёмся к главе 2.');
-  await expect(page.getByRole('banner').getByRole('link')).toHaveAttribute(
-    'href',
-    '/?preview=1',
-  );
+  await expect(
+    page.getByRole('banner').getByRole('link', { name: /Fanfy Space/ }),
+  ).toHaveAttribute('href', '/?preview=1');
   expect(apiRequests).toEqual([]);
   expect(
     await page.evaluate(() =>
@@ -150,10 +149,9 @@ test('карточка возвращает к последней открыто
     'Вернёмся к главе 2.',
   );
   await expect(page.getByRole('banner')).toHaveCount(1);
-  await expect(page.getByRole('banner').getByRole('link')).toHaveAttribute(
-    'href',
-    '/?preview=1',
-  );
+  await expect(
+    page.getByRole('banner').getByRole('link', { name: /Fanfy Space/ }),
+  ).toHaveAttribute('href', '/?preview=1');
 });
 
 test('ожидание первой главы завершается прямо в списке тем же действием', async ({
@@ -313,7 +311,10 @@ test('незавершённая форма не становится пусто
   await page.goto(listUrl);
   await page.getByRole('link', { name: 'Начать первую историю' }).click();
   await page.getByLabel('Название (обязательно)').fill('Только идея');
-  await page.getByRole('banner').getByRole('link').click();
+  await page
+    .getByRole('banner')
+    .getByRole('link', { name: /Fanfy Space/ })
+    .click();
   await expect(page).toHaveURL(/\/\?preview=1$/);
   await expect(
     page.getByRole('link', { name: 'Мои истории', exact: true }),

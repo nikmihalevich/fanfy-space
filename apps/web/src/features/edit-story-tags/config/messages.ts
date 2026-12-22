@@ -12,7 +12,7 @@ export const editStoryTagsCopy = {
     'Tags salvas.',
   ],
   conflict: [
-    'Метки изменились. Загрузите текущие метки вместо своих правок.',
+    'Метки изменились. Загрузи текущие метки вместо своих правок.',
     'Tags changed. Load current tags instead of your edits.',
     'Las etiquetas cambiaron. Carga las actuales en lugar de tus cambios.',
     'As tags mudaram. Carregue as atuais no lugar das suas alterações.',
@@ -24,13 +24,13 @@ export const editStoryTagsCopy = {
     'Carregar tags atuais',
   ],
   failed: [
-    'Не удалось сохранить. Проверьте выбранные метки и доступ к книге.',
+    'Не удалось сохранить. Проверь выбранные метки и доступ к книге.',
     'Unable to save. Check the selected tags and book access.',
     'No se pudo guardar. Revisa las etiquetas y el acceso al libro.',
     'Não foi possível salvar. Verifique as tags e o acesso ao livro.',
   ],
   uncertain: [
-    'Сохранение не подтверждено. Повторите тот же запрос.',
+    'Сохранение не подтверждено. Повтори тот же запрос.',
     'Save not confirmed. Retry the same request.',
     'Guardado sin confirmar. Reintenta la misma solicitud.',
     'Salvamento não confirmado. Repita a mesma solicitação.',

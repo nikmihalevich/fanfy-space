@@ -25,14 +25,14 @@ export const formCopy = {
     'Salvamento do rascunho',
   ],
   newForm: [
-    'Начните заполнять — черновик сохранится автоматически.',
+    'Автосохранение включено',
     'Start typing to save your draft automatically.',
     'Empieza a escribir para guardar automáticamente.',
     'Comece a escrever para salvar automaticamente.',
   ],
   saved: ['Сохранено', 'Saved', 'Guardado', 'Salvo'],
   dirty: [
-    'Ожидает сохранения',
+    'Сохраняем',
     'Waiting to save',
     'Pendiente de guardar',
     'Aguardando salvamento',
@@ -83,13 +83,13 @@ export const formCopy = {
   ],
   starting: ['Создаём…', 'Creating…', 'Creando…', 'Criando…'],
   cost: [
-    'Стоимость — 1 глава баланса. При технической ошибке резерв вернётся.',
+    'Стоимость: 1 глава. При технической ошибке вернём её на баланс.',
     'Costs 1 balance chapter. Technical failure releases the reservation.',
     'Cuesta 1 capítulo de saldo. Un fallo técnico devuelve la reserva.',
     'Custa 1 capítulo do saldo. Uma falha técnica devolve a reserva.',
   ],
   noBalance: [
-    'Недостаточно глав. Покупки пока не подключены; локальное пополнение выполняется отдельной командой.',
+    'Для запуска нужна 1 глава на балансе.',
     'Not enough chapters. Purchases are not connected; local grants use a separate command.',
     'No hay capítulos suficientes. Las compras aún no están disponibles; el saldo local se concede por comando.',
     'Capítulos insuficientes. Compras ainda não estão disponíveis; o saldo local é concedido por comando.',
@@ -113,7 +113,7 @@ export const formCopy = {
     'Aplicar cópia local',
   ],
   uncertain: [
-    'Ответ на запуск не получен. Не создавайте новую попытку: сначала проверьте прежнее действие.',
+    'Ответ на запуск не получен. Не создавай новую попытку: сначала проверь прежнее действие.',
     'The start response was not received. Check the original action before starting another.',
     'No se recibió la respuesta. Comprueba la acción anterior antes de iniciar otra.',
     'A resposta não foi recebida. Verifique a ação anterior antes de iniciar outra.',

@@ -7,7 +7,7 @@ export const accessCopy = {
     'Entrar com o Google',
   ],
   failed: [
-    'Вход через Google не завершён. Попробуйте ещё раз.',
+    'Вход через Google не завершён. Попробуй ещё раз.',
     'Google sign-in did not finish. Try again.',
     'No se completó el inicio de sesión con Google. Inténtalo de nuevo.',
     'O login com o Google não foi concluído. Tente novamente.',
@@ -19,13 +19,13 @@ export const accessCopy = {
     'Verificando acesso…',
   ],
   title: [
-    'Сначала войдите',
+    'Войди в аккаунт',
     'Sign in first',
     'Primero inicia sesión',
     'Entre primeiro',
   ],
   hint: [
-    'Для формы, своих книг и баланса нужен вход. Сохранённые данные останутся в аккаунте.',
+    'Здесь будут твои истории, черновик и баланс.',
     'Sign in to access your form, books and balance. Saved data stays in your account.',
     'Inicia sesión para acceder al formulario, tus libros y saldo. Tus datos se conservan.',
     'Entre para acessar o formulário, seus livros e saldo. Seus dados continuam na conta.',
@@ -37,14 +37,14 @@ export const accessCopy = {
     'Não foi possível verificar o acesso',
   ],
   errorHint: [
-    'Личные данные скрыты. Проверьте соединение и попробуйте ещё раз.',
+    'Личные данные скрыты. Проверь соединение и попробуй ещё раз.',
     'Private data is hidden. Check your connection and try again.',
     'Los datos privados están ocultos. Comprueba la conexión e inténtalo de nuevo.',
     'Os dados privados estão ocultos. Verifique a conexão e tente novamente.',
   ],
   login: ['Локальный вход', 'Local sign-in', 'Acceso local', 'Acesso local'],
   retry: [
-    'Проверить доступ',
+    'Попробовать снова',
     'Check access',
     'Comprobar acceso',
     'Verificar acesso',

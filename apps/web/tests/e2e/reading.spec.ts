@@ -144,7 +144,7 @@ test('глава выбирается по id, обновлению и back/forw
   const initialRequests = requests;
   const navigation = page
     .getByRole('navigation', { name: 'Навигация по главам' })
-    .first();
+    .last();
   await expect(
     navigation.getByRole('button', { name: 'Далее', exact: true }),
   ).toBeDisabled();
@@ -341,7 +341,7 @@ test('поиск, оглавление и переход главы доступ
   await expect(page.getByRole('article')).toBeVisible();
   const contentsButton = page
     .getByRole('navigation', { name: 'Навигация по главам' })
-    .first()
+    .last()
     .getByRole('button', { name: 'Содержание' });
   await contentsButton.focus();
   await contentsButton.press('Enter');

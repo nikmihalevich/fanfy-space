@@ -36,7 +36,7 @@ test('пустая выдача предлагает изменить услов
     screen.getByRole('heading', { level: 3, name: 'Ничего не найдено' }),
   ).toBeInTheDocument();
   expect(
-    screen.getByText(/Измените запрос или сбросьте фильтры/),
+    screen.getByText(/Измени запрос или сбрось фильтры/),
   ).toBeInTheDocument();
   expect(screen.queryByText('Пока нет публичных историй')).toBeNull();
 });

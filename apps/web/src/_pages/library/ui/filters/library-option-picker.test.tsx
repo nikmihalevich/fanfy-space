@@ -87,7 +87,7 @@ test('фандом выбирается один; пустой поиск вар
   const search = screen.getByRole('searchbox', { name: 'Поиск фандомов' });
   await user.type(search, 'нет такого');
   expect(
-    screen.getByText('Таких вариантов нет. Попробуйте другое название.'),
+    screen.getByText('Таких вариантов нет. Попробуй другое название.'),
   ).toBeVisible();
   await user.click(screen.getByRole('radio', { name: 'Все фандомы' }));
   await user.click(screen.getByRole('button', { name: 'Готово' }));

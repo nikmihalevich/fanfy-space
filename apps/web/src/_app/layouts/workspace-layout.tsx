@@ -12,7 +12,7 @@ function WorkspaceLayout({
   preview?: boolean;
 }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-surface">
+    <div className="flex min-h-dvh flex-col bg-surface has-[nav.fixed]:pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
       <WorkspaceHeader preview={preview} />
       {children}
       <SiteFooter />
