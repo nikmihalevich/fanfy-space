@@ -5,6 +5,7 @@ import {
   memoryFacts,
   example,
   exampleTokens,
+  tokens,
   assemble,
   experiment,
   type Experiment,
@@ -23,7 +24,8 @@ import {
   invalid,
   issueOf,
 } from './providers.js';
-import { currency, units } from './money.js';
+import { currency } from './money.js';
+import { quote, dispatchPolicy, bookIssue } from './reserve.js';
 import { unlock } from './vault.js';
 import { recordTest } from './test-stories.js';
 
@@ -50,7 +52,14 @@ export async function lockUnpriced(tx: Tx, id: string, provider: string) {
   return row;
 }
 
-export async function usage(tx: Tx, provider: string) {
+export async function usage(tx: Tx, provider: string, dispatch?: Date) {
+  const month = dispatch
+    ? Prisma.sql`date_trunc('month',${dispatch}::timestamptz,'UTC')`
+    : Prisma.sql`date_trunc('month',statement_timestamp(),'UTC')`;
+  // Старые открытые резервы переносим, но новые в прошлый месяц не включаем.
+  const cutoff = dispatch
+    ? Prisma.sql`AND date_trunc('month',coalesce(sent,"createdAt"),'UTC')<=${month}`
+    : Prisma.empty;
   const [row] = await tx.$queryRaw<
     { spent: bigint; held: bigint; unknown: bigint; test: bigint }[]
   >`
@@ -59,8 +68,9 @@ export async function usage(tx: Tx, provider: string) {
       coalesce(sum(ceiling) FILTER(WHERE ${unpriced}),0)::bigint unknown,
       coalesce(sum(coalesce(actual,ceiling)) FILTER(WHERE sandbox),0)::bigint test
     FROM "AiCall" c WHERE provider=${provider} AND (
-      (actual IS NOT NULL AND coalesce(sent,"createdAt")>=date_trunc('month',statement_timestamp(),'UTC'))
-      OR (actual IS NULL AND status IN ('queued','running')) OR ${unpriced})`;
+      (actual IS NOT NULL AND coalesce(sent,"createdAt")>=${month})
+      OR (actual IS NULL AND status IN ('queued','running')) OR ${unpriced})
+      ${cutoff}`;
   if (!row) throw new Error();
   return { ...row, total: row.spent + row.held + row.unknown };
 }
@@ -94,6 +104,7 @@ type Reservation = {
   sandbox: boolean;
   background: boolean;
   maxTokens: number;
+  estimatedInput?: number;
   version: string;
   test?: Experiment;
   operationId?: string;
@@ -128,20 +139,20 @@ export async function reserve(tx: Tx, requests: Reservation[]) {
     const issue = unavailable(p) ?? info.blocked;
     if (issue)
       throw new AdmissionError(issue, p.paused ? 'AI_PAUSED' : 'AI_MODEL');
-    const input = units(info.input),
-      output = units(info.output);
-    if (
-      input === null ||
-      output === null ||
-      !Number.isSafeInteger(r.maxTokens) ||
-      r.maxTokens < 1 ||
-      r.maxTokens > info.max ||
-      r.maxTokens >= info.context
-    )
+    // Парная память пока содержит заглушку, а не сгенерированную главу.
+    const estimatedInput = r.background
+      ? r.estimatedInput
+      : r.test
+        ? assemble(r.test, info).input
+        : r.version === sandboxVersion
+          ? tokens(example) + 8
+          : r.estimatedInput;
+    const price = quote(p, info, r.maxTokens, estimatedInput);
+    if (!price)
       throw new AdmissionError(
         'Нельзя ограничить стоимость или размер ответа.',
       );
-    const ceiling = input * BigInt(info.context) + output * BigInt(r.maxTokens);
+    const { ceiling, policy } = price;
     const spent = await usage(tx, p.id);
     if (
       ceiling > p.single ||
@@ -171,6 +182,7 @@ export async function reserve(tx: Tx, requests: Reservation[]) {
             ? { scenario: r.test.scenario, config: r.test.config }
             : {}),
           ...(r.route ? { route: r.route } : {}),
+          ...policy,
           remote: model.remote,
           info,
           maxTokens: r.maxTokens,
@@ -247,6 +259,7 @@ async function sandboxMemoryAllowed(tx: Tx, parentId: string) {
     model.available &&
     model.chosen &&
     !unavailable(p) &&
+    !!dispatchPolicy(snapshot, p) &&
     !info.blocked &&
     snapshot.remote === model.remote &&
     JSON.stringify(modelInfo.parse(snapshot.info)) === JSON.stringify(info) &&
@@ -281,6 +294,18 @@ export async function claim(
   const info = currentTariff(model.info);
   const test = author ?? (call.test ? experiment.parse(call.test) : undefined);
   const request = test ? assemble(test, info) : null;
+  const policy = dispatchPolicy(snapshot, p);
+  const maxTokens = test?.config.maxTokens ?? exampleTokens;
+  const price =
+    policy &&
+    quote(policy, info, maxTokens, request?.input ?? tokens(example) + 8);
+  // В usage уже входит старый резерв. Пересчитываем его под блокировкой
+  // при каждом допуске: между захватом и отправкой могла обновиться память.
+  const delta = (price?.ceiling ?? call.ceiling) - call.ceiling;
+  const preparationIssue =
+    call.preparation && price
+      ? await preparationBudget(tx, call, price.ceiling)
+      : null;
   const spend = await usage(tx, p.id);
   if (
     (permit &&
@@ -301,9 +326,11 @@ export async function claim(
     snapshot.maxTokens !== (test?.config.maxTokens ?? exampleTokens) ||
     snapshot.remote !== model.remote ||
     JSON.stringify(modelInfo.parse(snapshot.info)) !== JSON.stringify(info) ||
-    spend.total > p.monthly ||
-    (call.sandbox && spend.test > p.sandbox) ||
-    call.ceiling > p.single ||
+    preparationIssue ||
+    !price ||
+    spend.total + delta > p.monthly ||
+    (call.sandbox && spend.test + delta > p.sandbox) ||
+    price.ceiling > p.single ||
     (call.sandbox &&
       !call.background &&
       !(await sandboxMemoryAllowed(tx, id))) ||
@@ -334,7 +361,9 @@ export async function claim(
       data: {
         status: 'cancelled',
         ended: new Date(),
-        error: 'Отправка отменена. Проверьте права, тариф и лимиты.',
+        error:
+          preparationIssue ??
+          'Отправка отменена. Проверьте права, тариф и лимиты.',
       },
     });
     return;
@@ -349,6 +378,7 @@ export async function claim(
       status: 'running',
       sent: permit ? sent : null,
       deadline,
+      ceiling: price.ceiling,
       contextSize: request?.input,
       messages: call.sandbox ? request?.messages : undefined,
     },
@@ -362,13 +392,14 @@ export async function claim(
     secret,
     p,
     model,
-    info,
+    info: { ...info, ...price.rates },
+    routing: { strategy: price.policy.strategy, markup: price.policy.markup },
     deadline,
-    ceiling: call.ceiling,
+    ceiling: price.ceiling,
     sandbox: call.sandbox,
     scenario: test?.scenario,
     messages: request?.messages ?? [{ role: 'user', content: example }],
-    maxTokens: test?.config.maxTokens ?? exampleTokens,
+    maxTokens,
     options: test?.config.options,
   };
 }
@@ -399,6 +430,47 @@ export function expenseReference(call: {
       ? unlock(`expense:${call.id}`, call.sealedExpense)
       : null;
   return call.external;
+}
+// Вызывается после записи факта под общей блокировкой (включая сверку).
+export async function shouldPauseOverrun(tx: Tx, id: string) {
+  const call = await tx.aiCall.findUniqueOrThrow({
+    where: { id },
+    include: { model: { include: { source: true } } },
+  });
+  const snapshot = call.snapshot as Prisma.JsonObject;
+  const p = call.model.source;
+  if (call.actual === null || call.actual <= call.ceiling) return false;
+  if (
+    snapshot.reserveMode !== 'standard' ||
+    call.actual > p.single ||
+    (typeof snapshot.single === 'string' &&
+      call.actual > BigInt(snapshot.single))
+  )
+    return true;
+  const spend = await usage(tx, p.id, call.sent ?? call.createdAt);
+  if (
+    spend.total > p.monthly ||
+    (typeof snapshot.monthly === 'string' &&
+      spend.total > BigInt(snapshot.monthly)) ||
+    (call.sandbox &&
+      (spend.test > p.sandbox ||
+        (typeof snapshot.sandbox === 'string' &&
+          spend.test > BigInt(snapshot.sandbox))))
+  )
+    return true;
+  return call.preparation && !!(await preparationBudget(tx, call, call.actual));
+}
+async function preparationBudget(tx: Tx, call: AiCall, ceiling: bigint) {
+  if (!call.storyId) return 'Книга недоступна.';
+  const previous = await tx.aiCall.findMany({
+    where: {
+      storyId: call.storyId,
+      preparation: true,
+      status: { not: 'cancelled' },
+      id: { not: call.id },
+    },
+  });
+  return bookIssue(tx, { ...call, ceiling }, previous);
 }
 export async function invoke(
   job: Extract<Awaited<ReturnType<typeof claim>>, { authorized: true }>,
@@ -434,6 +506,7 @@ export async function invoke(
       remaining,
       job.options,
       deadline,
+      job.routing,
     );
   } catch (e) {
     if (e instanceof BeforeTransportTimeout) return expired;
@@ -560,12 +633,13 @@ export async function invoke(
         })
       ).count;
     }
-    if (recorded && (exceeded || error === invalid)) {
+    const pause = recorded && exceeded && (await shouldPauseOverrun(tx, id));
+    if (recorded && (pause || error === invalid)) {
       await tx.aiProvider.updateMany({
-        where: { id: p.id, ...(!exceeded ? { sealed: p.sealed } : {}) },
+        where: { id: p.id, ...(!pause ? { sealed: p.sealed } : {}) },
         data: {
           paused: true,
-          issue: exceeded ? 'Расход превысил резерв' : error,
+          issue: pause ? 'Расход превысил резерв' : error,
         },
       });
     }

@@ -15,6 +15,7 @@ import {
 } from '@fanfy/api-contracts/admin';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { Settlement, type SettlementAccess } from './ai/settlement';
 import { transferSettings } from './ai/studio';
 import { Status, CopyId } from './record-meta';
 import { Button, buttonVariants } from '@/shared/ui/button';
@@ -113,10 +114,10 @@ export function GenerationView({
   open,
   actor,
   snapshot,
-}: {
+  ...access
+}: SettlementAccess & {
   record: ConsoleRow;
   open: (target: PreviewTarget) => void;
-  actor: string;
   snapshot: ConsoleResult['settingsSnapshot'];
 }) {
   const [full, expand] = useState(false),
@@ -135,14 +136,7 @@ export function GenerationView({
           {record.error}
         </p>
       )}
-      {record.currency &&
-        record.cost == null &&
-        ['succeeded', 'unknown'].includes(record.status ?? '') && (
-          <p>
-            Расход не подтверждён. Сохранён резерв {record.ceiling}{' '}
-            {record.currency}. Сверьте историю провайдера.
-          </p>
-        )}
+      <Settlement {...access} actor={actor} record={record} />
       <Facts
         record={record}
         fields={[

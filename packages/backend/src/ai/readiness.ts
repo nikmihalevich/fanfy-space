@@ -5,7 +5,7 @@ import {
 } from '@fanfy/api-contracts/admin';
 import { AdmissionError, usage, type Tx } from './calls.js';
 import { resolvePrompt, validateModel } from './notebooks.js';
-import { units } from './money.js';
+import { routeQuote } from './reserve.js';
 
 export async function readiness(tx: Tx, paused: boolean) {
   const ready = new Map<
@@ -31,13 +31,14 @@ export async function readiness(tx: Tx, paused: boolean) {
       const p = await tx.aiProvider.findUniqueOrThrow({
         where: { id: provider },
       });
-      const input = units(info.input),
-        output = units(info.output);
-      if (input === null || output === null) continue;
-      const price =
-        input * BigInt(info.context) + output * BigInt(config.maxTokens);
+      const price = routeQuote(p, info, {
+        scenario: s,
+        prompt,
+        config,
+      })?.ceiling;
+      if (price === undefined) continue;
       const remaining = p.monthly - (await usage(tx, provider)).total;
-      if (price > p.single || price > remaining) continue;
+      if (price > p.single || price > remaining || remaining <= 0n) continue;
       ready.set(s, { provider, price, remaining });
       const [hit] = await tx.$queryRaw<{ id: string }[]>`
         SELECT c.id FROM "AiCall" c JOIN "AiRevision" r ON r.scope=${`prompt:${s}`} AND r.revision=${version}

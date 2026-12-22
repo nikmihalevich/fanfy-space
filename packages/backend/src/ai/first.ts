@@ -23,6 +23,8 @@ import {
 } from '@fanfy/api-contracts/admin';
 import type {
   GenerationOperation,
+  Story,
+  Chapter,
   AiCall,
   PrismaClient,
 } from '../generated/prisma/client.js';
@@ -39,6 +41,7 @@ import {
 } from './calls.js';
 import { resolvePrompt, validateModel } from './notebooks.js';
 import { units } from './money.js';
+import { bookIssue, dispatchPolicy, quote, routeQuote } from './reserve.js';
 import {
   releaseCalls,
   releaseOperation,
@@ -189,19 +192,19 @@ export async function activate(tx: Tx, bookLimit: string) {
       const p = await tx.aiProvider.findUniqueOrThrow({
         where: { id: provider },
       });
-      const input = units(info.input),
-        output = units(info.output);
-      if (input === null || output === null)
+      const route = { scenario, prompt, config };
+      const price = routeQuote(p, info, route)?.ceiling;
+      if (price === undefined)
         throw new AdmissionError('Обновите каталог и проверьте тарифы.');
-      const price =
-        input * BigInt(info.context) + output * BigInt(config.maxTokens);
       const sum = (costs.get(provider) ?? 0n) + price;
       costs.set(provider, sum);
+      const remaining = p.monthly - (await usage(tx, provider)).total;
       if (
         price > p.single ||
-        sum + (await usage(tx, provider)).total > p.monthly ||
+        remaining <= 0n ||
+        sum > remaining ||
         (scenario === 'memory' &&
-          price > units(bookLimit)! &&
+          routeQuote(p, info, route, true)!.ceiling > units(bookLimit)! &&
           !(await tx.aiWork.count({ where: { id: 'activation' } })))
       )
         throw new AdmissionError(
@@ -358,6 +361,7 @@ export async function planFirst(tx: Tx, op: GenerationOperation) {
       modelId: config.model,
       sandbox: false,
       background,
+      estimatedInput: background ? undefined : check.input,
       maxTokens: config.maxTokens,
       version: 'author-2',
       route: {
@@ -467,6 +471,7 @@ export async function claimFirst(
     if (
       JSON.stringify(info) !==
         JSON.stringify(modelInfo.parse(memorySnapshot.info)) ||
+      !dispatchPolicy(memorySnapshot, provider) ||
       memory.ceiling > provider.single ||
       (await usage(tx, provider.id)).total > provider.monthly
     )
@@ -568,33 +573,42 @@ type Snapshot = {
     consent: number;
   };
 };
-async function bookIssue(
+async function memoryTest(
   tx: Tx,
-  storyId: string,
-  memory: AiCall,
-  previous: AiCall[],
+  story: Story,
+  chapter: Chapter,
+  route: Snapshot['route'],
+  state: Awaited<ReturnType<typeof latest>>,
+  missing: number,
 ) {
-  const settings = await tx.aiWork.findUnique({ where: { id: 'activation' } });
-  const budget = settings?.content as
-    { bookLimit: string; provider: string } | undefined;
-  if (
-    budget?.provider !== memory.provider ||
-    previous.some(
-      (c) => c.provider !== memory.provider || c.currency !== memory.currency,
-    )
-  )
-    return 'Изменилась валюта подготовки книги.';
-  const limit = units(budget.bookLimit);
-  if (
-    !limit ||
-    previous.reduce(
-      (sum, c) =>
-        sum + (c.actual ?? (c.status === 'failed' && !c.sent ? 0n : c.ceiling)),
-      memory.ceiling,
-    ) > limit
-  )
-    return 'Исчерпан лимит подготовки книги.';
-  return null;
+  const config = configuration.parse(route.config);
+  const { prompt } = await resolvePrompt(tx, 'memory', {
+    ...config,
+    pin: route.promptVersion,
+  });
+  return {
+    scenario: 'memory' as const,
+    config,
+    prompt,
+    data: {
+      ...dataFor(storySnapshotSchema.parse(story.input)),
+      chapter_number: chapter.number,
+      previous: missing
+        ? (
+            await tx.chapter.findMany({
+              where: {
+                storyId: story.id,
+                number: { gt: state?.number ?? 0, lt: chapter.number },
+              },
+              orderBy: { number: 'asc' },
+              select: { text: true },
+            })
+          ).map((c) => c.text)
+        : [],
+      new_chapter: chapter.text,
+      memory: state?.memory ?? {},
+    },
+  };
 }
 async function prepare(
   tx: Tx,
@@ -626,7 +640,22 @@ async function prepare(
     })
   )
     return 'cancel' as const;
-  const issue = await bookIssue(tx, storyId, memory, previous);
+  const { route } = memory.snapshot as unknown as Snapshot;
+  const story = await tx.story.findUniqueOrThrow({ where: { id: storyId } });
+  const state = await latest(tx, storyId, number);
+  const test = await memoryTest(tx, story, chapter, route, state, 0);
+  const { info } = await validateModel(tx, test.config);
+  const p = await tx.aiProvider.findUniqueOrThrow({
+    where: { id: memory.provider },
+  });
+  const estimatedInput = assemble(test, info).input;
+  const price = quote(p, info, test.config.maxTokens, estimatedInput);
+  if (!price) throw new AdmissionError('Обновите каталог и проверьте тарифы.');
+  const issue = await bookIssue(
+    tx,
+    { ...memory, ceiling: price.ceiling },
+    previous,
+  );
   if (issue) {
     await tx.aiCall.update({
       where: { id: memory.id },
@@ -634,7 +663,6 @@ async function prepare(
     });
     return 'cancel' as const;
   }
-  const { route } = memory.snapshot as unknown as Snapshot;
   const id = randomUUID();
   await reserve(tx, [
     {
@@ -642,6 +670,7 @@ async function prepare(
       storyId,
       chapterNumber: number,
       preparation: true,
+      estimatedInput,
       parentId: memory.operationId!,
       sandbox: false,
       background: true,
@@ -794,18 +823,6 @@ async function claimMemory(tx: Tx, id: string, permit?: Date) {
       })))
   )
     return cancel('Подготовка остановлена.');
-  if (call.preparation) {
-    const previous = await tx.aiCall.findMany({
-      where: {
-        storyId: story.id,
-        preparation: true,
-        status: { not: 'cancelled' },
-        id: { not: id },
-      },
-    });
-    const issue = await bookIssue(tx, story.id, call, previous);
-    if (issue) return cancel(issue);
-  }
   const grant = await tx.aiConsent.findUnique({ where: { subject: story.id } });
   const { route, remote } = call.snapshot as unknown as Snapshot;
   const routes = await pair(tx);
@@ -837,34 +854,8 @@ async function claimMemory(tx: Tx, id: string, permit?: Date) {
     if (call.preparation || missing > 30)
       return cancel('Нет предыдущей версии памяти.');
   }
-  const config = configuration.parse(route.config);
-  const { prompt } = await resolvePrompt(tx, 'memory', {
-    ...config,
-    pin: route.promptVersion,
-  });
-  const test = {
-    scenario: 'memory' as const,
-    config,
-    prompt,
-    data: {
-      ...dataFor(storySnapshotSchema.parse(story.input)),
-      chapter_number: chapter.number,
-      previous: missing
-        ? (
-            await tx.chapter.findMany({
-              where: {
-                storyId: story.id,
-                number: { gt: state?.number ?? 0, lt: chapter.number },
-              },
-              orderBy: { number: 'asc' },
-              select: { text: true },
-            })
-          ).map((c) => c.text)
-        : [],
-      new_chapter: chapter.text,
-      memory: state?.memory ?? {},
-    },
-  };
+  const test = await memoryTest(tx, story, chapter, route, state, missing);
+  const { config } = test;
   const check = assemble(
     test,
     modelInfo.parse((call.snapshot as { info: unknown }).info),

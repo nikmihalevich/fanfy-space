@@ -6,7 +6,7 @@ import { AdminDrawer, DrawerBody, DrawerActions } from '../admin-drawer';
 import { Input } from '@/shared/ui/input';
 import { Button } from '@/shared/ui/button';
 import { AdminLink } from '../admin-link';
-import { anchor, panel, rowStyle } from '../controls';
+import { Choice, anchor, panel, rowStyle } from '../controls';
 import {
   catalogLink,
   date,
@@ -367,6 +367,9 @@ function Settings(
     if (await inspection.run(type, revision)) advance(revision + 1);
   }
   const [form, set] = useState({
+    strategy: String(p.strategy ?? 'economy'),
+    reserveMode: String(p.reserveMode ?? 'standard'),
+    markup: String(p.markup ?? 20),
     monthly: p.monthly,
     single: p.single,
     sandbox: p.sandbox,
@@ -375,9 +378,13 @@ function Settings(
   });
   const parsed = limitsSchema.safeParse({
     ...form,
+    markup: /^\d+$/.test(form.markup) ? Number(form.markup) : NaN,
     parallel: Number(form.parallel),
     background: Number(form.background),
   });
+  const invalidMarkup = parsed.error?.issues.some(
+    (i) => i.path[0] === 'markup',
+  );
   const provider = p.id;
   const errors = (Object.keys(labels) as (keyof typeof labels)[]).map(
     (field) => {
@@ -443,6 +450,57 @@ function Settings(
             ))}
           </div>
         </section>
+        <section className="space-y-3 border-b border-border pb-5">
+          <h3 className="text-base font-semibold">Маршрутизация и резерв</h3>
+          <div className={`${rowStyle} justify-between`}>
+            Стратегия
+            <Choice
+              name="Стратегия"
+              value={form.strategy}
+              choices={['economy', 'balanced', 'speed']}
+              format={(v) =>
+                v === 'economy'
+                  ? 'Экономия'
+                  : v === 'balanced'
+                    ? 'Баланс'
+                    : 'Скорость'
+              }
+              onChange={(strategy) => set({ ...form, strategy })}
+            />
+          </div>
+          <div className={`${rowStyle} justify-between`}>
+            Режим резерва
+            <Choice
+              name="Режим резерва"
+              value={form.reserveMode}
+              choices={['standard', 'strict']}
+              format={(v) => (v === 'standard' ? 'Стандартный' : 'Строгий')}
+              onChange={(reserveMode) => set({ ...form, reserveMode })}
+            />
+          </div>
+          <p className="text-muted-foreground">
+            {form.reserveMode === 'strict'
+              ? 'На вход резервируется всё окно контекста.'
+              : 'К оценке входа добавляется 50%, но не больше окна контекста.'}{' '}
+            На выход — весь лимит ответа.
+          </p>
+          <label className="grid gap-1.5">
+            Запас к тарифам, %
+            <Input
+              value={form.markup}
+              inputMode="numeric"
+              aria-invalid={!!invalidMarkup}
+              onChange={(e) => set({ ...form, markup: e.target.value })}
+            />
+          </label>
+          {invalidMarkup && (
+            <p role="alert">Введите целое число от 0 до 100.</p>
+          )}
+          <p className="text-muted-foreground">
+            Запас применяется к цене входа и выхода при расчёте резерва.
+            Итоговый расход зависит от списания провайдера.
+          </p>
+        </section>
         <section
           className={`${rowStyle} justify-between border-b border-border pb-5`}
         >
@@ -493,7 +551,7 @@ function Settings(
           Отмена
         </Button>
         <Button
-          disabled={busy || errors.some((e) => e.error)}
+          disabled={busy || !parsed.success || errors.some((e) => e.error)}
           onClick={async () => {
             inspection.reset();
             if (

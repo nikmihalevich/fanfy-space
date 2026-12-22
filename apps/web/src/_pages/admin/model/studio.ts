@@ -8,6 +8,14 @@ import type {
 import { changeConsole, denied } from '../api/console';
 import { href } from './navigation';
 
+export const callStates: Record<string, string> = {
+  queued: 'В очереди',
+  running: 'Выполняется',
+  cancelled: 'Отменено',
+  unknown: 'Исход неизвестен',
+  failed: 'Ошибка',
+  succeeded: 'Готово',
+};
 export const providers = {
   openrouter: {
     name: 'OpenRouter',
@@ -127,29 +135,47 @@ export const features: Record<string, string> = {
 };
 const price = (v: string) =>
   BigInt(v.replace('.', '').padEnd(v.split('.')[0].length + 12, '0'));
-export function budgetIssue(m: Model, p: Account, output: number) {
-  const cost = estimate(m, m.context, output);
+export function reserveCost(
+  m: Model,
+  p: Pick<Account, 'reserveMode' | 'markup'>,
+  input: number | undefined,
+  output: number,
+) {
+  const tokens =
+    p.reserveMode === 'strict' || input === undefined
+      ? m.context
+      : Math.min(m.context, Math.ceil(input * 1.5));
+  return estimate(m, tokens, output, 1, p.markup ?? 20);
+}
+export function budgetIssue(p: Account, cost: string, previous = '0') {
   if (cost === '—') return 'Не удалось рассчитать резерв.';
   const reserve = price(cost);
   if (reserve > price(p.single)) return 'Резерв превышает лимит на запрос.';
   if (
     price(p.testUsed) >= price(p.sandbox) ||
-    price(p.testUsed) + reserve > price(p.sandbox)
+    price(p.testUsed) + price(previous) + reserve > price(p.sandbox)
   )
     return 'Недостаточно месячного подлимита песочницы.';
-  if (price(p.used) + reserve > price(p.monthly))
+  if (price(p.used) + price(previous) + reserve > price(p.monthly))
     return 'Недостаточно общего бюджета агрегатора.';
   return '';
 }
-export function estimate(m: Model, input: number, output: number, count = 1) {
+export function estimate(
+  m: Model,
+  input: number,
+  output: number,
+  count = 1,
+  markup = 0,
+) {
   if (
     m.input === null ||
     m.output === null ||
     ![input, output].every((v) => Number.isSafeInteger(v) && v >= 0)
   )
     return '—';
+  const rate = (v: string) => (price(v) * BigInt(100 + markup) + 99n) / 100n;
   const value =
-    (price(m.input) * BigInt(input) + price(m.output) * BigInt(output)) *
+    (rate(m.input) * BigInt(input) + rate(m.output) * BigInt(output)) *
     BigInt(count);
   const s = value.toString().padStart(13, '0');
   return `${s.slice(0, -12)}.${s.slice(-12)}`.replace(/\.?0+$/, '');

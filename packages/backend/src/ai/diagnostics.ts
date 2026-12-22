@@ -1,3 +1,4 @@
+import { routingIssues } from './routing-issues.js';
 import type { AiReason } from '@fanfy/api-contracts/authoring';
 
 export function outputReason(error: string | null) {
@@ -78,6 +79,14 @@ const messages = new Map([
   ['Отказ или незавершённый ответ', refusal],
   ['AI_UNKNOWN', unknown],
   [
+    'Расход подтверждён владельцем. Результат не применён.',
+    ['', 'Расход подтверждён владельцем. Результат не применён.'],
+  ],
+  [
+    'Расход подтверждён по истории. Результат не применён.',
+    ['', 'Расход подтверждён по истории. Результат не применён.'],
+  ],
+  [
     'Версия главы устарела.',
     [
       'Версия главы устарела. Память не применена.',
@@ -132,6 +141,7 @@ const messages = new Map([
 ]);
 export function diagnoses(owner: boolean) {
   const result = new Map<string, string>();
+  if (owner) for (const issue of routingIssues) result.set(issue, issue);
   for (const [key, [reason, action]] of messages)
     if (owner || reason)
       result.set(

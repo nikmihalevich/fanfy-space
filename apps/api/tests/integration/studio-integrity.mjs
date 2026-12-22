@@ -56,6 +56,9 @@ export async function studioIntegrity(
       type: 'limits',
       provider,
       limits: {
+        // Проверяем точную границу старого полного окна без наценки.
+        reserveMode: 'strict',
+        markup: 0,
         monthly,
         single: '0.04',
         sandbox: '0.1',

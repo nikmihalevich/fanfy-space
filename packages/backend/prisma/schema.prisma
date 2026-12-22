@@ -110,6 +110,9 @@ model AiProvider {
   monthly BigInt @default(0)
   single BigInt @default(0)
   sandbox BigInt @default(0)
+  reserveMode String @default("standard")
+  strategy String @default("economy")
+  markup Int @default(20)
   parallel Int @default(1)
   background Int @default(1)
   models AiModel[]
