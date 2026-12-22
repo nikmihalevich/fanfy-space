@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { ConsoleRow } from '@fanfy/api-contracts/admin';
+import type { ConsoleResult, ConsoleRow } from '@fanfy/api-contracts/admin';
+import { AuthoringRequestError } from '@/shared/api';
 import { denied, fetchConsole } from '../api/console';
 
 export type PreviewTarget = { section: 'users' | 'books'; id: string };
 type Result = {
+  people: ConsoleResult['people'];
   subject: ConsoleRow;
   recent: ConsoleRow[];
   activity?: ConsoleRow[];
@@ -16,7 +18,7 @@ export function useQuickView(
   clear: () => void,
 ) {
   const [attempt, retry] = useState(0);
-  const [result, setResult] = useState<Result | 'error'>();
+  const [result, setResult] = useState<Result | 'error' | 'unavailable'>();
   useEffect(() => {
     const request = new AbortController();
     const { signal } = request;
@@ -32,6 +34,7 @@ export function useQuickView(
         if (data.subject?.id !== id)
           throw new Error('Unexpected preview subject');
         setResult({
+          people: data.people,
           subject: data.subject,
           recent: data.rows.slice(0, 3),
           activity: data.recentActivity,
@@ -39,7 +42,12 @@ export function useQuickView(
       } catch (error) {
         if (signal.aborted) return;
         if (denied(error)) clear();
-        else setResult('error');
+        else
+          setResult(
+            error instanceof AuthoringRequestError && error.status === 404
+              ? 'unavailable'
+              : 'error',
+          );
       }
     }
     queueMicrotask(() => {

@@ -3,9 +3,55 @@ import test from 'node:test';
 import {
   consoleChange,
   consoleQuery,
+  consoleResult,
+  revealRequest,
   settingsSchema,
   templateSchema,
 } from '../dist/admin.js';
+
+test('поиск и раскрытие разделены; обычный ответ admin допускает только маску', () => {
+  const id = crypto.randomUUID();
+  const body = { section: 'users', fragment: ' ma_% ' };
+  assert.equal(consoleQuery.parse(body).fragment, 'ma_%');
+  for (const change of [
+    { fragment: 'ma' },
+    { fragment: 'x'.repeat(255) },
+    { section: 'books' },
+    { email: 'qa@example.invalid' },
+    { q: '12345678' },
+  ])
+    assert.equal(consoleQuery.safeParse({ ...body, ...change }).success, false);
+  assert.ok(revealRequest.safeParse({ id }).success);
+  assert.equal(revealRequest.safeParse({ id, owner: true }).success, false);
+  const user = {
+    mask: 'ma••••@example.invalid',
+    role: 'user',
+    status: 'active',
+  };
+  const result = {
+    actor: id,
+    actorOwner: false,
+    pending: 0,
+    version: 'test',
+    environment: 'local',
+    rows: [],
+    more: false,
+    people: { [id]: user },
+  };
+  assert.ok(consoleResult.safeParse(result).success);
+  for (const extra of [
+    { email: 'maria@example.invalid' },
+    { providerSubject: 'private' },
+    { mask: 'maria@example.invalid' },
+  ])
+    assert.equal(
+      consoleResult.safeParse({
+        ...result,
+        people: { [id]: { ...user, ...extra } },
+      }).success,
+      false,
+    );
+});
 
 test('активность требует конкретного аккаунта, суточный интервал доступен только в мониторинге', () => {
   const account = crypto.randomUUID();

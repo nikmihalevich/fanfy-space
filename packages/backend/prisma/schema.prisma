@@ -58,6 +58,7 @@ model OAuthAttempt {
 }
 
 model AccountAccess {
+  canReveal Boolean @default(false)
   accountId String  @id @db.Uuid
   role      String  @default("user")
   account   Account @relation(fields: [accountId], references: [id], onDelete: Restrict)

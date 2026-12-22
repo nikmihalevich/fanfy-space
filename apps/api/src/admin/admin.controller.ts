@@ -41,6 +41,11 @@ export class AdminController {
   update(@Req() req: Request, @Body() body: unknown) {
     return this.admin.update(secret(req), body);
   }
+  @Post('reveal')
+  @HttpCode(200)
+  reveal(@Req() req: Request, @Body() body: unknown) {
+    return this.admin.reveal(secret(req), body);
+  }
   @Get('dictionary')
   list(@Req() req: Request) {
     return this.admin.list(secret(req));

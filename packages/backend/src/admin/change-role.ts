@@ -10,7 +10,7 @@ export async function setAccess(
   await tx.accountAccess.upsert({
     where: { accountId },
     create: { accountId, role },
-    update: { role },
+    update: { role, canReveal: false },
   });
   await tx.account.update({
     where: { id: accountId },

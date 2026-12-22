@@ -13,6 +13,7 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import { readAi } from './settings.js';
 import { activity } from './activity.js';
+import { accountActions, visiblePeople } from './people.js';
 import { monitor, workerState } from './monitor.js';
 
 type Tx = Prisma.TransactionClient;
@@ -35,7 +36,7 @@ const sources = {
  floor(extract(epoch from (coalesce(s."completedAt",now())-s."createdAt")))::float8 seconds,coalesce(${delayed},false) late,
  CASE WHEN s.status='failed' THEN 'GENERATION_FAILED' END error
  FROM "GenerationOperation" s LEFT JOIN "Story" b ON b."operationId"=s.id`,
-  audit: sql`SELECT id,"createdAt","actorId" "accountId",action kind,"targetId",revision,reason,difference FROM "AdminAction"`,
+  audit: sql`SELECT id,"createdAt","actorId" "accountId",action kind,"targetId",action IN (${accountActions}) "accountTarget",revision,reason,difference FROM "AdminAction"`,
   ledger: sql`SELECT id,"createdAt","accountId","operationId",kind,"availableDelta" available,"reservedDelta" reserved FROM "ChapterLedger"`,
   sessions: sql`SELECT id,"createdAt","accountId","expiresAt" FROM "Session" WHERE "revokedAt" IS NULL AND "expiresAt">now()`,
 };
@@ -56,12 +57,25 @@ async function list(
   summary?: Summary,
 ) {
   const clauses = [sql`true`];
+  let rank = Prisma.empty;
   if (key === 'users' && !q.id && !q.account && !q.status)
     clauses.push(sql`status IN ('active','blocked')`);
   if (key === 'users') {
-    if (q.email)
-      clauses.push(sql`EXISTS (SELECT FROM "AuthIdentity" i
-      WHERE i."accountId"=r.id AND i."emailVerified" AND lower(i.email)=lower(${q.email}))`);
+    const term = q.email ?? q.fragment;
+    if (term) {
+      const verified = sql`FROM "AuthIdentity" i WHERE i."accountId"=r.id AND i."emailVerified"`;
+      const exact = sql`EXISTS(SELECT ${verified} AND lower(i.email)=lower(${term}))`;
+      const prefix = /^[a-f\d]{8}$/i.test(term)
+        ? sql`id BETWEEN ${term + '-0000-0000-0000-000000000000'}::uuid AND ${term + '-ffff-ffff-ffff-ffffffffffff'}::uuid`
+        : sql`false`;
+      const partial = sql`EXISTS(SELECT ${verified} AND strpos(lower(i.email),lower(${term}))>0)`;
+      clauses.push(
+        owner
+          ? sql`((${partial} AND status<>'purged') OR ${prefix})`
+          : sql`(${exact} AND status<>'purged')`,
+      );
+      if (owner) rank = sql`${exact} DESC,(${prefix})::int DESC,`;
+    }
     if (q.role)
       clauses.push(
         q.role === 'owner'
@@ -142,7 +156,7 @@ async function list(
       )),
     );
   const rows = await tx.$queryRaw<ConsoleRow[]>(
-    sql`SELECT * ${filtered} ORDER BY ${order}${tie} LIMIT ${limit} OFFSET ${((q.page ?? 1) - 1) * (q.size ?? 10)}`,
+    sql`SELECT * ${filtered} ORDER BY ${rank}${order}${tie} LIMIT ${limit} OFFSET ${((q.page ?? 1) - 1) * (q.size ?? 10)}`,
   );
   if (key === 'activity')
     for (const row of rows) {
@@ -206,11 +220,12 @@ async function overview(tx: Tx, n: number) {
 
 export async function queryConsole(
   tx: Tx,
-  actor: { id: string; owner: boolean },
+  actor: { id: string; owner: boolean; canReveal: boolean },
   q: ConsoleQuery,
   version: string,
 ) {
   const { section } = q;
+  if (q.fragment && !actor.owner) throw new ForbiddenException();
   if (!actor.owner && (q.currency || q.low || q.high))
     throw new ForbiddenException();
   const summary: Summary | undefined =
@@ -262,10 +277,18 @@ export async function queryConsole(
       >`
         SELECT a."deletedAt",coalesce(a."priorBlock",CASE WHEN a."deletedAt" IS NULL THEN a."blockedAt" END) "blockedAt",
           (SELECT reason FROM "AdminAction" WHERE "targetId"=a.id AND action='block' ORDER BY "createdAt" DESC LIMIT 1) reason,
+          (SELECT max("createdAt") FROM "Session" WHERE "accountId"=a.id) "lastLogin",
+          (SELECT count(*)::int FROM "GenerationOperation" WHERE "accountId"=a.id) "generationCount",
           count(s.id)::int "bookCount",count(*) FILTER(WHERE s.published)::int "publicBooks",
           count(*) FILTER(WHERE s."hiddenByDeletion")::int "hiddenBooks"
         FROM "Account" a LEFT JOIN "Story" s ON s."accountId"=a.id WHERE a.id=${q.account}::uuid GROUP BY a.id`;
       Object.assign(subject, details);
+      if (actor.owner && subject.admin)
+        subject.canReveal = (
+          await tx.accountAccess.findUnique({
+            where: { accountId: subject.id },
+          })
+        )?.canReveal;
       if (!subject.blockedAt) delete subject.reason;
     }
   }
@@ -289,6 +312,7 @@ export async function queryConsole(
         : undefined,
     actor: actor.id,
     actorOwner: actor.owner,
+    actorCanReveal: actor.canReveal,
     version,
     environment: process.env.FNF_SERVER_MODE === 'stage' ? 'stage' : 'local',
     pending: await tx.tagProposal.count({ where: { status: 'pending' } }),
@@ -299,5 +323,13 @@ export async function queryConsole(
     ai: ai?.data,
     overview: section === 'home' ? await overview(tx, q.days) : undefined,
   };
-  return consoleResult.parse(JSON.parse(JSON.stringify(result)));
+  const payload = consoleResult.parse(JSON.parse(JSON.stringify(result)));
+  const people = await visiblePeople(
+    tx,
+    actor.owner,
+    section,
+    payload,
+    q.email ?? q.fragment,
+  );
+  return consoleResult.parse({ ...payload, people });
 }

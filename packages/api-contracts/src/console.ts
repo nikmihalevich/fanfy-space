@@ -3,6 +3,26 @@ import { studioState } from './studio.js';
 import { configuration, prompt, scenario } from './prompts.js';
 
 const uuid = z.uuid().toLowerCase();
+const address = z
+  .string()
+  .max(320)
+  .regex(/^[^\s@]+@[^\s@]+$/);
+export const revealRequest = z.strictObject({ id: uuid });
+export const revealResult = z.strictObject({
+  id: uuid,
+  actor: uuid,
+  email: address,
+});
+const person = z.strictObject({
+  role: z.enum(['user', 'admin', 'owner']),
+  status: z.enum(['active', 'blocked', 'deleted', 'purged']),
+  mask: z
+    .string()
+    .max(324)
+    .regex(/^[^@\s]{0,2}••••@[^@\s]+$/u)
+    .nullable(),
+  email: address.optional(),
+});
 export const operations = ['first_chapter', 'continuation', 'rewrite'] as const;
 const operation = z.enum(operations);
 export type Operation = z.infer<typeof operation>;
@@ -139,7 +159,18 @@ export const consoleQuery = z
     account: uuid.optional(),
     book: uuid.optional(),
     q: text.optional(),
-    email: z.email().max(254).optional(),
+    email: z
+      .string()
+      .trim()
+      .pipe(z.email({ pattern: z.regexes.html5Email }).max(254))
+      .optional(),
+    fragment: z
+      .string()
+      .trim()
+      .min(3)
+      .max(254)
+      .regex(/^[^\s\0]+$/)
+      .optional(),
     role: z.enum(['user', 'admin', 'owner']).optional(),
     privacy: z.enum(['yes', 'no']).optional(),
     minBalance: z.int().min(0).max(2147483647).optional(),
@@ -187,7 +218,11 @@ export const consoleQuery = z
         [q.email, q.role, q.privacy, q.minBalance, q.maxBalance].every(
           (v) => v === undefined,
         )) &&
+      (!q.fragment || (q.section === 'users' && !q.email && !q.q)) &&
       !(q.email && q.q) &&
+      (q.section !== 'users' ||
+        !q.q ||
+        /^[\da-f]{8}(?:-(?:[\da-f]{4}-){3}[\da-f]{12})?$/i.test(q.q)) &&
       (!(q.low || q.high) || !!q.currency) &&
       (q.minBalance === undefined ||
         q.maxBalance === undefined ||
@@ -233,6 +268,8 @@ export const consoleChange = z.discriminatedUnion('action', [
       'revokeSessions',
       'promote',
       'demote',
+      'grantReveal',
+      'revokeReveal',
       'allow',
       'deny',
       'withdraw',
@@ -307,6 +344,10 @@ const row = z.strictObject({
   blockedAt: z.string().nullish(),
   deletedAt: z.string().nullish(),
   bookCount: z.int().optional(),
+  lastLogin: z.string().nullable().optional(),
+  generationCount: z.int().optional(),
+  canReveal: z.boolean().optional(),
+  accountTarget: z.boolean().optional(),
   publicBooks: z.int().optional(),
   hiddenBooks: z.int().optional(),
   available: z.int().optional(),
@@ -327,7 +368,7 @@ const metrics = z.strictObject({
   generations: z.int(),
   failed: z.int(),
 });
-export const consoleResult = z.strictObject({
+const resultSchema = z.strictObject({
   summary: z
     .array(
       z.strictObject({
@@ -404,6 +445,8 @@ export const consoleResult = z.strictObject({
     .optional(),
   actor: uuid,
   actorOwner: z.boolean().optional(),
+  actorCanReveal: z.boolean().optional(),
+  people: z.record(uuid, person).optional(),
   pending: z.int(),
   environment: z.enum(['local', 'stage']),
   version: z.string(),
@@ -443,4 +486,11 @@ export const consoleResult = z.strictObject({
     })
     .optional(),
 });
+export const consoleResult = resultSchema.refine((result) =>
+  Object.values(result.people ?? {}).every(
+    (p) =>
+      (!p.email || (result.actorOwner && p.mask)) &&
+      (p.status !== 'purged' || !p.mask),
+  ),
+);
 export type ConsoleResult = z.infer<typeof consoleResult>;

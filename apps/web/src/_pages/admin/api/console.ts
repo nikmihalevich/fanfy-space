@@ -1,6 +1,8 @@
 import {
   consoleResult,
   consoleReceipt,
+  revealRequest,
+  revealResult,
   type ConsoleChange,
   type StudioCommand,
   type ConsoleResult,
@@ -53,3 +55,20 @@ export async function changeConsole(
 }
 export const denied = (e: unknown) =>
   e instanceof AuthoringRequestError && [401, 403].includes(e.status);
+
+export async function reveal(
+  id: string,
+  actor: string,
+  csrf: string,
+  signal: AbortSignal,
+) {
+  const result = await authoringRequest('console-reveal/', revealResult, {
+    method: 'POST',
+    csrf,
+    signal,
+    body: revealRequest.parse({ id }),
+  });
+  if (result.id !== id || result.actor !== actor)
+    throw new AuthoringRequestError(403, 'ACCESS_DENIED');
+  return result.email;
+}

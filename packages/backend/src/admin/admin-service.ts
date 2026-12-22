@@ -1,6 +1,7 @@
 import {
   ConflictException,
   ForbiddenException,
+  HttpException,
   Inject,
   Injectable,
   UnauthorizedException,
@@ -10,6 +11,7 @@ import {
   adminCommandSchema,
   consoleChange,
   consoleQuery,
+  revealRequest,
   adminDataSchema,
   dictionaryPage,
   dictionaryPageQuery,
@@ -24,6 +26,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { InfrastructureService } from '../infrastructure/infrastructure.service.js';
 import { applyCommand, inspectMerge } from './dictionary.js';
 import { queryConsole } from './queries.js';
+import { revealEmail } from './people.js';
 import { applyChange } from './changes.js';
 import { searchKey } from '../dictionary/matching.js';
 
@@ -39,11 +42,40 @@ async function authorize(tx: Prisma.TransactionClient, secret: string) {
   });
   if (access?.role !== 'admin' && access?.role !== 'owner')
     throw new ForbiddenException();
-  return { id: account.id, owner: access.role === 'owner' };
+  return {
+    id: account.id,
+    owner: access.role === 'owner',
+    canReveal: access.role === 'admin' && access.canReveal,
+  };
 }
 
 @Injectable()
 export class AdminService {
+  private readonly searches = new Map<string, number[]>();
+  private limit(actor: string) {
+    const now = Date.now();
+    for (const [id, times] of this.searches)
+      if ((times.at(-1) ?? 0) <= now - 60000) this.searches.delete(id);
+    const recent = (this.searches.get(actor) ?? []).filter(
+      (time) => time > now - 60000,
+    );
+    if (recent.length >= 60) throw new HttpException('Rate limit', 429);
+    this.searches.set(actor, [...recent, now]);
+  }
+  reveal(secret: string, body: unknown) {
+    return this.infrastructure.database.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(3102,2)`;
+        const actor = await authorize(tx, secret);
+        if (!actor.canReveal) throw new ForbiddenException();
+        const request = revealRequest.safeParse(body);
+        if (!request.success) throw new UnprocessableEntityException();
+        this.limit(actor.id);
+        return revealEmail(tx, actor.id, request.data.id);
+      },
+      { isolationLevel: 'ReadCommitted' },
+    );
+  }
   private timers: NodeJS.Timeout[] = [];
   onModuleInit() {
     const db = this.infrastructure.database;
@@ -78,6 +110,8 @@ export class AdminService {
         const actor = await authorize(tx, secret);
         const parsed = consoleQuery.safeParse(body);
         if (!parsed.success) throw new UnprocessableEntityException();
+        if (parsed.data.email || parsed.data.fragment || parsed.data.q)
+          this.limit(actor.id);
         return queryConsole(tx, actor, parsed.data, version);
       },
       { isolationLevel: 'RepeatableRead' },
@@ -99,7 +133,11 @@ export class AdminService {
       const actor = await authorize(tx, secret);
       const parsed = consoleChange.safeParse(body);
       if (!parsed.success) throw new UnprocessableEntityException();
-      if (!actor.owner && !('id' in parsed.data))
+      if (
+        !actor.owner &&
+        (!('id' in parsed.data) ||
+          ['grantReveal', 'revokeReveal'].includes(parsed.data.action))
+      )
         throw new ForbiddenException();
       return applyChange(tx, actor, parsed.data);
     });

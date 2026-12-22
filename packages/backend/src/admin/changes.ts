@@ -75,6 +75,21 @@ async function accountChange(
   if (c.action === 'purge' || c.action === 'archive')
     return removeAccount(tx, user, c);
   if (user.deletedAt) throw new ConflictException();
+  if (action === 'grantReveal' || action === 'revokeReveal') {
+    if (!actor.owner || role !== 'admin') throw new ForbiddenException();
+    const canReveal = action === 'grantReveal';
+    if (canReveal && user.blockedAt) throw new ConflictException();
+    const { count } = await tx.accountAccess.updateMany({
+      where: { accountId: id, role: 'admin', canReveal: !canReveal },
+      data: { canReveal },
+    });
+    if (!count) throw new ConflictException();
+    await tx.account.update({
+      where: { id },
+      data: { adminRevision: { increment: 1 } },
+    });
+    return `${!canReveal} → ${canReveal}`;
+  }
   if (roleChange) {
     if (
       action === 'promote'

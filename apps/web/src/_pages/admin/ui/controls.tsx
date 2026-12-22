@@ -15,6 +15,7 @@ import { changeConsole, denied } from '../api/console';
 import { label, t } from '../config/labels';
 import { navigate } from '../model/navigation';
 import { remember } from '../model/table-preferences';
+import { Person, PrivacyButton } from './person';
 export type Context = {
   data: ConsoleResult;
   query: ConsoleQuery;
@@ -97,6 +98,8 @@ const hints: Partial<Record<string, Parameters<typeof t>[0]>> = {
   revokeSessions: 'sessionHint',
   promote: 'promoteHint',
   demote: 'demoteHint',
+  grantReveal: 'grantHint',
+  revokeReveal: 'revokeHint',
   preview: 'unavailable',
 };
 export function Action({
@@ -126,6 +129,12 @@ export function Action({
     fields,
   });
   const { subject } = frozen;
+  const current = context.data.subject;
+  const stale =
+    subject &&
+    (subject.id !== current?.id ||
+      subject.revision !== current.revision ||
+      subject.accountId !== current.accountId);
   const adjusting = action === 'credit' || action === 'debit';
   const removing = action === 'archive' || action === 'purge';
   const delta = Number(amount) * (action === 'debit' ? -1 : 1);
@@ -149,7 +158,8 @@ export function Action({
     ...(action === 'purge' ? { confirmation } : {}),
   });
   async function save() {
-    if (!command.success || busy || (adjusting && !validAmount)) return;
+    if (stale || !command.success || busy || (adjusting && !validAmount))
+      return;
     setBusy(true);
     try {
       const result = await changeConsole(command.data, context.csrf);
@@ -206,9 +216,17 @@ export function Action({
         <DialogContent title={label(action)} description={t(hint)}>
           <div className="grid gap-4 [overflow-wrap:anywhere]">
             {subject && (
-              <code className="text-xs text-muted-foreground">
-                {subject.title} {subject.id}
-              </code>
+              <>
+                <Person
+                  expanded
+                  id={subject.accountId ?? subject.id}
+                  row={subject.accountId ? undefined : subject}
+                />
+                <PrivacyButton />
+                <code className="text-xs text-muted-foreground">
+                  {subject.title} {subject.id}
+                </code>
+              </>
             )}
             {children}
             {adjusting && (
@@ -293,9 +311,9 @@ export function Action({
                 />
               </label>
             )}
-            {error && (
+            {(error || stale) && (
               <p role="alert" className="text-destructive">
-                {t(error)}
+                {t(error ?? 'staleAccount')}
               </p>
             )}
             {preview ? (
@@ -314,6 +332,7 @@ export function Action({
                     removing || action === 'block' ? 'destructive' : 'primary'
                   }
                   disabled={
+                    !!stale ||
                     !command.success ||
                     (adjusting && !validAmount) ||
                     error === 'staleAccount'
