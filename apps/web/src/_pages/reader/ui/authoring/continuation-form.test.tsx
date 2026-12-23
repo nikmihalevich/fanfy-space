@@ -45,6 +45,21 @@ const props = {
   reload: vi.fn(),
   chapterNumber: 3,
 };
+it('пустые пожелания раскрываются по запросу, сохранённые видны сразу', () => {
+  const { unmount } = render(<ContinuationForm {...props} model={model()} />);
+  expect(screen.getByLabelText('Что произойдёт дальше?')).not.toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /Добавить пожелания/ }));
+  expect(screen.getByLabelText('Что произойдёт дальше?')).toBeVisible();
+  unmount();
+  render(
+    <ContinuationForm
+      {...props}
+      model={model({ instructions: 'Найти маяк' })}
+    />,
+  );
+  expect(screen.getByDisplayValue('Найти маяк')).toBeVisible();
+});
+
 it.each(['continuation', 'rewrite'] as const)(
   'при отказе предлагает проверить пожелания: %s',
   (kind) => {
@@ -57,7 +72,7 @@ it.each(['continuation', 'rewrite'] as const)(
         reason="AI_REFUSED"
       />,
     );
-    expect(screen.getByText(/Пересмотрите пожелания/)).toHaveTextContent(
+    expect(screen.getByText(/Пересмотри пожелания/)).toHaveTextContent(
       'Глава не списана',
     );
     expect(screen.queryByText(/анкету/)).not.toBeInTheDocument();

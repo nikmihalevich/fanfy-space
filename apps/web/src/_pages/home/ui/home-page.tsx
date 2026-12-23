@@ -16,7 +16,7 @@ export function HomePage({
     <main
       id="main-content"
       tabIndex={-1}
-      className="mx-auto w-full max-w-6xl flex-1 space-y-12 px-4 py-8 [overflow-wrap:anywhere] sm:space-y-16 sm:px-8 sm:py-12"
+      className="mx-auto w-full max-w-6xl flex-1 space-y-7 px-4 py-5 [overflow-wrap:anywhere] sm:space-y-9 sm:px-8 sm:py-8"
     >
       <HomeHero createHref={createHref} preview={preview} />
       <HomeCatalog initialCatalog={initialCatalog} />

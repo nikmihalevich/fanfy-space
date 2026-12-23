@@ -21,7 +21,11 @@ export function DraftSaveStatus({
   const t = useCopy(formCopy);
   return (
     <>
-      <p role="status" aria-label={t('savingLabel')} className="text-sm">
+      <p
+        role="status"
+        aria-label={t('savingLabel')}
+        className="text-sm text-muted-foreground"
+      >
         {t(!hasDraft && saveState === 'saved' ? 'newForm' : saveState)}
       </p>
       {(saveState === 'failed' || saveState === 'conflict') && (

@@ -4,13 +4,13 @@ export const profileCopy = {
   open: ['Открыть профиль', 'Open profile', 'Abrir perfil', 'Abrir perfil'],
   title: ['Профиль', 'Profile', 'Perfil', 'Perfil'],
   guest: [
-    'Вы ещё не вошли',
+    'Гостевой режим',
     'You are not signed in',
     'No has iniciado sesión',
     'Você não entrou',
   ],
   invitation: [
-    'Войдите, чтобы сохранять истории в своём аккаунте.',
+    'Войди, чтобы сохранять свои истории.',
     'Sign in to save stories to your account.',
     'Inicia sesión para guardar historias en tu cuenta.',
     'Entre para salvar histórias na sua conta.',
@@ -50,7 +50,7 @@ export const profileCopy = {
     'O login ainda não está conectado neste ambiente.',
   ],
   logoutError: [
-    'Выход не подтверждён. Проверьте сессию перед следующим действием.',
+    'Выход не подтверждён. Проверь сессию перед следующим действием.',
     'Sign-out is unconfirmed. Verify the session before your next action.',
     'No se confirmó la salida. Comprueba la sesión antes de continuar.',
     'A saída não foi confirmada. Verifique a sessão antes de continuar.',

@@ -1,4 +1,4 @@
-import { BookOpen, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { CreationPublication } from '@/features/creation-workspace';
 import { useCopy } from '@/shared/lib/i18n';
@@ -25,10 +25,9 @@ export function FirstChapterPanel(props: FirstChapterProps) {
   const t = useCopy(formCopy);
   return (
     <aside
-      className="min-w-0 space-y-5 rounded-2xl border border-border bg-background p-5 lg:sticky lg:top-6"
+      className="min-w-0 space-y-4 rounded-2xl border border-border bg-background p-5 lg:sticky lg:top-6"
       aria-label={t('firstChapter')}
     >
-      <BookOpen aria-hidden="true" className="size-5 text-muted-foreground" />
       <div className="space-y-2">
         <h2 className="text-lg font-medium">{t('firstChapter')}</h2>
         <p className="text-sm text-muted-foreground">{t('immutable')}</p>
@@ -51,6 +50,7 @@ export function FirstChapterPanel(props: FirstChapterProps) {
         leadingIcon={<Sparkles />}
         disabled={
           disabled ||
+          (!canCreatePrivateStories && !input.publish) ||
           draft.saveState !== 'saved' ||
           !draft.hasDraft ||
           availableChapters < 1

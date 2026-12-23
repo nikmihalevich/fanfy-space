@@ -262,11 +262,15 @@ test('ошибка с повтором сохраняет прямую ссыл�
     page.getByRole('heading', { name: 'Не удалось загрузить историю' }),
   ).toBeVisible();
   const header = page.getByRole('banner');
-  await expect(header.getByRole('link')).toHaveAttribute('href', '/');
+  await expect(
+    header.getByRole('link', { name: /Fanfy Space/ }),
+  ).toHaveAttribute('href', '/');
   await expect(
     header.getByRole('button', { name: 'Открыть профиль' }),
   ).toBeVisible();
-  await expect(header.getByRole('navigation')).toHaveCount(0);
+  await expect(header.getByRole('navigation')).toHaveCount(
+    (page.viewportSize()?.width ?? 0) >= 768 ? 1 : 0,
+  );
   failing = false;
   await page.getByRole('button', { name: 'Попробовать снова' }).click();
   await expect(

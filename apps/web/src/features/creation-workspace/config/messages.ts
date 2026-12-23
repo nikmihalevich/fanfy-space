@@ -8,7 +8,7 @@ export const creationCopy = {
   ],
   basics: ['Основное', 'Basics', 'Información básica', 'Informações básicas'],
   basicsHint: [
-    'Фандом обязателен. Выберите его из списка или введите свой.',
+    'Выбери фандом или введи свой. Это обязательное поле.',
     'Fandom is required. Choose one or enter your own.',
     'El fandom es obligatorio. Elige uno o escribe el tuyo.',
     'O fandom é obrigatório. Escolha um ou digite o seu.',
@@ -39,7 +39,7 @@ export const creationCopy = {
     'Mundo e premissa',
   ],
   worldHint: [
-    'Опишите исходную ситуацию истории.',
+    'Опиши мир, героев и то, с чего начнётся история…',
     'Describe the starting situation.',
     'Describe la situación inicial.',
     'Descreva a situação inicial.',
@@ -113,9 +113,15 @@ export const creationCopy = {
     'Desmarque para criar um livro privado.',
   ],
   publicHint: [
-    'У аккаунта нет права выбора приватности. Книга будет публичной после успешной первой главы.',
+    'После первой главы история станет публичной.',
     'This account cannot choose privacy. The book becomes public after the first chapter succeeds.',
     'Esta cuenta no puede elegir privacidad. El libro será público tras crear el primer capítulo.',
     'Esta conta não pode escolher privacidade. O livro será público após o primeiro capítulo.',
+  ],
+  publicRequired: [
+    'Приватная публикация недоступна. Чтобы продолжить, подтверди публикацию для всех.',
+    'Private stories are unavailable. Confirm public visibility to continue.',
+    'No se permiten historias privadas. Confirma la publicación pública para continuar.',
+    'Histórias privadas estão indisponíveis. Confirme a publicação pública para continuar.',
   ],
 } satisfies Catalog;

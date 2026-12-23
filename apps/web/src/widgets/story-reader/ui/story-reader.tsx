@@ -21,6 +21,7 @@ export function StoryReader({
   renderChapter,
   afterChapter,
   headerExtra,
+  storyDetails,
 }: {
   story: ReadingStory;
   navigation: ReaderNavigation;
@@ -31,6 +32,7 @@ export function StoryReader({
   ) => ReactNode;
   afterChapter?: ReactNode;
   headerExtra?: ReactNode;
+  storyDetails?: ReactNode;
 }) {
   const { chapter, index, missing } = selectChapter(
     story.chapters,
@@ -63,7 +65,7 @@ export function StoryReader({
     <ReadingLayout
       header={
         <>
-          <StoryHeader story={story} />
+          <StoryHeader story={story}>{storyDetails}</StoryHeader>
           {headerExtra}
           {missing && (
             <Notice role="status">

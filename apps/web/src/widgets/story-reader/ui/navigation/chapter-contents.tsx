@@ -32,7 +32,7 @@ export function ChapterContents({
       <details
         ref={contentsRef}
         aria-label={c('contentsLabel')}
-        className="group rounded-2xl border border-border bg-background p-4"
+        className="group rounded-2xl border border-border bg-background px-4 py-1 lg:py-3"
       >
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
           <List aria-hidden="true" className="size-4 shrink-0" />

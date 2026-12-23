@@ -37,6 +37,21 @@ function formProps() {
 const start = () =>
   screen.getByRole('button', { name: 'Создать первую главу' });
 
+test('приватный черновик не становится публичным автоматически при изменении прав', async () => {
+  const props = formProps();
+  render(
+    <StoryCreationForm {...props} input={{ ...props.input, publish: false }} />,
+  );
+  expect(start()).toBeDisabled();
+  expect(props.change).not.toHaveBeenCalled();
+  const publish = screen.getByRole('checkbox', {
+    name: 'Опубликовать историю',
+  });
+  expect(publish).not.toBeChecked();
+  await userEvent.click(publish);
+  expect(props.change).toHaveBeenCalledWith({ ...props.input, publish: true });
+});
+
 test('запуск требует сохранённого черновика и доступной главы', async () => {
   const props = formProps();
   const { rerender } = render(
@@ -52,7 +67,7 @@ test('запуск требует сохранённого черновика и
   expect(start()).toBeDisabled();
   expect(
     screen.getByRole('status', { name: 'Сохранение формы' }),
-  ).toHaveTextContent('Начните заполнять');
+  ).toHaveTextContent('Автосохранение включено');
   rerender(<StoryCreationForm {...props} />);
   await userEvent.click(start());
   expect(props.onSubmit).toHaveBeenCalledTimes(1);

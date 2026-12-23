@@ -26,7 +26,7 @@ export const readerCopy = {
     'Não foi possível carregar a história',
   ],
   errorHint: [
-    'Проверьте соединение и попробуйте ещё раз. Ссылка на выбранную главу сохранится.',
+    'Проверь соединение и попробуй ещё раз. Ссылка на выбранную главу сохранится.',
     'Check your connection and try again. The selected chapter link is kept.',
     'Revisa la conexión e inténtalo de nuevo. El enlace al capítulo seleccionado se conserva.',
     'Verifique a conexão e tente novamente. O link do capítulo selecionado é mantido.',

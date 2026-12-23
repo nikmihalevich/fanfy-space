@@ -1,9 +1,8 @@
 import type { Catalog } from '@/shared/lib/i18n';
-import { appName } from '@/shared/config';
 
 export const homeCopy = {
   title: [
-    'Твоя магия фанфиков',
+    'Любимые миры. Твои истории.',
     'Your fanfiction magic',
     'La magia de tus fanfics',
     'A magia das suas fanfics',
@@ -28,7 +27,7 @@ export const homeCopy = {
   ],
   read: ['Читать истории', 'Read stories', 'Leer historias', 'Ler histórias'],
   availability: [
-    'Приложение ещё в разработке. Настоящий ИИ пока не подключён: генератор использует подготовленные тексты.',
+    'В деморежиме главы подготовлены заранее.',
     'The app is still in development. Real AI is not connected yet: generation uses prepared texts.',
     'La aplicación sigue en desarrollo. La IA real aún no está conectada: la generación usa textos preparados.',
     'O aplicativo segue em desenvolvimento. A IA real ainda não está conectada: a geração usa textos preparados.',
@@ -94,12 +93,6 @@ export const homeCopy = {
     'El primer capítulo empieza con una idea',
     'O primeiro capítulo começa com uma ideia',
   ],
-  stepsHint: [
-    `От завязки до продолжения — познакомься с авторским сценарием ${appName}. Интеграция ИИ ещё впереди.`,
-    `From the opening idea to the next chapter — explore the ${appName} writing flow. AI integration is still to come.`,
-    `De la idea al siguiente capítulo: descubre cómo escribir en ${appName}. La integración con IA llegará más adelante.`,
-    `Da ideia ao próximo capítulo: conheça o fluxo de criação do ${appName}. A integração com IA virá depois.`,
-  ],
   ideaTitle: [
     'Придумай завязку',
     'Imagine the premise',
@@ -131,9 +124,9 @@ export const homeCopy = {
     'Desenvolva a história',
   ],
   chapterHint: [
-    'В демосценарии можно прочитать подготовленную главу, попробовать продолжение и выбрать вариант переписывания.',
-    'In the demo, read a prepared chapter, try a continuation and choose a rewritten version.',
-    'En la demo puedes leer un capítulo preparado, probar una continuación y elegir una versión reescrita.',
-    'Na demo você pode ler um capítulo preparado, experimentar uma continuação e escolher uma versão reescrita.',
+    'Продолжай историю по главам или попробуй другой вариант последней главы.',
+    'Continue chapter by chapter or try another version of the last chapter.',
+    'Continúa por capítulos o prueba otra versión del último capítulo.',
+    'Continue por capítulos ou experimente outra versão do último capítulo.',
   ],
 } satisfies Catalog;

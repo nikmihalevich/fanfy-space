@@ -5,16 +5,13 @@ import { CloudOff, LockKeyhole } from 'lucide-react';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
-import { Skeleton } from '@/shared/ui/skeleton';
+import { LoadingPlaceholder, Skeleton } from '@/shared/ui/skeleton';
 import { readerCopy } from '../config/messages';
 
 export function ReaderLoading() {
   const t = useCopy(readerCopy);
   return (
-    <section aria-busy="true" className="space-y-8">
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('loading')}
-      </p>
+    <LoadingPlaceholder label={t('loading')}>
       <div aria-hidden="true" className="space-y-8">
         <div className="space-y-4 border-b border-border pb-8">
           <Skeleton className="h-4 w-24" />
@@ -33,7 +30,7 @@ export function ReaderLoading() {
           </div>
         </div>
       </div>
-    </section>
+    </LoadingPlaceholder>
   );
 }
 

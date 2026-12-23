@@ -37,6 +37,7 @@ for (const denyCleanup of [false, true]) {
       },
     );
     await page.goto(`/stories/${savedBook.id}/`);
+    await page.getByText('Об истории', { exact: true }).click();
     const editor = page.getByRole('region', { name: 'Изменить метки' });
     await expect(editor).toContainText('Мистика');
     await editor.getByRole('button', { name: 'Изменить метки' }).click();

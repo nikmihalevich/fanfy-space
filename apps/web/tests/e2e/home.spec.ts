@@ -112,7 +112,7 @@ test('загрузка и пустой каталог не блокируют с
   ).toBeVisible();
   await expect(
     page
-      .getByRole('region', { name: 'Твоя магия фанфиков' })
+      .getByRole('region', { name: 'Любимые миры. Твои истории.' })
       .getByRole('link', { name: 'Создать историю', exact: true }),
   ).toHaveAttribute('href', '/stories/new/');
   ready.resolve();
@@ -124,7 +124,7 @@ test('загрузка и пустой каталог не блокируют с
   ).toHaveCount(0);
   await expect(page.getByRole('article')).toHaveCount(0);
   await page
-    .getByRole('region', { name: 'Твоя магия фанфиков' })
+    .getByRole('region', { name: 'Любимые миры. Твои истории.' })
     .getByRole('link', { name: 'Создать историю', exact: true })
     .click();
   await expect(page).toHaveURL(/\/stories\/new\/$/);
@@ -193,7 +193,7 @@ test('смена языка переводит секции без повтор�
     {
       name: 'Русский',
       footer: 'Версия',
-      heading: 'Твоя магия фанфиков',
+      heading: 'Любимые миры. Твои истории.',
       steps: 'Первая глава начинается с идеи',
     },
   ]) {

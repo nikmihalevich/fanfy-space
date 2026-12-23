@@ -13,12 +13,18 @@ test('шапка общая, разделы на главной, профиль 
     page.getByRole('heading', { name: 'Пока нет публичных историй' }),
   ).toBeVisible();
   const header = page.getByRole('banner');
-  await expect(header.getByRole('navigation')).toHaveCount(0);
-  await expect(header.getByRole('link')).toHaveCount(1);
-  await expect(header.getByRole('link')).toHaveText('Fanfy Space');
-  const hero = page.getByRole('region', { name: 'Твоя магия фанфиков' });
+  await expect(header.getByRole('navigation')).toBeVisible();
   await expect(
-    hero.getByRole('link', { name: 'Мои истории', exact: true }),
+    header.getByRole('navigation').getByRole('link', { name: 'Создать' }),
+  ).toHaveAttribute('href', '/stories/new/');
+  await expect(header.getByRole('link', { name: /Fanfy Space/ })).toHaveText(
+    'Fanfy Space',
+  );
+  const hero = page.getByRole('region', {
+    name: 'Любимые миры. Твои истории.',
+  });
+  await expect(
+    header.getByRole('link', { name: 'Мои истории', exact: true }),
   ).toHaveAttribute('href', '/my-stories/');
   await expect(
     hero.getByRole('link', { name: 'Читать истории', exact: true }),
@@ -38,7 +44,7 @@ test('шапка общая, разделы на главной, профиль 
   await header.getByRole('button', { name: 'Переключить тему' }).click();
   await expect(panel).not.toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await hero.getByRole('link', { name: 'Мои истории', exact: true }).click();
+  await header.getByRole('link', { name: 'Мои истории', exact: true }).click();
   await expect(page).toHaveURL(/\/my-stories\/$/);
   await expect(trigger).toBeVisible();
   const target = await trigger.boundingBox();

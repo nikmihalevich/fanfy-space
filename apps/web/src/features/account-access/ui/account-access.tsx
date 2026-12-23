@@ -7,6 +7,7 @@ import { useLocalLoginAvailable } from '@/shared/lib/session-events';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { accessCopy } from '../config/messages';
+import { LoadingPlaceholder } from '@/shared/ui/skeleton';
 import { GoogleLoginButton } from './google-login';
 
 export function AccountAccess({
@@ -18,7 +19,7 @@ export function AccountAccess({
 }) {
   const t = useCopy(accessCopy);
   const loginAvailable = useLocalLoginAvailable();
-  if (status === 'loading') return <p role="status">{t('checking')}</p>;
+  if (status === 'loading') return <LoadingPlaceholder label={t('checking')} />;
   return (
     <section className="rounded-2xl border border-border bg-background px-5 sm:px-8">
       <EmptyState

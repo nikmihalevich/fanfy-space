@@ -1,6 +1,12 @@
 import type { Catalog } from '@/shared/lib/i18n';
 
 export const continuationCopy = {
+  addWishes: [
+    'Добавить пожелания',
+    'Add instructions',
+    'Añadir indicaciones',
+    'Adicionar instruções',
+  ],
   title: [
     'Продолжить историю · глава {number}',
     'Continue story · chapter {number}',
@@ -56,7 +62,7 @@ export const continuationCopy = {
     'Criando o capítulo {number}',
   ],
   leave: [
-    'Предыдущие главы можно читать. Можно закрыть вкладку — работа продолжится. Одна глава баланса в резерве.',
+    'Можешь читать дальше или закрыть вкладку. Одна глава в резерве.',
     'You can read earlier chapters or close this tab; work continues. One balance chapter is reserved.',
     'Puedes leer los capítulos anteriores o cerrar la pestaña; el trabajo continúa. Un capítulo de saldo está reservado.',
     'Você pode ler os capítulos anteriores ou fechar a aba; o trabalho continua. Um capítulo do saldo está reservado.',
@@ -88,7 +94,7 @@ export const continuationCopy = {
     'Alterações ainda não salvas',
   ],
   saveError: [
-    'Не удалось подтвердить сохранение. Можно дописывать локально. Перед запуском проверьте сохранение, затем дождитесь отправки последних изменений.',
+    'Не удалось подтвердить сохранение. Можно дописывать локально. Перед запуском проверь сохранение, затем дождись отправки последних изменений.',
     'Could not confirm saving. You can keep editing locally. Before generating, check the save and wait for your latest changes to be saved.',
     'No se pudo confirmar el guardado. Puedes seguir escribiendo localmente. Antes de generar, comprueba el guardado y espera a que se guarden los últimos cambios.',
     'Não foi possível confirmar o salvamento. Você pode continuar escrevendo localmente. Antes de gerar, verifique o salvamento e aguarde os últimos ajustes serem salvos.',
@@ -100,7 +106,7 @@ export const continuationCopy = {
     'Verificar salvamento',
   ],
   conflict: [
-    'Черновик или книга изменились в другой вкладке. Ваш ввод остался в локальной копии. Загрузите актуальную версию.',
+    'Черновик или книга изменились в другой вкладке. Твой ввод остался в локальной копии. Загрузи актуальную версию.',
     'The draft or book changed in another tab. Your input remains in the local backup. Load the current version.',
     'El borrador o libro cambió en otra pestaña. Tu texto sigue en la copia local. Carga la versión actual.',
     'O rascunho ou livro mudou em outra aba. Seu texto continua na cópia local. Carregue a versão atual.',
@@ -124,7 +130,7 @@ export const continuationCopy = {
     'Repetir a geração por 1 capítulo',
   ],
   uncertain: [
-    'Уточняем результат запуска. Проверка бесплатна. Если работа ещё не началась, повторный запуск начнёт её. За один запрос спишется не больше одной главы.',
+    'Ответ не получен. Проверь запуск бесплатно. Повторный запуск начнёт работу, если она ещё не началась. Дважды за одну главу не спишем.',
     'Checking the launch outcome. Checking is free. Retrying starts generation if needed. This request costs at most one chapter.',
     'Comprobando el resultado. Consultar es gratis. Reintentar inicia la generación si aún no empezó. Se descontará como máximo un capítulo por solicitud.',
     'Verificando o resultado. A consulta é gratuita. Repetir inicia a geração se ainda não começou. Será descontado no máximo um capítulo por solicitação.',
@@ -154,73 +160,73 @@ export const continuationCopy = {
     'Custo: 1 capítulo · Disponíveis: {count}',
   ],
   active: [
-    'На аккаунте уже есть активная генерация. Дождитесь её завершения.',
+    'На аккаунте уже есть активная генерация. Дождись её завершения.',
     'Your account already has an active generation. Wait for it to finish.',
     'Tu cuenta ya tiene una generación activa. Espera a que termine.',
     'Sua conta já tem uma geração ativa. Aguarde a conclusão.',
   ],
   memoryFailed: [
-    'Глава сохранена, но память книги не обновилась. Не создавайте главу повторно. Если продолжение недоступно, обратитесь в поддержку.',
+    'Глава сохранена, но память книги не обновилась. Не создавай главу повторно. Если продолжение недоступно, обратись в поддержку.',
     'Chapter saved, but memory was not updated. Do not regenerate. Contact support if you cannot continue.',
     'Capítulo guardado sin actualizar la memoria. No lo regeneres. Contacta con soporte si no puedes continuar.',
     'Capítulo salvo sem atualizar a memória. Não gere novamente. Contate o suporte se não conseguir continuar.',
   ],
   AI_TRUNCATED: [
-    'Ответ обрезан: достигнут лимит длины. Обратитесь в поддержку. Глава не списана.',
+    'Ответ обрезан: достигнут лимит длины. Обратись в поддержку. Глава не списана.',
     'Output length limit reached. Contact support. No chapter charged.',
     'Se alcanzó el límite de respuesta. Contacta con soporte. Sin cargo.',
     'Limite de resposta atingido. Contate o suporte. Sem cobrança.',
   ],
   AI_EMPTY: [
-    'Модель вернула пустой ответ. Обратитесь в поддержку. Глава не списана.',
+    'Модель вернула пустой ответ. Обратись в поддержку. Глава не списана.',
     'Empty model response. Contact support. No chapter charged.',
     'Respuesta vacía. Contacta con soporte. Sin cargo.',
     'Resposta vazia. Contate o suporte. Sem cobrança.',
   ],
   AI_REFUSED: [
-    'Модель отклонила запрос. Пересмотрите пожелания. Глава не списана.',
+    'Модель отклонила запрос. Пересмотри пожелания. Глава не списана.',
     'The model declined. Review your instructions. No chapter charged.',
     'El modelo rechazó la solicitud. Revisa las instrucciones. Sin cargo.',
     'O modelo recusou o pedido. Revise as instruções. Sem cobrança.',
   ],
   AI_CONTEXT: [
-    'Не хватает контекста книги. Обратитесь в поддержку. Глава не списана.',
+    'Не хватает контекста книги. Обратись в поддержку. Глава не списана.',
     'Insufficient context. Contact support. No chapter charged.',
     'Falta contexto. Contacta con soporte. Sin cargo.',
     'Contexto insuficiente. Contate o suporte. Sem cobrança.',
   ],
   AI_MODEL: [
-    'Модель недоступна. Обратитесь в поддержку. Глава не списана.',
+    'Модель недоступна. Обратись в поддержку. Глава не списана.',
     'Model unavailable. Contact support. No chapter charged.',
     'Modelo no disponible. Contacta con soporte. Sin cargo.',
     'Modelo indisponível. Contate o suporte. Sem cobrança.',
   ],
   AI_PAUSED: [
-    'Генерация приостановлена. Дождитесь возобновления. Глава не списана.',
+    'Генерация приостановлена. Дождись возобновления. Глава не списана.',
     'Generation paused. Wait for resumption. No chapter charged.',
     'Generación pausada. Espera. Sin cargo.',
     'Geração pausada. Aguarde. Sem cobrança.',
   ],
   AI_CONSENT: [
-    'Проверьте получателей и дайте согласие на ИИ в книге. Глава не списана.',
+    'Проверь получателей и дай согласие на ИИ в книге. Глава не списана.',
     'Review recipients and grant AI consent. No chapter charged.',
     'Revisa y acepta los destinatarios. Sin cargo.',
     'Confira e aceite os destinatários. Sem cobrança.',
   ],
   AI_PREPARATION: [
-    'Достигнут лимит подготовки книги. Обратитесь в поддержку. Глава не списана.',
+    'Достигнут лимит подготовки книги. Обратись в поддержку. Глава не списана.',
     'Preparation limit reached. Contact support. No chapter charged.',
     'Límite de preparación. Contacta con soporte. Sin cargo.',
     'Limite de preparação. Contate o suporte. Sem cobrança.',
   ],
   AI_UNKNOWN: [
-    'Исход запроса неизвестен. Не повторяйте запрос, обратитесь в поддержку. Глава не списана.',
+    'Исход запроса неизвестен. Не повторяй запрос, обратись в поддержку. Глава не списана.',
     'Outcome unknown. Do not retry. Contact support. No chapter charged.',
     'Resultado desconocido. No repitas la solicitud. Contacta con soporte. Sin cargo.',
     'Resultado desconhecido. Não repita o pedido. Contate o suporte. Sem cobrança.',
   ],
   aiUnavailable: [
-    'Генерация временно недоступна. Проверьте согласие на ИИ и дождитесь подготовки памяти. Если главы не помещаются целиком, обратитесь в поддержку. Глава не списана.',
+    'Генерация временно недоступна. Проверь согласие на ИИ и дождись подготовки памяти. Если главы не помещаются целиком, обратись в поддержку. Глава не списана.',
     'Generation is unavailable. Check AI consent and wait for memory preparation. If chapters do not fit, contact support. No chapter charged.',
     'Generación no disponible. Comprueba el consentimiento y espera la memoria. Si no caben los capítulos, contacta con soporte. Sin cargo.',
     'Geração indisponível. Verifique o consentimento e aguarde a memória. Se os capítulos não couberem, contate o suporte. Sem cobrança.',
@@ -232,7 +238,7 @@ export const continuationCopy = {
     'Saldo de capítulos insuficiente.',
   ],
   error: [
-    'Не удалось выполнить действие. Проверьте соединение и повторите проверку.',
+    'Не удалось выполнить действие. Проверь соединение и повтори проверку.',
     'Could not complete the action. Check your connection and check again.',
     'No se pudo completar la acción. Revisa tu conexión y comprueba de nuevo.',
     'Não foi possível concluir a ação. Verifique a conexão e tente verificar novamente.',

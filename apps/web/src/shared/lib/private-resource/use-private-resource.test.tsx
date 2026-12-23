@@ -10,7 +10,7 @@ const session = {
 };
 afterEach(() => vi.unstubAllGlobals());
 
-test('возврат скрывает личные данные сразу и проверяет сессию один раз', async () => {
+test('обычный возврат сохраняет текст и проверяет сессию один раз', async () => {
   const request = vi.fn(async () => Response.json(session));
   vi.stubGlobal('fetch', request);
   const load = vi.fn().mockResolvedValue('Личный текст');
@@ -21,8 +21,8 @@ test('возврат скрывает личные данные сразу и п
     document.dispatchEvent(new Event('visibilitychange'));
     window.dispatchEvent(new Event('focus'));
   });
-  expect(result.current.resource.data).toBeUndefined();
-  await waitFor(() => expect(result.current.resource.status).toBe('ready'));
+  expect(result.current.resource.data).toBe('Личный текст');
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   expect(request).toHaveBeenCalledTimes(1);
 });
 

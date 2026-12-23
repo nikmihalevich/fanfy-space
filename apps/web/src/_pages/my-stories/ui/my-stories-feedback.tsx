@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
-import { Skeleton } from '@/shared/ui/skeleton';
+import { LoadingPlaceholder, Skeleton } from '@/shared/ui/skeleton';
 import { myStoriesCopy } from '../config/messages';
 
 export function MyStoriesLoading({
@@ -15,19 +15,8 @@ export function MyStoriesLoading({
   reservedHeight?: number;
 }) {
   const t = useCopy(myStoriesCopy);
-  if (reservedHeight)
-    return (
-      <section aria-busy="true" style={{ minHeight: reservedHeight }}>
-        <p role="status" className="text-sm text-muted-foreground">
-          {t('loading')}
-        </p>
-      </section>
-    );
   return (
-    <section aria-busy="true" className="space-y-5">
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('loading')}
-      </p>
+    <LoadingPlaceholder label={t('loading')} minHeight={reservedHeight}>
       <div
         aria-hidden="true"
         className="grid gap-5 md:grid-cols-2 lg:grid-cols-3"
@@ -48,7 +37,7 @@ export function MyStoriesLoading({
           </div>
         ))}
       </div>
-    </section>
+    </LoadingPlaceholder>
   );
 }
 

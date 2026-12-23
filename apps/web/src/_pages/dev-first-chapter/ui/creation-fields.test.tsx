@@ -29,11 +29,11 @@ test('язык выбирается из четырёх названий, сво
     screen.queryByRole('textbox', { name: 'Язык истории' }),
   ).not.toBeInTheDocument();
   expect(
-    screen.getByRole('checkbox', { name: 'Опубликовать историю' }),
-  ).toBeChecked();
+    screen.queryByRole('checkbox', { name: 'Опубликовать историю' }),
+  ).not.toBeInTheDocument();
   expect(
-    screen.getByRole('checkbox', { name: 'Опубликовать историю' }),
-  ).toBeDisabled();
+    screen.getByText('После первой главы история станет публичной.'),
+  ).toBeVisible();
 });
 test('поля используют согласованные лимиты, персонажи и теги не теряют соседний ввод', async () => {
   render(<Form />);

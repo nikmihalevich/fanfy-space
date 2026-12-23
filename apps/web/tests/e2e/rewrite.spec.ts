@@ -356,7 +356,7 @@ test('переписывание: неизвестный запуск требу
   const api = await setup(page, false, true);
   await startRewrite(page);
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    'Уточняем результат запуска',
+    'Ответ не получен. Проверь запуск бесплатно.',
   );
   await expect(page.getByLabel('Что изменить?')).toBeDisabled();
   await expect(

@@ -3,20 +3,24 @@ import { expect, test } from 'vitest';
 
 import { LibraryLayout, MyStoriesLayout } from './workspace-layout';
 
-test('общая шапка содержит бренд, тему, язык и профиль, но не разделы', () => {
+test('общая шапка содержит бренд, тему, язык и профиль, и разделы', () => {
   const { rerender } = render(
     <MyStoriesLayout>
       <main>Личный список</main>
     </MyStoriesLayout>,
   );
   const header = screen.getByRole('banner');
-  expect(within(header).queryByRole('navigation')).not.toBeInTheDocument();
-  expect(within(header).getAllByRole('link')).toHaveLength(1);
-  expect(within(header).getByRole('link')).toHaveTextContent('Fanfy Space');
-  expect(within(header).getByRole('link')).toHaveAccessibleName(
-    'Fanfy Space — главная',
-  );
-  expect(within(header).getByRole('link')).toHaveAttribute('href', '/');
+  expect(within(header).getByRole('navigation')).toBeInTheDocument();
+  expect(within(header).getAllByRole('link')).toHaveLength(5);
+  expect(
+    within(header).getByRole('link', { name: /Fanfy Space/ }),
+  ).toHaveTextContent('Fanfy Space');
+  expect(
+    within(header).getByRole('link', { name: /Fanfy Space/ }),
+  ).toHaveAccessibleName('Fanfy Space — главная');
+  expect(
+    within(header).getByRole('link', { name: /Fanfy Space/ }),
+  ).toHaveAttribute('href', '/');
   expect(
     within(header).getByRole('button', { name: 'Открыть профиль' }),
   ).toBeInTheDocument();
@@ -39,7 +43,7 @@ test('общая шапка содержит бренд, тему, язык и �
     </LibraryLayout>,
   );
   expect(within(screen.getByRole('banner')).getAllByRole('link')).toHaveLength(
-    1,
+    5,
   );
   expect(screen.getAllByRole('contentinfo')).toHaveLength(1);
 });
@@ -50,8 +54,13 @@ test('бренд сохраняет демоконтекст при возвра
       <main>Демо</main>
     </MyStoriesLayout>,
   );
-  expect(within(screen.getByRole('banner')).getByRole('link')).toHaveAttribute(
+  expect(
+    within(screen.getByRole('banner')).getByRole('link', {
+      name: /Fanfy Space/,
+    }),
+  ).toHaveAttribute('href', '/?preview=1');
+  expect(screen.getByRole('link', { name: 'Мои истории' })).toHaveAttribute(
     'href',
-    '/?preview=1',
+    '/my-stories?preview=1',
   );
 });

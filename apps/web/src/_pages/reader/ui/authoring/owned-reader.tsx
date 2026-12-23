@@ -123,7 +123,7 @@ export function OwnedReader({
     return (
       <Frame>
         <div style={{ minHeight: resource.reservedHeight }} aria-busy="true">
-          <AccountAccess status="loading" retry={() => void refresh()} />
+          <ReaderLoading />
         </div>
       </Frame>
     );
@@ -141,8 +141,12 @@ export function OwnedReader({
   }
   return (
     <Frame>
-      {resource.status === 'loading' && operationId ? (
-        <CreationReaderPending />
+      {resource.status === 'loading' ? (
+        operationId ? (
+          <CreationReaderPending />
+        ) : (
+          <ReaderLoading />
+        )
       ) : resource.status !== 'ready' ? (
         resource.status === 'error' &&
         resource.error instanceof AuthoringRequestError &&

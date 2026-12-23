@@ -20,7 +20,7 @@ export function HomeSteps({
   return (
     <section
       aria-labelledby="home-steps-heading"
-      className="space-y-6 rounded-2xl border border-border bg-background p-6 sm:p-8"
+      className="space-y-5 border-t border-border py-6"
     >
       <div className="max-w-2xl space-y-3">
         <h2
@@ -29,9 +29,6 @@ export function HomeSteps({
         >
           <Text catalog={homeCopy} id="stepsTitle" />
         </h2>
-        <p className="leading-relaxed text-muted-foreground">
-          <Text catalog={homeCopy} id="stepsHint" />
-        </p>
       </div>
       <ol className="grid list-inside list-decimal gap-6 md:grid-cols-3">
         {steps.map(({ title, description }) => (

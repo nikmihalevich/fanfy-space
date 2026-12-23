@@ -189,7 +189,8 @@ test('продолжение: старая глава остаётся без у
   await expect(
     page.getByText('Вторая сохранённая глава у маяка.'),
   ).toBeVisible();
-  await expect(page.getByLabel('Что произойдёт дальше?')).toBeVisible();
+  await page.getByRole('button', { name: /Добавить пожелания/ }).click();
+  await expect(page.getByLabel('Что произойдёт дальше?')).toBeFocused();
   await page.goto(`/stories/${savedBook.id}/?chapter=${savedBook.chapter.id}`);
   await expect(page.getByText(savedBook.chapter.text)).toBeVisible();
   await expect(page.getByRole('main').getByRole('status')).toHaveCount(0);
@@ -221,7 +222,7 @@ test('продолжение: неизвестный старт сверяетс
     .getByRole('button', { name: 'Продолжить историю', exact: true })
     .click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    'Уточняем результат запуска',
+    'Ответ не получен. Проверь запуск бесплатно.',
   );
   await expect(page.getByLabel('Что произойдёт дальше?')).toBeDisabled();
   expect(api.starts).toHaveLength(1);

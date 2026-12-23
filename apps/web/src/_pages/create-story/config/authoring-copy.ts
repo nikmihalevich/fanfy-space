@@ -19,7 +19,7 @@ export const authoringCopy = {
     'Seu livro está salvo. Abra ou comece outra história.',
   ],
   inProgress: [
-    'Первая глава уже готовится. Откройте читалку, чтобы увидеть состояние и результат.',
+    'Первая глава уже готовится. Открой читалку, чтобы увидеть состояние и результат.',
     'The first chapter is being prepared. Open the reader for its status and result.',
     'El primer capítulo se está preparando. Abre el lector para ver el estado y resultado.',
     'O primeiro capítulo está sendo preparado. Abra o leitor para ver o estado e resultado.',

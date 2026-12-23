@@ -5,16 +5,13 @@ import { BookOpen, CloudOff, SearchX } from 'lucide-react';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button } from '@/shared/ui/button';
 import { EmptyState } from '@/shared/ui/empty-state';
-import { Skeleton } from '@/shared/ui/skeleton';
+import { LoadingPlaceholder, Skeleton } from '@/shared/ui/skeleton';
 import { libraryCopy } from '../../config/messages';
 
 export function LibraryLoading() {
   const t = useCopy(libraryCopy);
   return (
-    <section aria-busy="true" className="space-y-6">
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('loading')}
-      </p>
+    <LoadingPlaceholder label={t('loading')}>
       <div aria-hidden="true" className="space-y-8">
         <div className="space-y-4 rounded-2xl border border-border bg-background p-5 sm:p-6">
           <Skeleton className="h-4 w-32" />
@@ -39,7 +36,7 @@ export function LibraryLoading() {
           ))}
         </div>
       </div>
-    </section>
+    </LoadingPlaceholder>
   );
 }
 

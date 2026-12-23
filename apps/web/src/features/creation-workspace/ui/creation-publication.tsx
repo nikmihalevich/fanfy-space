@@ -18,16 +18,24 @@ export function CreationPublication({
   const t = useCopy(creationCopy);
   return (
     <div className="space-y-3">
-      <CheckboxField
-        label={t('publish')}
-        checked={input.publish}
-        disabled={disabled || !canCreatePrivateStories}
-        onChange={(event) =>
-          change({ ...input, publish: event.target.checked })
-        }
-      />
+      {(canCreatePrivateStories || !input.publish) && (
+        <CheckboxField
+          label={t('publish')}
+          checked={input.publish}
+          disabled={disabled}
+          onChange={(event) =>
+            change({ ...input, publish: event.target.checked })
+          }
+        />
+      )}
       <p className="text-sm text-muted-foreground">
-        {t(canCreatePrivateStories ? 'privacyChoice' : 'publicHint')}
+        {t(
+          canCreatePrivateStories
+            ? 'privacyChoice'
+            : input.publish
+              ? 'publicHint'
+              : 'publicRequired',
+        )}
       </p>
     </div>
   );

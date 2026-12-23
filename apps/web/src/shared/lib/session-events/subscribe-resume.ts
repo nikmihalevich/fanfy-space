@@ -39,8 +39,8 @@ export function subscribeResume(resume: () => void, restore = resume) {
   };
 }
 
-export function subscribeAccessCheck(check: () => void) {
-  const unsubscribe = subscribeResume(check);
+export function subscribeAccessCheck(check: () => void, resume = check) {
+  const unsubscribe = subscribeResume(resume, check);
   // Смена сессии всегда прерывает текущую проверку, даже в том же кадре.
   const channel =
     typeof BroadcastChannel !== 'undefined'

@@ -106,13 +106,13 @@ export const libraryCopy = {
     'Ainda não há histórias públicas',
   ],
   noResultsHint: [
-    'Измените запрос или сбросьте фильтры, чтобы увидеть больше историй.',
+    'Измени запрос или сбрось фильтры, чтобы увидеть больше историй.',
     'Change your search or reset filters to see more stories.',
     'Cambia la búsqueda o restablece los filtros para ver más historias.',
     'Altere a busca ou redefina os filtros para ver mais histórias.',
   ],
   emptyHint: [
-    'Здесь появятся истории, доступные для чтения. Ваши неопубликованные истории остаются в разделе «Мои истории».',
+    'Здесь появятся истории, доступные для чтения. Твои неопубликованные истории остаются в разделе «Мои истории».',
     'Stories available to read will appear here. Your unpublished stories stay in “My stories”.',
     'Aquí aparecerán historias para leer. Tus historias sin publicar siguen en «Mis historias».',
     'As histórias disponíveis para leitura aparecerão aqui. Suas histórias não publicadas ficam em “Minhas histórias”.',
@@ -124,13 +124,13 @@ export const libraryCopy = {
     'Não foi possível carregar a biblioteca',
   ],
   errorHint: [
-    'Проверьте соединение и попробуйте ещё раз. Поиск и фильтры в ссылке сохранятся.',
+    'Проверь соединение и попробуй ещё раз. Поиск и фильтры в ссылке сохранятся.',
     'Check your connection and try again. Search and filters remain in the URL.',
     'Revisa la conexión e inténtalo de nuevo. La búsqueda y los filtros se conservan en el enlace.',
     'Verifique a conexão e tente novamente. A busca e os filtros são mantidos no link.',
   ],
   readHint: [
-    'Откройте историю, чтобы начать чтение.',
+    'Открой историю, чтобы начать чтение.',
     'Open the story to start reading.',
     'Abre la historia para empezar a leer.',
     'Abra a história para começar a ler.',
@@ -166,7 +166,7 @@ export const libraryCopy = {
     'Etiquetas populares',
     'Tags populares',
   ],
-  selection: ['Ваш выбор', 'Your selection', 'Tu selección', 'Sua seleção'],
+  selection: ['Твой выбор', 'Your selection', 'Tu selección', 'Sua seleção'],
   selectedTags: [
     'Метки: {count, number}',
     'Tags: {count, number}',
@@ -217,7 +217,7 @@ export const libraryCopy = {
     '{count, number}',
   ],
   noOptions: [
-    'Таких вариантов нет. Попробуйте другое название.',
+    'Таких вариантов нет. Попробуй другое название.',
     'No matching options. Try another name.',
     'No hay opciones coincidentes. Prueba otro nombre.',
     'Nenhuma opção encontrada. Tente outro nome.',

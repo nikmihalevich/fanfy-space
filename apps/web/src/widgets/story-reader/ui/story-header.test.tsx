@@ -28,6 +28,7 @@ test('сведения не обещают главы и публикацию, �
   expect(screen.getByText('Глав: 0')).toBeInTheDocument();
   expect(screen.getByText('Русский')).toBeInTheDocument();
   expect(screen.getByText('Море. Старый маяк.').textContent).toBe(story.world);
+  await userEvent.click(screen.getByText('Об истории'));
   const details = screen.getByText('Персонажи · 1').closest('details');
   expect(details).not.toHaveAttribute('open');
   await userEvent.click(screen.getByText('Персонажи · 1'));

@@ -27,7 +27,7 @@ export const dictionaryCopy = {
     'Tag sugerida',
   ],
   choose: [
-    'Выберите метку из списка или предложите новую.',
+    'Выбери метку из списка или предложи новую.',
     'Select a tag or suggest a new one.',
     'Elige una etiqueta o propón una nueva.',
     'Escolha uma tag ou sugira uma nova.',

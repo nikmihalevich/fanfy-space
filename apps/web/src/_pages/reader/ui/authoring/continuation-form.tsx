@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AiReason } from '@fanfy/api-contracts/authoring';
 import type { ContinuationDraftModel } from '@/features/continuation-draft';
 import { useCopy, useLocaleSettings } from '@/shared/lib/i18n';
@@ -35,6 +35,15 @@ export function ContinuationForm({
 }) {
   const t = useCopy(kind === 'rewrite' ? rewriteCopy : continuationCopy);
   const r = useCopy(rewriteCopy);
+  const continuation = useCopy(continuationCopy);
+  const [expanded, setExpanded] = useState(Boolean(model.instructions));
+  const showInstructions =
+    expanded ||
+    kind === 'rewrite' ||
+    Boolean(model.instructions) ||
+    Boolean(model.pendingStart) ||
+    model.status !== 'saved' ||
+    failed;
   const { locale } = useLocaleSettings();
   const textarea = useRef<HTMLTextAreaElement>(null);
   const previousKind = useRef(kind);
@@ -62,7 +71,10 @@ export function ContinuationForm({
             variant="ghost"
             size="small"
             disabled={switchDisabled}
-            onClick={onSwitch}
+            onClick={() => {
+              setExpanded(true);
+              onSwitch();
+            }}
           >
             {r(kind === 'rewrite' ? 'back' : 'rewrite')}
           </Button>
@@ -78,7 +90,20 @@ export function ContinuationForm({
           </Button>
         </Notice>
       )}
-      <div className="space-y-2">
+      {!showInstructions && (
+        <Button
+          variant="outline"
+          size="small"
+          aria-expanded="false"
+          onClick={() => {
+            setExpanded(true);
+            requestAnimationFrame(() => textarea.current?.focus());
+          }}
+        >
+          + {continuation('addWishes')}
+        </Button>
+      )}
+      <div className="space-y-2" hidden={!showInstructions}>
         <label htmlFor={`${kind}-instructions`} className="block font-medium">
           {t('label')}
         </label>

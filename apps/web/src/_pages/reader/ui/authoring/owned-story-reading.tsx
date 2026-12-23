@@ -67,9 +67,7 @@ export function OwnedStoryReading(props: OwnedReaderProps) {
                   });
                   reload();
                 } catch {
-                  window.alert(
-                    'Не удалось сохранить согласие. Обновите книгу.',
-                  );
+                  window.alert('Не удалось сохранить согласие. Обнови книгу.');
                 }
               }}
             >
@@ -78,16 +76,18 @@ export function OwnedStoryReading(props: OwnedReaderProps) {
                 : 'Дать согласие на ИИ'}
             </Button>
           )}
-          {story.currentTags && (
-            <EditStoryTags
-              key={`${workspace.accountId}:${story.id}`}
-              accountId={workspace.accountId}
-              storyId={story.id}
-              initial={story.currentTags}
-              csrf={csrf}
-            />
-          )}
         </>
+      }
+      storyDetails={
+        story.currentTags && (
+          <EditStoryTags
+            key={`${workspace.accountId}:${story.id}`}
+            accountId={workspace.accountId}
+            storyId={story.id}
+            initial={story.currentTags}
+            csrf={csrf}
+          />
+        )
       }
       renderChapter={(id, navigation, heading) =>
         pendingCandidate && id === pendingCandidate.chapterId ? (

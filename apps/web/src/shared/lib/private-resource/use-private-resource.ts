@@ -93,7 +93,10 @@ export function usePrivateResource<T>(
     void Promise.resolve().then(() => {
       if (state.alive) void refresh('initial');
     });
-    const unsubscribe = subscribeAccessCheck(() => void refresh('resume'));
+    const unsubscribe = subscribeAccessCheck(
+      () => void refresh('resume'),
+      () => void refresh('background'),
+    );
     return () => {
       state.alive = false;
       state.epoch++;
