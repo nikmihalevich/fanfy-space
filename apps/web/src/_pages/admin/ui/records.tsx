@@ -454,7 +454,7 @@ export function Records(
           </div>
           <div
             ref={table}
-            className="max-h-[64dvh] overflow-auto rounded-xl border border-border"
+            className="relative max-h-[64dvh] overflow-auto rounded-xl border border-border"
           >
             <table className="w-full text-left text-sm whitespace-nowrap tabular-nums [&_td]:px-2 [&_td]:py-2 md:[&_td]:px-3 [&_th]:px-2 [&_th]:py-3 md:[&_th]:px-3">
               <thead className="sticky top-0 z-10 bg-muted text-xs text-muted-foreground">

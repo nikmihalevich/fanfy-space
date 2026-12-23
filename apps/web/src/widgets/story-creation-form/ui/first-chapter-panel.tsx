@@ -8,6 +8,7 @@ import { DraftSaveStatus, type DraftSave } from './draft-save-status';
 
 export type FirstChapterProps = ComponentProps<typeof CreationPublication> & {
   availableChapters: number;
+  aiRestricted?: boolean;
   busy: boolean;
   draft: DraftSave;
 };
@@ -50,6 +51,7 @@ export function FirstChapterPanel(props: FirstChapterProps) {
         leadingIcon={<Sparkles />}
         disabled={
           disabled ||
+          props.aiRestricted ||
           (!canCreatePrivateStories && !input.publish) ||
           draft.saveState !== 'saved' ||
           !draft.hasDraft ||
@@ -59,7 +61,13 @@ export function FirstChapterPanel(props: FirstChapterProps) {
         {t(busy ? 'starting' : 'create')}
       </Button>
       <p className="text-sm text-muted-foreground">
-        {t(availableChapters < 1 ? 'noBalance' : 'cost')}
+        {t(
+          props.aiRestricted
+            ? 'aiRestricted'
+            : availableChapters < 1
+              ? 'noBalance'
+              : 'cost',
+        )}
       </p>
     </aside>
   );

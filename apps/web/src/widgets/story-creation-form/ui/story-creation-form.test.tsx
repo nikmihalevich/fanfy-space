@@ -37,6 +37,16 @@ function formProps() {
 const start = () =>
   screen.getByRole('button', { name: 'Создать первую главу' });
 
+test('закрытая генерация оставляет доступ к черновику', async () => {
+  const props = formProps();
+  render(<StoryCreationForm {...props} aiRestricted />);
+  expect(start()).toBeDisabled();
+  expect(screen.getByText(/участникам закрытого тестирования/)).toBeVisible();
+  expect(screen.getByDisplayValue(props.input.title)).toBeEnabled();
+  await userEvent.click(start());
+  expect(props.onSubmit).not.toHaveBeenCalled();
+});
+
 test('приватный черновик не становится публичным автоматически при изменении прав', async () => {
   const props = formProps();
   render(

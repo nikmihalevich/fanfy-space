@@ -231,6 +231,7 @@ export const operationSchema = z.strictObject({
 });
 export const workspaceSchema = z.strictObject({
   aiRequired: z.boolean().optional(),
+  aiRestricted: z.boolean().optional(),
   accountId: z.uuid(),
   canCreatePrivateStories: z.boolean(),
   balance: balanceSchema,
@@ -239,6 +240,7 @@ export const workspaceSchema = z.strictObject({
 });
 export const savedStorySchema = z.strictObject({
   aiConsent: consentView.optional(),
+  aiRestricted: z.boolean().optional(),
   currentTags: currentTagsSchema.optional(),
   id: z.uuid(),
   input: creationInputSchema,
@@ -345,6 +347,7 @@ export const authoringErrorSchema = z.strictObject({
       'VALIDATION_FAILED',
       'ACTION_FORBIDDEN',
       ...aiReasons,
+      'AI_RESTRICTED',
     ]),
   }),
 });

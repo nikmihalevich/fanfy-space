@@ -88,6 +88,7 @@ export async function studioIntegrity(
       activate: true,
     });
   }
+  await send({ type: 'audience', audience: 'all' });
   await send({ type: 'activate', bookLimit: '1' });
   const cost = () => usage(db, provider);
   async function consent(user) {

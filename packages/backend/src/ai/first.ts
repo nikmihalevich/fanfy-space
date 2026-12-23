@@ -204,6 +204,7 @@ export async function activate(tx: Tx, bookLimit: string) {
         remaining <= 0n ||
         sum > remaining ||
         (scenario === 'memory' &&
+          bookLimit !== '0' &&
           routeQuote(p, info, route, true)!.ceiling > units(bookLimit)! &&
           !(await tx.aiWork.count({ where: { id: 'activation' } })))
       )

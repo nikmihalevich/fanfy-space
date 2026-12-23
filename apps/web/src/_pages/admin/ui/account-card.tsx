@@ -1,4 +1,4 @@
-import { ShieldCheck, Wallet, Trash2 } from 'lucide-react';
+import { ShieldCheck, Wallet, Trash2, Users } from 'lucide-react';
 import type { ConsoleRow } from '@fanfy/api-contracts/admin';
 import { Person, usePeople } from './person';
 import { ContactActions, Disclosure } from './contact-actions';
@@ -114,6 +114,43 @@ export function AccountCard({ user, context }: Props) {
                 />
               )}
             </div>
+            {manageRole && editable && user.audience && (
+              <div className="space-y-2 border-t border-border pt-3 text-sm">
+                <div className={`${rowStyle} justify-between`}>
+                  <span className={rowStyle}>
+                    <Users size={16} aria-hidden />
+                    Группа тестирования ИИ
+                    <strong
+                      className={
+                        user.aiTester ? 'text-success' : 'text-muted-foreground'
+                      }
+                    >
+                      {user.aiTester ? 'В группе' : 'Вне группы'}
+                    </strong>
+                  </span>
+                  {(status === 'active' || user.aiTester) && (
+                    <Action
+                      key={`ai:${user.aiTester}`}
+                      action={user.aiTester ? 'revokeAi' : 'grantAi'}
+                      {...props}
+                    />
+                  )}
+                </div>
+                <p className="text-muted-foreground">
+                  <AdminLink
+                    className="underline underline-offset-4"
+                    href={href('management')}
+                  >
+                    Доступ к ИИ
+                  </AdminLink>
+                  {user.audience === 'selected'
+                    ? ' — владельцам и участникам группы.'
+                    : user.audience === 'all'
+                      ? ' — всем пользователям, независимо от группы.'
+                      : ' — пока только владельцам.'}
+                </p>
+              </div>
+            )}
             <div className={`${rowStyle} mt-auto border-t border-border pt-3`}>
               {editable && !self && (!user.admin || manageRole) && (
                 <Action

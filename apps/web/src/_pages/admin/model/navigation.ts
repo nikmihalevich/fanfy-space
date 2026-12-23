@@ -13,6 +13,7 @@ export const sections = [
   'prompts',
   'testing',
   'scenarios',
+  'management',
 ] as const;
 export const studioTabs = [
   'providers',
@@ -20,6 +21,7 @@ export const studioTabs = [
   'scenarios',
   'prompts',
   'testing',
+  'management',
 ] as const;
 export const inStudio = (section: string) =>
   studioTabs.some((tab) => tab === section);

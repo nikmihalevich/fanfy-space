@@ -3,6 +3,7 @@ export class AuthoringError extends Error {
   constructor(
     readonly code:
       | AiReason
+      | 'AI_RESTRICTED'
       | 'DRAFT_CONFLICT'
       | 'STORY_CONFLICT'
       | 'CANDIDATE_PENDING'

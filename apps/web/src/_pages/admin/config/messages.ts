@@ -1,5 +1,23 @@
 import type { Catalog } from '@/shared/lib/i18n';
 export const consoleCopy = {
+  grantAi: [
+    'Добавить в группу',
+    'Add to group',
+    'Añadir al grupo',
+    'Adicionar ao grupo',
+  ],
+  revokeAi: [
+    'Исключить из группы',
+    'Remove from group',
+    'Quitar del grupo',
+    'Remover do grupo',
+  ],
+  aiGroupHint: [
+    'Участие даёт доступ к новым запускам ИИ только в режиме «Выбранные пользователи». Баланс и начатые задания не изменятся.',
+    'Membership grants access to new AI requests only in selected users mode. Balance and ongoing tasks are unchanged.',
+    'La participación permite nuevas solicitudes de IA solo en el modo de usuarios seleccionados. No cambia el saldo ni las tareas en curso.',
+    'A participação permite novos pedidos de IA apenas no modo de usuários selecionados. O saldo e as tarefas em andamento não mudam.',
+  ],
   recordUnavailable: [
     'Запись больше недоступна.',
     'This record is no longer available.',
@@ -625,6 +643,7 @@ export const consoleCopy = {
   ],
   prompts: ['Промпты', 'Prompts', 'Instrucciones', 'Prompts'],
   scenarios: ['Сценарии', 'Scenarios', 'Escenarios', 'Cenários'],
+  management: ['Управление', 'Management', 'Gestión', 'Gestão'],
   testing: ['Тестирование', 'Testing', 'Pruebas', 'Testes'],
   audit: [
     'Журнал действий',

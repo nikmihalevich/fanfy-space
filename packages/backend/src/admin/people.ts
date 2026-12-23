@@ -34,6 +34,8 @@ export const accountActions = Prisma.join([
   'owner',
   'revokeOwner',
   'grantReveal',
+  'grantAi',
+  'revokeAi',
   'revokeReveal',
   'revealEmail',
 ]);

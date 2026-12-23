@@ -14,6 +14,7 @@ import type {
 import { ContinuationForm } from './continuation-form';
 
 export function AuthoringPanel({
+  aiRestricted,
   reason,
   panel,
   storyId,
@@ -25,6 +26,7 @@ export function AuthoringPanel({
   onSwitch,
 }: {
   panel: AuthoringPanelState;
+  aiRestricted?: boolean;
   reason?: AiReason;
   storyId: string;
   latestId: string;
@@ -77,6 +79,7 @@ export function AuthoringPanel({
     case 'form':
       return (
         <ContinuationForm
+          aiRestricted={aiRestricted}
           model={draft}
           available={balance.availableChapters}
           reserved={balance.reservedChapters}

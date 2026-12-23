@@ -58,6 +58,7 @@ model OAuthAttempt {
 }
 
 model AccountAccess {
+  aiTester Boolean @default(false)
   canReveal Boolean @default(false)
   accountId String  @id @db.Uuid
   role      String  @default("user")

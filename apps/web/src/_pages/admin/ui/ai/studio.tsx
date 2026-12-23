@@ -8,11 +8,17 @@ import {
   FlaskConical,
   Pause,
   Play,
+  SlidersHorizontal,
   Workflow,
 } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Editor } from './editor';
 import { Scenarios } from './scenarios';
+import {
+  GenerationManagement,
+  generationStatus,
+} from './generation-management';
+import { audienceModes } from './generation-access';
 import { Sandbox as ExperimentPanel } from './sandbox';
 import { initial, compatible } from '../../model/prompts';
 import { scenarios, type Experiment } from '@fanfy/api-contracts/admin';
@@ -39,6 +45,7 @@ const icons = {
   scenarios: Workflow,
   prompts: BookOpenText,
   testing: FlaskConical,
+  management: SlidersHorizontal,
 };
 const names = {
   providers: 'Провайдеры',
@@ -46,6 +53,7 @@ const names = {
   scenarios: 'Сценарии',
   prompts: 'Промпты',
   testing: 'Песочница',
+  management: 'Управление',
 };
 export function Studio(props: Context & { refresh: () => void }) {
   if (!props.data.studio)
@@ -137,7 +145,7 @@ function Owner(props: Context & { refresh: () => void; studio: StudioState }) {
       <header className="min-w-0 space-y-1 text-sm [overflow-wrap:anywhere]">
         <nav
           aria-label="AI-студия"
-          className="flex flex-wrap gap-x-1 border-b border-border"
+          className="grid grid-cols-2 gap-x-1 border-b border-border min-[360px]:grid-cols-3 sm:flex sm:flex-wrap"
         >
           {studioTabs.map((tab) => {
             const Icon = icons[tab];
@@ -146,7 +154,7 @@ function Owner(props: Context & { refresh: () => void; studio: StudioState }) {
                 key={tab}
                 href={href(tab)}
                 aria-current={section === tab ? 'page' : undefined}
-                className="flex min-h-11 items-center gap-2 rounded-t-lg border-b-2 border-transparent px-2 font-medium hover:bg-muted aria-[current=page]:border-accent aria-[current=page]:bg-accent/5 aria-[current=page]:text-accent sm:px-4"
+                className="flex min-h-11 items-center justify-center gap-1 rounded-t-lg border-b-2 border-transparent px-1 font-medium hover:bg-muted aria-[current=page]:border-accent aria-[current=page]:bg-accent/5 aria-[current=page]:text-accent min-[360px]:max-sm:flex-col min-[360px]:max-sm:py-2 sm:gap-2 sm:px-4"
               >
                 <Icon aria-hidden size={17} />
                 {names[tab]}
@@ -155,18 +163,28 @@ function Owner(props: Context & { refresh: () => void; studio: StudioState }) {
           })}
         </nav>
         <div className={`${rowStyle} gap-y-0`}>
-          <p className="mr-auto flex min-h-11 items-center gap-2 font-medium">
+          <div className="mr-auto flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 font-medium">
             <span
               className={`size-2 shrink-0 rounded-full ${studio.paused ? 'bg-destructive' : studio.bookLimit ? 'bg-success' : 'bg-dot'}`}
             />
-            {studio.bookLimit
-              ? 'Авторский режим включён'
-              : 'Авторский режим выключен'}
-            {studio.paused ? ' · все генерации на паузе' : ''}
+            <span>{generationStatus(studio)}</span>
+            {studio.bookLimit && !studio.paused && (
+              <span className="text-muted-foreground">
+                · {audienceModes[studio.audience ?? 'owners'][0]}
+              </span>
+            )}
             {studio.providers
               .filter((p) => p.paused && p.suffix)
               .map((p) => ` · ${providers[p.id].name} на паузе`)}
-          </p>
+            {section !== 'management' && (
+              <AdminLink
+                className="inline-flex min-h-9 items-center text-accent hover:underline"
+                href={href('management')}
+              >
+                Управление →
+              </AdminLink>
+            )}
+          </div>
           {done === steps.length ? (
             <span className="text-sm font-medium">
               Проверены все сценарии · 4/4
@@ -266,6 +284,9 @@ function Owner(props: Context & { refresh: () => void; studio: StudioState }) {
         />
       )}
       {section === 'scenarios' && <Scenarios {...lab} />}
+      {section === 'management' && (
+        <GenerationManagement key={studio.audience} {...workspace} />
+      )}
       {section === 'prompts' && (
         <Editor key={scenario} w={lab} s={scenario} select={select} />
       )}

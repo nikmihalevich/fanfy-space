@@ -382,6 +382,9 @@ for (const viewport of [
             .first(),
         ).toHaveAttribute('href', /tag=mystery/);
         await serverPage.goto(`${webOrigin}/stories/${books[0]}/`);
+        await serverPage
+          .getByText('Sobre la historia', { exact: true })
+          .click();
         await expect(
           serverPage.getByRole('link', { name: 'Misterio', exact: true }),
         ).toHaveAttribute('href', '/library/?tag=mystery');
@@ -470,6 +473,9 @@ for (const viewport of [
             fullPage: true,
           });
         await ownerPage.reload();
+        await ownerPage
+          .getByRole('button', { name: 'Добавить пожелания' })
+          .click();
         await expect(
           ownerPage.getByRole('textbox', { name: 'Что произойдёт дальше?' }),
         ).toBeVisible();
@@ -1093,7 +1099,7 @@ test(
       });
       await page.getByRole('button', { name: 'Создать первую главу' }).click();
       await expect(page.getByRole('main').getByRole('alert')).toContainText(
-        'Исход запуска неизвестен',
+        'Ответ не получен. Проверь предыдущий запуск, прежде чем начинать новый.',
       );
       assert.equal(
         await database.generationOperation.count({
@@ -1295,6 +1301,7 @@ for (const viewport of [
         );
         await page.goto(`${webOrigin}/stories/${storyId}/`);
         const instructions = page.getByLabel('Что произойдёт дальше?');
+        await page.getByRole('button', { name: 'Добавить пожелания' }).click();
         await instructions.fill('Пожелания с первого устройства');
         await expect(page.locator('#continuation-save')).toHaveText(
           'Сохранено',
@@ -1528,6 +1535,7 @@ for (const viewport of [
         const latest = third.chapters.at(-1);
         // Останавливаем именно QA-worker: успеваем проверить настоящее ожидание и старую главу.
         await stopChild(worker, 'Worker exit');
+        await page.getByRole('button', { name: 'Добавить пожелания' }).click();
         await page
           .getByLabel('Что произойдёт дальше?')
           .fill('Отдельное продолжение после выбора');
@@ -1904,13 +1912,14 @@ for (const viewport of [
         });
         await expect(
           launchPanel.getByRole('checkbox', { name: 'Опубликовать историю' }),
-        ).toBeChecked();
-        await expect(
-          launchPanel.getByRole('checkbox', { name: 'Опубликовать историю' }),
-        ).toBeDisabled();
+        ).toHaveCount(0);
         await expect(launchPanel).toContainText(
-          'Книга будет публичной после успешной первой главы',
+          'После первой главы история станет публичной.',
         );
+        const savedDraft = await (
+          await context.request.get(`${webOrigin}/api/authoring/workspace/`)
+        ).json();
+        assert.equal(savedDraft.draft.input.publish, true);
         if (process.env.FNF_UX_SCREENSHOTS_DIR)
           await page.screenshot({
             path: join(
@@ -2014,6 +2023,8 @@ for (const viewport of [
         );
         assert.equal(completed.balance.reservedChapters, 0);
         const storyId = completed.operation.result.storyId;
+        const about = page.getByText('Об истории', { exact: true });
+        await about.click();
         await expect(
           page.getByText(`${proposed} · На рассмотрении`),
         ).toBeVisible();
@@ -2055,6 +2066,7 @@ for (const viewport of [
           await adminContext.close();
         }
         await page.reload();
+        await about.click();
         await page.getByRole('button', { name: 'Изменить метки' }).click();
         const index =
           (await page.getByLabel('Тег 1', { exact: true }).inputValue()) ===
@@ -2074,6 +2086,7 @@ for (const viewport of [
           page.getByText(/Сохранение не подтверждено/),
         ).toBeVisible();
         await page.reload();
+        await about.click();
         await page
           .getByRole('button', { name: 'Повторить сохранение' })
           .click();

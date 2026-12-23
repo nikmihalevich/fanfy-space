@@ -76,6 +76,14 @@ async function sync(tx: Tx, p: AiProvider, result: Inspection, key?: string) {
   });
 }
 async function change(tx: Tx, c: Command, id: string, result?: Inspection) {
+  if (c.type === 'audience') {
+    await tx.aiWork.upsert({
+      where: { id: 'audience' },
+      create: { id: 'audience', content: c.audience },
+      update: { content: c.audience },
+    });
+    return;
+  }
   if (c.type === 'settle') {
     const actual = units(c.actual);
     const row = await tx.aiCall.findUnique({
@@ -284,6 +292,14 @@ export async function studioUpdate(
           actorId: state.actorId,
           targetId: entry.id,
           action: `studio.${c.type}`,
+          difference:
+            c.type === 'audience'
+              ? {
+                  owners: 'Только владельцы',
+                  selected: 'Выбранные пользователи',
+                  all: 'Все пользователи',
+                }[c.audience]
+              : undefined,
           revision: revision + 1,
           fingerprint,
         },

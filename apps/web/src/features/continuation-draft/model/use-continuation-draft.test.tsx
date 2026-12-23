@@ -68,6 +68,7 @@ describe('черновик продолжения', () => {
         );
       for (const code of [
         'AI_CONSENT',
+        'AI_RESTRICTED',
         'AI_PAUSED',
         'AI_CONTEXT',
         'AI_MODEL',
@@ -90,7 +91,7 @@ describe('черновик продолжения', () => {
         expect(restored.result.current.instructions).toBe('Изменено');
         restored.unmount();
       }
-      expect(request).toHaveBeenCalledTimes(5);
+      expect(request).toHaveBeenCalledTimes(6);
       expect(refresh).not.toHaveBeenCalled();
     },
   );

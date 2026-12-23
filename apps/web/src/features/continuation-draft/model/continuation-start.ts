@@ -32,6 +32,7 @@ function failureMessage(error: unknown) {
     case 'AI_CONTEXT':
     case 'AI_MODEL':
     case 'AI_PAUSED':
+    case 'AI_RESTRICTED':
     case 'AI_CONSENT':
     case 'AI_PREPARATION':
     case 'AI_UNKNOWN':

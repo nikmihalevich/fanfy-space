@@ -1,5 +1,11 @@
 import type { Catalog } from '@/shared/lib/i18n';
 export const formCopy = {
+  aiRestricted: [
+    'Генерация с ИИ пока доступна только участникам закрытого тестирования. Можно сохранить черновик.',
+    'AI generation is currently limited to closed beta participants. You can save your draft.',
+    'La generación con IA solo está disponible para participantes de la beta cerrada. Puedes guardar tu borrador.',
+    'A geração com IA está disponível apenas para participantes do teste fechado. Você pode salvar o rascunho.',
+  ],
   form: [
     'Создание первой главы',
     'Create first chapter',

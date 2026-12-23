@@ -14,6 +14,12 @@ import { withWeb } from './ai-browser.mjs';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const ok = { timeout: 20000 };
+async function openBooks(page) {
+  await page
+    .getByRole('button', { name: /^Тестовые книги/, expanded: false })
+    .click();
+}
+
 async function longBook(page, owner, mock) {
   const { db } = owner;
   const studio = (await owner.query('testing')).studio;
@@ -122,6 +128,7 @@ async function longBook(page, owner, mock) {
   let latest;
   for (const sample of [regularBook, book]) {
     await page.reload();
+    await openBooks(page);
     await page
       .getByRole('button', { name: `Тестовая книга · ${sample.data.title}` })
       .click();
@@ -281,7 +288,7 @@ export async function studioBrowser({
       await page.goto(`${url}/admin/prompts/?scenario=${s}`);
       const user = page.getByLabel('Пользовательский промпт', { exact: true });
       await user.fill(starters[s].user + `\nQA ${s}`);
-      await expect(page.getByText(/^Сохранено \d/)).toBeVisible(ok);
+      await expect(page.getByText(/^Черновик · Сохранено \d/)).toBeVisible(ok);
       page.once('dialog', (d) => d.accept());
       await click('Опубликовать');
       await expect(page.getByText(/Опубликовано: №1/).first()).toBeVisible();
@@ -342,15 +349,19 @@ export async function studioBrowser({
     await page.getByRole('combobox', { name: 'Режим' }).click();
     await page.getByRole('option', { name: 'Полный цикл' }).click();
     await run();
+    await openBooks(page);
     await expect(page.getByText(/Глава 1 · память готова/)).toBeVisible(ok);
     await click('Продолжить историю');
     await run();
+    await openBooks(page);
     await expect(page.getByText(/Глава 2 · память готова/)).toBeVisible(ok);
     await click('Переписать главу');
     await run();
+    await openBooks(page);
     await expect(button(page, 'Принять вариант')).toBeVisible(ok);
     const rival = await page.context().newPage();
     await rival.goto(`${url}/admin/testing/`);
+    await openBooks(rival);
     await expect(button(rival, 'Отклонить')).toBeVisible(ok);
     const blocked = Promise.withResolvers(),
       release = Promise.withResolvers();
@@ -369,6 +380,7 @@ export async function studioBrowser({
     release.resolve();
     await expect(rival.getByText(/Обновите данные/).first()).toBeVisible(ok);
     await rival.reload();
+    await openBooks(rival);
     await expect(button(rival, 'Продолжить историю')).toBeVisible(ok);
     await expect(button(rival, 'Отклонить')).toHaveCount(0);
     await rival.close();
@@ -388,6 +400,7 @@ export async function studioBrowser({
       data: { id: `test:${clone.id}`, content: clone },
     });
     await page.reload();
+    await openBooks(page);
     await page
       .getByRole('button', { name: /Тестовая книга · Проверка решений/ })
       .click();
@@ -424,6 +437,7 @@ export async function studioBrowser({
     await button(page, 'Быстрый просмотр').first().click();
     await button(dialog, 'Подробнее').click();
     await button(dialog, 'Расходы').click();
+    await expect(dialog).toContainText('Лимит на запрос / месяц');
     await layout(page);
     await page.keyboard.press('Escape');
     await expect(button(page, 'Быстрый просмотр').first()).toBeFocused();
@@ -442,6 +456,7 @@ export async function studioBrowser({
       'models',
       'prompts',
       'scenarios',
+      'management',
       'testing',
     ]) {
       await mobile.goto(`${url}/admin/${section}/`);
@@ -461,6 +476,7 @@ export async function studioBrowser({
         const screen = await sign(owner.secret, width, colorScheme);
         const key = `${width}-${colorScheme}`;
         await screen.goto(`${url}/admin/testing/`);
+        await openBooks(screen);
         const history = button(screen, 'История тестов');
         await expect(
           screen.getByRole('button', { name: /Длинная серия/ }),
@@ -479,10 +495,27 @@ export async function studioBrowser({
       }
     await mobile.close();
     await go('scenarios');
-    await page.getByLabel(/Лимит подготовки/).fill('1');
+    await expect(button(page, 'Сохранить доступ')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Управление →', exact: true }).click();
+    await expect(page).toHaveURL(`${url}/admin/management/`);
+    await expect(
+      page.getByText('Бюджет на восстановление памяти книги'),
+    ).toBeHidden();
+    await page.getByRole('radio', { name: 'Все пользователи' }).check();
+    await click('Сохранить доступ');
+    await expect(
+      page
+        .getByRole('status')
+        .filter({ hasText: 'Сохранено: Все пользователи' }),
+    ).toBeVisible();
     page.once('dialog', (d) => d.accept());
-    await click('Проверить и включить платную генерацию');
-    await expect(page.getByText('Авторская генерация включена')).toBeVisible();
+    await click('Проверить и включить');
+    await expect(page.getByText('ИИ-генерация включена')).toBeVisible();
+    await page.getByText('Дополнительные настройки', { exact: true }).click();
+    await expect(page.getByLabel(/На одну книгу, (RUB|USD)/)).toHaveValue('0');
+    await expect(
+      page.getByText('Восстановление памяти: Выключено'),
+    ).toBeVisible();
     const calls = [];
     const worker = fork(
       new URL('../../../worker/dist/main.js', import.meta.url),
@@ -515,6 +548,7 @@ export async function studioBrowser({
         db.aiMemory.count({ where: { chapter: { storyId: book.id } } });
       await expect.poll(memory, ok).toBe(1);
       await writer.goto(`${url}/stories/${book.id}/`);
+      await button(writer, '+ Добавить пожелания').click();
       await writer.getByLabel('Что произойдёт дальше?').fill('Продолжить QA');
       await button(writer, 'Продолжить историю').click();
       await expect.poll(memory, ok).toBe(2);
@@ -542,6 +576,7 @@ export async function studioBrowser({
         'text',
         'memory',
       ]);
+      await button(writer, '+ Добавить пожелания').click();
       await writer.getByLabel('Что произойдёт дальше?').fill('QA-обрезка');
       await button(writer, 'Продолжить историю').click();
       const notice = writer
@@ -678,7 +713,7 @@ export async function studioBrowser({
       await page
         .getByLabel('Пользовательский промпт', { exact: true })
         .fill(starters.continuation.user + '\nQA новая версия');
-      await expect(page.getByText(/^Сохранено \d/)).toBeVisible(ok);
+      await expect(page.getByText(/^Черновик · Сохранено \d/)).toBeVisible(ok);
       page.once('dialog', (d) => d.accept());
       await click('Опубликовать');
       await expect(page.getByText(/Опубликовано: №2/).first()).toBeVisible();
@@ -690,15 +725,17 @@ export async function studioBrowser({
       await page
         .getByLabel('Пользовательский промпт', { exact: true })
         .fill('QA {{#if memory}}{{new_chapter}}{{/if}}');
-      await expect(page.getByText(/^Сохранено \d/)).toBeVisible(ok);
+      await expect(page.getByText(/^Черновик · Сохранено \d/)).toBeVisible(ok);
       page.once('dialog', (d) => d.accept());
       await click('Опубликовать');
       await expect(page.getByText(/У первой главы ещё нет памяти/)).toBeVisible(
         ok,
       );
-      await go('scenarios');
+      await go('management');
+      await page.getByText('Дополнительные настройки', { exact: true }).click();
+      await page.getByLabel(/На одну книгу, (RUB|USD)/).fill('1');
       page.once('dialog', (d) => d.accept());
-      await click('Проверить и обновить лимит');
+      await click('Сохранить бюджет');
       await expect(
         page.getByRole('alert').filter({ hasText: 'Изменения не применены' }),
       ).toBeVisible();
