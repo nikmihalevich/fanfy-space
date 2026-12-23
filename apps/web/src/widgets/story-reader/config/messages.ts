@@ -7,7 +7,7 @@ export const readerCopy = {
     'Ainda não há capítulos',
   ],
   emptyHint: [
-    'Пока можно познакомиться с миром и персонажами. Для чтения выберите другую историю в библиотеке.',
+    'Пока можно познакомиться с миром и персонажами или выбрать другую историю в библиотеке.',
     'Explore the world and characters for now. Choose another story in the library to read.',
     'Por ahora puedes conocer el mundo y los personajes. Elige otra historia de la biblioteca para leer.',
     'Por enquanto, conheça o mundo e os personagens. Escolha outra história na biblioteca para ler.',

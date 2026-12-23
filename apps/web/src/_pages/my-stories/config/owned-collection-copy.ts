@@ -1,7 +1,7 @@
 import type { Catalog } from '@/shared/lib/i18n';
 export const ownedCollectionCopy = {
   rewriting: [
-    'Готовим другой вариант',
+    'Готовим новый вариант',
     'Preparing another version',
     'Preparando otra versión',
     'Preparando outra versão',
@@ -25,7 +25,7 @@ export const ownedCollectionCopy = {
     'Preparando primeiro capítulo',
   ],
   pendingHint: [
-    'Это ещё не книга. Можно закрыть вкладку: операция продолжится, а результат появится в читалке.',
+    'Можешь закрыть вкладку. Когда первая глава будет готова, ты найдёшь её здесь.',
     'This is not a book yet. You can close the tab: processing continues and the result appears in the reader.',
     'Aún no es un libro. Puedes cerrar la pestaña: el proceso continúa y el resultado aparecerá en el lector.',
     'Ainda não é um livro. Você pode fechar a aba: o processamento continua e o resultado aparece no leitor.',
@@ -37,13 +37,13 @@ export const ownedCollectionCopy = {
     'Primeiro capítulo não criado',
   ],
   failedHint: [
-    'Резерв возвращён, ввод сохранён. Открой операцию, чтобы вернуться к форме.',
+    'Глава вернулась на баланс. Черновик сохранён. На странице статуса можно вернуться к форме.',
     'The reservation was released and input is saved. Open the operation to return to the form.',
     'Se devolvió la reserva y se guardaron los datos. Abre la operación para volver al formulario.',
     'A reserva foi devolvida e os dados foram salvos. Abra a operação para voltar ao formulário.',
   ],
   open: [
-    'Открыть в читалке',
+    'Посмотреть статус',
     'Open in reader',
     'Abrir en el lector',
     'Abrir no leitor',

@@ -29,7 +29,7 @@ test('открытые разделы связывают поля с ошибк�
     screen.getByLabelText('Название (обязательно)'),
   ).toHaveAccessibleDescription('Введите название истории.');
   expect(
-    screen.getByRole('textbox', { name: 'Теги' }),
+    screen.getByRole('textbox', { name: 'Метки' }),
   ).toHaveAccessibleDescription(/Через запятую.*Слишком длинный тег/);
 });
 

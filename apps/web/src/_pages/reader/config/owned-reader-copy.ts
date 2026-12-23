@@ -25,7 +25,7 @@ export const ownedReaderCopy = {
     'Preparando o primeiro capítulo',
   ],
   queued: [
-    'Скоро начнём писать.',
+    'Первая глава в очереди.',
     'Your request is accepted and queued.',
     'La solicitud se ha aceptado y está en cola.',
     'Sua solicitação foi aceita e está na fila.',
@@ -43,7 +43,7 @@ export const ownedReaderCopy = {
     'Você pode fechar a aba ou ler outros livros. Volte por Minhas histórias. Um capítulo do saldo está reservado.',
   ],
   refresh: [
-    'Проверить состояние',
+    'Проверить статус',
     'Check status',
     'Comprobar estado',
     'Verificar estado',
@@ -55,7 +55,7 @@ export const ownedReaderCopy = {
     'Não foi possível criar o primeiro capítulo',
   ],
   failedHint: [
-    'Глава баланса не потрачена, резерв возвращён. Твой ввод сохранён. Вернись к форме, чтобы исправить её или явно повторить попытку.',
+    'Глава вернулась на баланс. Черновик сохранён. Вернись к форме, чтобы изменить детали или попробовать ещё раз.',
     'No chapter was spent; the reservation was released. Your input is saved. Return to the form to edit or explicitly try again.',
     'No se gastó saldo; la reserva se devolvió. Tus datos están guardados. Vuelve al formulario para editar o reintentar.',
     'Nenhum capítulo foi gasto; a reserva foi devolvida. Seus dados estão salvos. Volte ao formulário para editar ou tentar novamente.',

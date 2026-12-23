@@ -30,7 +30,7 @@ export function CreationOperationCard({
         href={`/stories/creating/?operation=${operation.id}`}
         className={buttonVariants()}
       >
-        {t('openReader')}
+        {t(operation.status === 'succeeded' ? 'openReader' : 'viewStatus')}
       </NavigationLink>
       {operation.status === 'succeeded' && (
         <Button variant="outline" loading={busy} onClick={onNewDraft}>

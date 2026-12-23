@@ -41,7 +41,7 @@ for (const denyCleanup of [false, true]) {
     const editor = page.getByRole('region', { name: 'Изменить метки' });
     await expect(editor).toContainText('Мистика');
     await editor.getByRole('button', { name: 'Изменить метки' }).click();
-    await editor.getByRole('button', { name: 'Убрать тег 1' }).click();
+    await editor.getByRole('button', { name: 'Убрать метку 1' }).click();
     await editor.getByRole('button', { name: 'Сохранить метки' }).click();
     await expect(editor.getByRole('status')).toHaveText('Метки сохранены.');
     await expect(editor).not.toContainText('Мистика');

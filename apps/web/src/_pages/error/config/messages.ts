@@ -8,7 +8,7 @@ export const errorCopy = {
     'Não foi possível abrir a página',
   ],
   hint: [
-    'Попробуйте загрузить её ещё раз. Если ошибка повторится, вернитесь позже.',
+    'Попробуй загрузить её ещё раз. Если ошибка повторится, вернись позже.',
     'Try loading it again. If the error persists, come back later.',
     'Intenta cargarla de nuevo. Si el error persiste, vuelve más tarde.',
     'Tente carregar novamente. Se o erro persistir, volte mais tarde.',

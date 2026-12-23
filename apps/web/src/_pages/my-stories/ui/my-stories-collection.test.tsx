@@ -40,9 +40,9 @@ test('различает загрузку, пустой список и серв
   mockList(() => Response.json({ ...list, items: [] }));
   render(<MyStoriesCollection />);
   expect(screen.getByRole('status')).toHaveTextContent(
-    'Загружаем ваши истории',
+    'Загружаем твои истории',
   );
-  await screen.findByText('Здесь пока нет историй');
+  await screen.findByText('Здесь начнётся твоя первая история');
   expect(screen.getByText(/Черновик сохранится в аккаунте/)).toBeVisible();
 });
 test('показывает статус и UUID-ссылку на свою книгу, без публикации или редактора', async () => {
@@ -78,7 +78,7 @@ test.each(['focus', 'pageshow', 'fanfy:session-changed'])(
     act(() => window.dispatchEvent(new Event(event)));
     if (event === 'focus') expect(screen.getByText(story.title)).toBeVisible();
     else expect(screen.queryByText(story.title)).toBeNull();
-    await screen.findByText('Войди в аккаунт');
+    await screen.findByText('Войди, чтобы продолжить');
     expect(screen.queryByText(story.title)).toBeNull();
     signedIn = true;
     await userEvent.click(
@@ -148,7 +148,7 @@ test('неуспешная операция — отдельная карточ�
   render(<MyStoriesCollection />);
   await screen.findByText('Первая глава не создана');
   expect(
-    screen.getByRole('link', { name: 'Открыть в читалке' }),
+    screen.getByRole('link', { name: 'Посмотреть статус' }),
   ).toHaveAttribute('href', `/stories/creating?operation=${operation.id}`);
   expect(screen.queryByRole('link', { name: /Читать:/ })).toBeNull();
 });

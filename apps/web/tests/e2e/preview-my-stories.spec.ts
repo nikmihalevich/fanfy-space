@@ -14,7 +14,7 @@ async function createFromList(page: Page, outcome = 'success') {
   await page.getByLabel('Название (обязательно)').fill('Письмо из будущего');
   await page.getByLabel('Фандом', { exact: true }).fill('Авторский мир');
   await page
-    .getByLabel('Теги', { exact: true })
+    .getByLabel('Метки', { exact: true })
     .fill('Тайна, Дружба, Приключение, Город');
   if (outcome !== 'success') {
     await page.getByText('Проверить состояния демо', { exact: true }).click();

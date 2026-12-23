@@ -18,6 +18,7 @@ import type {
 import { sessionResponseSchema } from '@fanfy/api-contracts/session';
 import { authoringRequest, AuthoringRequestError } from '@/shared/api';
 import { subscribeAccessCheck } from '@/shared/lib/session-events';
+import { workspaceMessages } from '../config/workspace-messages';
 import {
   readCreationBackup,
   sameInput,
@@ -98,9 +99,7 @@ export function useCreationWorkspace(
       return true;
     } catch {
       setLocalBackupAvailable(false);
-      setMessage(
-        'Локальная копия недоступна. Последние изменения могут потеряться при закрытии вкладки; запуск заблокирован до сохранения ключа действия.',
-      );
+      setMessage(workspaceMessages.storage[0]);
       return false;
     }
   }
@@ -189,9 +188,7 @@ export function useCreationWorkspace(
           setSaveState('saved');
         } else if (state.editRevision !== (fresh.draft?.revision ?? 0)) {
           setSaveState('conflict');
-          setMessage(
-            'Форму изменили в другом браузере. Твой ввод сохранён отдельно. Загрузи актуальную версию.',
-          );
+          setMessage(workspaceMessages.saveConflict[0]);
         }
         showWorkspace(fresh);
         const accessEpoch = state.epoch;
@@ -208,9 +205,7 @@ export function useCreationWorkspace(
             )
               setBackup(local);
           } catch {
-            setMessage(
-              'Локальная копия недоступна или повреждена. Она не перезаписана автоматически.',
-            );
+            setMessage(workspaceMessages.damaged[0]);
           }
         }
         if (
@@ -345,8 +340,8 @@ export function useCreationWorkspace(
       );
       setMessage(
         error instanceof AuthoringRequestError && error.status === 409
-          ? 'Конфликт сохранения. Ввод не потерян; загрузи серверную версию.'
-          : 'Не удалось подтвердить сохранение. Проверь состояние или повтори сохранение того же ввода.',
+          ? workspaceMessages.saveConflict[0]
+          : workspaceMessages.saveFailed[0],
       );
     } finally {
       state.saving = false;
@@ -439,7 +434,7 @@ export function useCreationWorkspace(
           return;
         }
         if (!recipients) {
-          setMessage('Генерация временно недоступна.');
+          setMessage('Создание глав временно недоступно.');
           return;
         }
         if (!view.granted) {
@@ -489,15 +484,13 @@ export function useCreationWorkspace(
             'Не удалось собрать контекст главы. Проверь объём анкеты или обратись в поддержку. Глава не списана.',
           AI_MODEL:
             'Модель недоступна. Обратись в поддержку. Глава не списана.',
-          AI_PAUSED:
-            'Генерация приостановлена. Дождись возобновления. Глава не списана.',
+          AI_PAUSED: 'Создание глав временно недоступно. Глава не списана.',
           AI_CONSENT:
             'Обнови страницу и проверь согласие на получателей. Глава не списана.',
           INSUFFICIENT_BALANCE: 'Для запуска нужна 1 глава на балансе.',
           GENERATION_ACTIVE:
-            'Уже готовится другая глава. Обнови состояние и открой текущую операцию.',
-          DRAFT_CONFLICT:
-            'Форму изменили в другом браузере. Твой ввод сохранён отдельно. Загрузи актуальную версию.',
+            'Уже создаётся другая глава. Дождись, пока она будет готова.',
+          DRAFT_CONFLICT: workspaceMessages.conflict[0],
           AUTHENTICATION_REQUIRED:
             'Сессия истекла. Войди заново. Черновик и начатая работа сохранены.',
           ACTION_FORBIDDEN: state.workspace?.aiRequired
@@ -508,10 +501,7 @@ export function useCreationWorkspace(
           reasons[error.code] ??
             'Запуск отклонён. Обнови состояние перед новым действием.',
         );
-      } else
-        setMessage(
-          'Ответ не получен. Проверь предыдущий запуск, прежде чем начинать новый.',
-        );
+      } else setMessage(workspaceMessages.uncertain[0]);
     } finally {
       state.acting = false;
       setBusy(false);

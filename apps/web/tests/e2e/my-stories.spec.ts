@@ -71,7 +71,7 @@ test('загрузка → пустой список и переход к соз
   });
   await page.goto('/my-stories/');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
-    'Загружаем ваши истории…',
+    'Загружаем твои истории…',
   );
   await expect(page.getByRole('article')).toHaveCount(0);
   await page.keyboard.press('Tab');
@@ -80,7 +80,7 @@ test('загрузка → пустой список и переход к соз
   await expect(page.getByRole('main')).toBeFocused();
   ready.resolve();
   await expect(
-    page.getByRole('heading', { name: 'Здесь пока нет историй' }),
+    page.getByRole('heading', { name: 'Здесь начнётся твоя первая история' }),
   ).toBeVisible();
   const create = page
     .getByRole('main')
@@ -157,7 +157,7 @@ test('ошибка требует повтора; истёкшая сессия 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByRole('article')).toHaveCount(0);
   await expect(
-    page.getByRole('heading', { name: 'Войди в аккаунт' }),
+    page.getByRole('heading', { name: 'Войди, чтобы продолжить' }),
   ).toBeVisible();
   state = 'ready';
   await page.getByRole('button', { name: 'Попробовать снова' }).click();

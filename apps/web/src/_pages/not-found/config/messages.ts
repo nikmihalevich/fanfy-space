@@ -8,7 +8,7 @@ export const notFoundCopy = {
     'Página não encontrada',
   ],
   hint: [
-    'Проверьте адрес или вернитесь на главную страницу.',
+    'Проверь адрес или вернись на главную.',
     'Check the address or return to the home page.',
     'Comprueba la dirección o vuelve al inicio.',
     'Verifique o endereço ou volte ao início.',

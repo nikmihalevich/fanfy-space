@@ -152,7 +152,12 @@ test('неизвестный исход сохраняет ключ и пров�
   expect(result.current.pendingStart).not.toBeNull();
   await act(() => result.current.start());
   expect(keys).toHaveLength(1);
-  await act(() => result.current.start(true, { refreshAfterStart: false }));
+  await act(async () => {
+    await Promise.all([
+      result.current.start(true, { refreshAfterStart: false }),
+      result.current.start(true, { refreshAfterStart: false }),
+    ]);
+  });
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);
   expect(result.current.pendingStart).toBeNull();

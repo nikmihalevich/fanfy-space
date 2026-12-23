@@ -97,6 +97,20 @@ it.each(['continuation', 'rewrite'] as const)(
   },
 );
 
+it.each(['AI_PAUSED', 'AI_EMPTY'] as const)(
+  'при ошибке %s сообщает, что глава не списана',
+  (reason) => {
+    render(
+      <ContinuationForm {...props} model={model()} failed reason={reason} />,
+    );
+    const message =
+      reason === 'AI_PAUSED'
+        ? /Создание глав временно недоступно/
+        : /Не удалось получить текст главы/;
+    expect(screen.getByText(message)).toHaveTextContent('Глава не списана');
+  },
+);
+
 it('автосохранение меняет только статус: кнопка запуска не изображает генерацию', () => {
   render(
     <ContinuationForm
@@ -140,10 +154,34 @@ it('неизвестное сохранение допускает местны�
   expect(
     screen.getByRole('button', { name: 'Продолжить историю' }),
   ).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Проверить сохранение' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить сохранение' }));
   expect(draft.save).toHaveBeenCalledOnce();
   expect(draft.start).not.toHaveBeenCalled();
 });
+
+it.each(['continuation', 'rewrite'] as const)(
+  'при конфликте и недоступном хранилище предупреждает о потере правок: %s',
+  (kind) => {
+    const reload = vi.fn();
+    const draft = model({
+      status: 'conflict',
+      storage: false,
+      instructions: 'Маяк',
+    });
+    render(
+      <ContinuationForm {...props} kind={kind} model={draft} reload={reload} />,
+    );
+    expect(
+      screen.getByText(/Черновик на этом устройстве недоступен/),
+    ).toHaveTextContent('изменения могут потеряться');
+    expect(screen.getByText(/История или пожелания изменились/)).toBeVisible();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Открыть сохранённую версию' }),
+    );
+    expect(reload).toHaveBeenCalledOnce();
+    expect(draft.start).not.toHaveBeenCalled();
+  },
+);
 
 it('неизвестный запуск по-прежнему блокирует правки и сверяется отдельным действием', () => {
   const draft = model({
@@ -152,13 +190,11 @@ it('неизвестный запуск по-прежнему блокирует
   const reload = vi.fn();
   render(<ContinuationForm {...props} model={draft} reload={reload} />);
   expect(screen.getByLabelText('Что произойдёт дальше?')).toBeDisabled();
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Проверить прежний запрос' }),
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'Проверить статус' }));
   expect(reload).toHaveBeenCalledOnce();
   expect(draft.start).not.toHaveBeenCalled();
   fireEvent.click(
-    screen.getByRole('button', { name: 'Повторить запуск за 1 главу' }),
+    screen.getByRole('button', { name: 'Повторить запрос за 1 главу' }),
   );
   expect(draft.start).toHaveBeenCalledOnce();
 });

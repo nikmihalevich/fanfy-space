@@ -158,18 +158,6 @@ export const formCopy = {
     'Creación de historia',
     'Criação de história',
   ],
-  unavailableHint: [
-    'Создание историй пока недоступно: новый API ещё не подключён.',
-    'Story creation is unavailable: the new API is not connected yet.',
-    'La creación de historias no está disponible: la nueva API aún no está conectada.',
-    'A criação de histórias está indisponível: a nova API ainda não está conectada.',
-  ],
-  previewHint: [
-    'Проверяем новый путь: создание сразу с первой главой, продолжение и переписывание — без API.',
-    'Try the new flow: create the first chapter, continue and rewrite — without an API.',
-    'Prueba el nuevo flujo: primer capítulo, continuación y reescritura, sin API.',
-    'Experimente o novo fluxo: primeiro capítulo, continuação e reescrita, sem API.',
-  ],
   previewLink: [
     'Попробовать авторский сценарий',
     'Try the author demo',

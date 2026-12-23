@@ -30,7 +30,7 @@ beforeEach(() => {
 it('блокирует сохранение незаполненной строки и отменяет изменения без запроса', () => {
   render(<EditStoryTags {...props} />);
   click('Изменить метки');
-  click('Добавить тег');
+  click('Добавить метку');
   expect(
     screen.getByRole('button', { name: 'Сохранить метки' }),
   ).toBeDisabled();

@@ -19,7 +19,7 @@ export const accessCopy = {
     'Verificando acesso…',
   ],
   title: [
-    'Войди в аккаунт',
+    'Войди, чтобы продолжить',
     'Sign in first',
     'Primero inicia sesión',
     'Entre primeiro',

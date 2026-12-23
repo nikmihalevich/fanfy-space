@@ -3,6 +3,12 @@ import { continuationCopy } from './continuation-copy';
 
 export const rewriteCopy = {
   ...continuationCopy,
+  uncertain: [
+    'Не удалось узнать, началась ли работа над новым вариантом. Проверить статус можно бесплатно. Повторный запрос запустит переписывание, только если первый не был принят. Дважды за него не спишем.',
+    'We couldn’t confirm whether the rewrite has started. Checking is free. Retrying starts the rewrite if the request wasn’t accepted. You won’t be charged twice.',
+    'No pudimos confirmar si empezó la reescritura. Consultar el estado es gratis. Si la solicitud no se aceptó, al reintentar empezará la reescritura. No se te cobrará dos veces.',
+    'Não foi possível confirmar se a reescrita começou. Verificar o status é grátis. Se o pedido não foi aceito, repetir dará início à reescrita. Não haverá cobrança em dobro.',
+  ],
   title: [
     'Переписать главу {number}',
     'Rewrite chapter {number}',
@@ -22,7 +28,7 @@ export const rewriteCopy = {
     'O que mudar?',
   ],
   start: [
-    'Подготовить другой вариант',
+    'Подготовить новый вариант',
     'Prepare another version',
     'Preparar otra versión',
     'Preparar outra versão',
@@ -34,7 +40,7 @@ export const rewriteCopy = {
     'Por exemplo: mais diálogos, outro final, manter os acontecimentos principais.',
   ],
   resultHint: [
-    'Прежний текст останется до твоего выбора. Отказ от нового варианта не возвращает потраченную главу.',
+    'Текущий текст останется до твоего выбора. Отказ от нового варианта не возвращает потраченную главу.',
     'The current text stays until you choose. Keeping it does not refund the chapter spent.',
     'El texto actual se conserva hasta que elijas. Rechazar la nueva versión no devuelve el capítulo gastado.',
     'O texto atual permanece até sua escolha. Recusar a nova versão não devolve o capítulo gasto.',
@@ -46,13 +52,13 @@ export const rewriteCopy = {
     'Preparando nova versão…',
   ],
   waiting: [
-    'Готовим другой вариант',
+    'Готовим новый вариант',
     'Preparing another version',
     'Preparando otra versión',
     'Preparando outra versão',
   ],
   failed: [
-    'Не удалось подготовить другой вариант. Прежний текст и пожелания сохранены, баланс не потрачен.',
+    'Не удалось подготовить новый вариант. Текущий текст и пожелания сохранены. Глава не списана.',
     'Could not prepare another version. The current text and instructions are saved; no balance was spent.',
     'No se pudo preparar otra versión. Se conservan el texto y las indicaciones; no se gastó saldo.',
     'Não foi possível preparar outra versão. O texto e as instruções foram preservados; nenhum saldo foi gasto.',
@@ -90,22 +96,34 @@ export const rewriteCopy = {
     'Usar nova versão',
   ],
   keep: [
-    'Оставить прежний',
+    'Оставить текущий текст',
     'Keep current text',
     'Conservar el actual',
     'Manter o atual',
   ],
   deciding: [
-    'Сохраняем выбор…',
-    'Saving choice…',
-    'Guardando elección…',
-    'Salvando escolha…',
+    'Сохраняем выбранный вариант…',
+    'Saving the selected version…',
+    'Guardando la versión elegida…',
+    'Salvando a versão escolhida…',
   ],
   decisionUnknown: [
-    'Не удалось подтвердить выбор. Проверь прежний запрос, прежде чем выбирать или запускать генерацию.',
-    'Could not confirm your choice. Check the previous request before choosing or generating again.',
-    'No se pudo confirmar la elección. Comprueba la solicitud anterior antes de elegir o generar de nuevo.',
-    'Não foi possível confirmar a escolha. Verifique a solicitação anterior antes de escolher ou gerar novamente.',
+    'Не удалось подтвердить выбор. Отправим его ещё раз, когда ты подтвердишь вариант. Это бесплатно.',
+    'We couldn’t confirm your choice. Send the same choice again. No chapter will be deducted.',
+    'No pudimos confirmar tu elección. Envía la misma elección de nuevo. No se descontará ningún capítulo.',
+    'Não foi possível confirmar sua escolha. Envie a mesma escolha novamente. Nenhum capítulo será descontado.',
+  ],
+  confirmNew: [
+    'Подтвердить новый вариант',
+    'Confirm new version',
+    'Confirmar la nueva versión',
+    'Confirmar nova versão',
+  ],
+  confirmCurrent: [
+    'Подтвердить текущий текст',
+    'Confirm current text',
+    'Confirmar el texto actual',
+    'Confirmar texto atual',
   ],
   decisionConflict: [
     'Глава или выбор изменились в другой вкладке. Загрузи актуальную версию.',

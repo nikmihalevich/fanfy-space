@@ -14,7 +14,7 @@ const saveMessages = {
   dirty: 'Ожидает сохранения',
   saving: 'Сохраняем',
   failed: 'Не удалось сохранить',
-  conflict: 'Конфликт сохранения',
+  conflict: 'Есть другая версия черновика',
 };
 export function FirstChapterPanel() {
   const { locale } = useLocaleSettings();
@@ -67,23 +67,23 @@ export function FirstChapterPanel() {
             </section>
             {model.backup && (
               <Notice>
-                Есть отличающаяся локальная копия. Она не применена
-                автоматически.
+                На этом устройстве есть другой черновик. Если восстановить его,
+                он заменит данные в форме и сохранится автоматически.
                 <Button
                   variant="outline"
                   disabled={locked}
                   onClick={model.restoreBackup}
                 >
-                  Применить локальную копию
+                  Восстановить черновик
                 </Button>
               </Notice>
             )}
             {model.pendingStart && (
               <Notice role="status">
-                Запуск требует сверки. Проверка повторяет только прежнее
-                действие с тем же ключом, не создавая нового.
+                Если запрос уже принят, покажем статус. Если нет, начнём
+                создавать первую главу. Дважды за неё не спишем.
                 <Button disabled={busy} onClick={() => void model.start(true)}>
-                  Проверить прежнее действие
+                  Повторить запрос за 1 главу
                 </Button>
               </Notice>
             )}
@@ -121,8 +121,8 @@ export function FirstChapterPanel() {
                 </h2>
                 <p>
                   {model.story.published
-                    ? 'Книга публичная. Общий каталог пока не подключён.'
-                    : 'Приватная книга.'}
+                    ? 'Публичная история.'
+                    : 'Приватная история.'}
                 </p>
                 <p className="whitespace-pre-wrap">
                   {model.story.chapter.text}
@@ -143,7 +143,7 @@ export function FirstChapterPanel() {
                 disabled={locked || busy}
                 canCreatePrivateStories={workspace.canCreatePrivateStories}
               />
-              <p role="status" aria-label="Сохранение формы">
+              <p role="status" aria-label="Сохранение черновика">
                 {workspace.draft || model.saveState !== 'saved'
                   ? saveMessages[model.saveState]
                   : 'Новая форма ещё не сохранена'}
@@ -178,7 +178,7 @@ export function FirstChapterPanel() {
                       variant="outline"
                       onClick={model.loadServer}
                     >
-                      Заменить ввод серверной версией
+                      Открыть сохранённую версию
                     </Button>
                   </>
                 )}

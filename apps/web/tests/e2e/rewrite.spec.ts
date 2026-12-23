@@ -223,7 +223,7 @@ async function openRewrite(page: Page) {
 async function startRewrite(page: Page) {
   await openRewrite(page);
   await page
-    .getByRole('button', { name: 'Подготовить другой вариант', exact: true })
+    .getByRole('button', { name: 'Подготовить новый вариант', exact: true })
     .click();
 }
 
@@ -254,7 +254,7 @@ test('переписывание: старый текст доступен в о
   const api = await setup(page);
   await startRewrite(page);
   await expect(
-    page.getByText('Готовим другой вариант', { exact: true }),
+    page.getByText('Готовим новый вариант', { exact: true }),
   ).toBeVisible();
   await expect(page.getByText(original, { exact: true })).toBeVisible();
   api.finish();
@@ -268,7 +268,7 @@ test('переписывание: старый текст доступен в о
     .getByRole('button', { name: 'Новый вариант', exact: true })
     .click();
   await page
-    .getByRole('button', { name: 'Оставить прежний', exact: true })
+    .getByRole('button', { name: 'Оставить текущий текст', exact: true })
     .click();
   await expect(page.getByText(original, { exact: true })).toBeVisible();
   await expect(page.getByLabel('Что произойдёт дальше?')).toBeVisible();
@@ -305,34 +305,44 @@ test('переписывание: кандидат переживает reload �
   expect(api.decisions).toHaveLength(1);
   expect(api.book.chapters).toHaveLength(2);
 });
-test('переписывание: неизвестный выбор переживает reload и сверяется только прежним решением', async ({
-  page,
-}) => {
-  const api = await setup(page, true);
-  await startRewrite(page);
-  api.finish();
-  await page
-    .getByRole('button', { name: 'Использовать новый вариант' })
-    .click();
-  await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    'Не удалось подтвердить выбор',
-  );
-  await expect(
-    page.getByRole('button', { name: 'Оставить прежний' }),
-  ).toBeDisabled();
-  await page.reload();
-  await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    'Не удалось подтвердить выбор',
-  );
-  await expect(
-    page.getByRole('button', { name: 'Продолжить историю', exact: true }),
-  ).toHaveCount(0);
-  expect(api.decisions).toHaveLength(1);
-  await page.getByRole('button', { name: 'Проверить прежний запрос' }).click();
-  await expect(page.getByLabel('Что произойдёт дальше?')).toBeVisible();
-  expect(api.decisions).toHaveLength(2);
-  expect(api.decisions[0]).toEqual(api.decisions[1]);
-});
+for (const [choice, other, confirm] of [
+  [
+    'Использовать новый вариант',
+    'Оставить текущий текст',
+    'Подтвердить новый вариант',
+  ],
+  [
+    'Оставить текущий текст',
+    'Использовать новый вариант',
+    'Подтвердить текущий текст',
+  ],
+] as const) {
+  test(`переписывание: после потери ответа и перезагрузки можно только ${confirm}`, async ({
+    page,
+  }) => {
+    const api = await setup(page, true);
+    await startRewrite(page);
+    api.finish();
+    await page.getByRole('button', { name: choice }).click();
+    await expect(page.getByRole('main').getByRole('alert')).toContainText(
+      'Не удалось подтвердить выбор',
+    );
+    await expect(page.getByRole('button', { name: other })).toBeDisabled();
+    await page.reload();
+    await expect(page.getByRole('main').getByRole('alert')).toContainText(
+      'Не удалось подтвердить выбор',
+    );
+    await expect(
+      page.getByRole('button', { name: 'Продолжить историю', exact: true }),
+    ).toHaveCount(0);
+    expect(api.decisions).toHaveLength(1);
+    await page.getByRole('button', { name: confirm }).click();
+    await expect(page.getByLabel('Что произойдёт дальше?')).toBeVisible();
+    expect(api.decisions).toHaveLength(2);
+    expect(api.decisions[0]).toEqual(api.decisions[1]);
+    expect(api.starts).toHaveLength(1);
+  });
+}
 test('переписывание: готовность не переключает чтение предыдущей главы', async ({
   page,
 }) => {
@@ -356,7 +366,7 @@ test('переписывание: неизвестный запуск требу
   const api = await setup(page, false, true);
   await startRewrite(page);
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    'Ответ не получен. Проверь запуск бесплатно.',
+    'Не удалось узнать, началась ли работа над новым вариантом. Проверить статус можно бесплатно.',
   );
   await expect(page.getByLabel('Что изменить?')).toBeDisabled();
   await expect(
@@ -364,10 +374,10 @@ test('переписывание: неизвестный запуск требу
   ).toBeDisabled();
   expect(api.starts).toHaveLength(1);
   await page
-    .getByRole('button', { name: 'Повторить запуск за 1 главу' })
+    .getByRole('button', { name: 'Повторить запрос за 1 главу' })
     .click();
   await expect(
-    page.getByText('Готовим другой вариант', { exact: true }),
+    page.getByText('Готовим новый вариант', { exact: true }),
   ).toBeVisible();
   expect(api.starts).toHaveLength(2);
   expect(api.starts[0]).toEqual(api.starts[1]);
@@ -382,7 +392,7 @@ test('переписывание: ошибка возвращает форму �
   await expect(page.getByText(original, { exact: true })).toBeVisible();
   await expect(
     page.getByRole('button', {
-      name: 'Подготовить другой вариант',
+      name: 'Подготовить новый вариант',
       exact: true,
     }),
   ).toBeEnabled();
@@ -439,17 +449,17 @@ test('переписывание: после выбора новый запус�
   await startRewrite(page);
   api.finish();
   await page
-    .getByRole('button', { name: 'Оставить прежний', exact: true })
+    .getByRole('button', { name: 'Оставить текущий текст', exact: true })
     .click();
   await expect(
-    page.getByText('Сохраняем выбор…', { exact: true }),
+    page.getByText('Сохраняем выбранный вариант…', { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Продолжить историю', exact: true }),
   ).toHaveCount(0);
   await expect(
     page.getByRole('button', {
-      name: 'Подготовить другой вариант',
+      name: 'Подготовить новый вариант',
       exact: true,
     }),
   ).toHaveCount(0);
@@ -459,7 +469,7 @@ test('переписывание: после выбора новый запус�
     .getByRole('button', { name: 'Переписать главу', exact: true })
     .click();
   await page
-    .getByRole('button', { name: 'Подготовить другой вариант', exact: true })
+    .getByRole('button', { name: 'Подготовить новый вариант', exact: true })
     .click();
   await expect.poll(() => api.starts.length).toBe(2);
   expect(api.starts[1]?.body).toMatchObject({
@@ -528,7 +538,7 @@ for (const kind of ['continuation', 'rewrite'] as const) {
       .getByRole('button', {
         name:
           kind === 'rewrite'
-            ? 'Подготовить другой вариант'
+            ? 'Подготовить новый вариант'
             : 'Продолжить историю',
         exact: true,
       })
@@ -550,7 +560,7 @@ for (const kind of ['continuation', 'rewrite'] as const) {
         }),
       ).toBeDisabled();
       await expect(
-        page.getByRole('button', { name: 'Проверить прежний запрос' }),
+        page.getByRole('button', { name: 'Проверить статус' }),
       ).toHaveCount(0);
     } finally {
       gate.resolve();
@@ -618,7 +628,7 @@ test('формы: потерянное сохранение допускает �
     'Новый местный ввод',
   );
   await page
-    .getByRole('button', { name: 'Проверить сохранение', exact: true })
+    .getByRole('button', { name: 'Повторить сохранение', exact: true })
     .click();
   await expect(page.locator('#continuation-save')).toHaveText('Сохранено');
   await expect.poll(() => api.saves.length).toBe(3);

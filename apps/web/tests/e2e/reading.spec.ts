@@ -28,7 +28,7 @@ test('загрузка каталога сменяется пустым сост
   });
   await page.goto('/library/');
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
-    'Загружаем каталог…',
+    'Загружаем библиотеку…',
   );
   ready.resolve();
   await expect(
