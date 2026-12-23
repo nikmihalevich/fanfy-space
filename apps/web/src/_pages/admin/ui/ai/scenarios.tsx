@@ -466,46 +466,8 @@ const scenarioIcons = {
 };
 export function Scenarios(w: Lab) {
   const [selected, select] = useState<Scenario>();
-  const [limit, setLimit] = useState(w.studio.bookLimit ?? '');
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-4 rounded-xl bg-surface p-4">
-        <strong className="text-base">
-          {w.studio.bookLimit
-            ? 'Авторская генерация включена'
-            : 'Авторская генерация выключена'}
-          {w.studio.paused ? ' · общая пауза' : ''}
-        </strong>
-        <label className="grid min-w-0 flex-1 basis-72 gap-2 text-sm">
-          Лимит подготовки одной старой книги в валюте модели памяти
-          <Input value={limit} onChange={(e) => setLimit(e.target.value)} />
-        </label>
-        <Button
-          variant="outline"
-          className="h-auto min-h-11 max-w-full whitespace-normal"
-          disabled={w.busy || !Number(limit)}
-          onClick={() => {
-            if (
-              confirm(
-                w.studio.bookLimit
-                  ? `Обновить лимит подготовки книги до ${limit}? Новый лимит применяется и к ожидающим шагам. Запрос не отправляется.`
-                  : 'Разрешить платные авторские запросы после согласия на книгу? Подтверждение не отправит запрос. Для остановки используйте общую паузу.',
-              )
-            )
-              void w.send({ type: 'activate', bookLimit: limit });
-          }}
-        >
-          {w.studio.bookLimit
-            ? 'Проверить и обновить лимит'
-            : 'Проверить и включить платную генерацию'}
-        </Button>
-        {w.studio.memoryIssue && w.error === w.studio.memoryIssue && (
-          <p role="alert" className="mt-2 text-sm">
-            Изменения не применены. Исправьте промпт памяти перед включением или
-            обновлением лимита.
-          </p>
-        )}
-      </div>
       {scenarios.map((s) => {
         const Icon = scenarioIcons[s];
         const b = w.studio.books?.find((v) => v.scenario === s),
@@ -533,7 +495,9 @@ export function Scenarios(w: Lab) {
                   className={
                     active && !unavailable(w, m)
                       ? 'font-medium text-success'
-                      : 'font-medium'
+                      : c
+                        ? 'font-medium'
+                        : 'block text-muted-foreground'
                   }
                 >
                   {active
@@ -552,19 +516,23 @@ export function Scenarios(w: Lab) {
                     {unavailable(w, m)}
                   </p>
                 )}
-                <p>
-                  {m ? `${m.name} · ${providers[m.provider].name}` : '—'} ·
-                  промпт №{c?.pin ?? b?.publications[0]?.version ?? '—'} ·{' '}
-                  {s === 'memory'
-                    ? 'после каждой главы'
-                    : c
-                      ? `${c.minWords}–${c.maxWords} слов · t ${c.options.temperature ?? 'по умолчанию'}`
-                      : '—'}
-                </p>
-                <p className="text-muted-foreground tabular-nums">
-                  Средняя стоимость / время: {b?.average ?? '—'} /{' '}
-                  {b?.ms == null ? '—' : `${b.ms} мс`}
-                </p>
+                {(c || b?.publications[0]) && (
+                  <p>
+                    {m ? `${m.name} · ${providers[m.provider].name}` : '—'} ·
+                    промпт №{c?.pin ?? b?.publications[0]?.version ?? '—'} ·{' '}
+                    {s === 'memory'
+                      ? 'после каждой главы'
+                      : c
+                        ? `${c.minWords}–${c.maxWords} слов · t ${c.options.temperature ?? 'по умолчанию'}`
+                        : '—'}
+                  </p>
+                )}
+                {(b?.average != null || b?.ms != null) && (
+                  <p className="text-muted-foreground tabular-nums">
+                    Средняя стоимость / время: {b?.average ?? '—'} /{' '}
+                    {b?.ms == null ? '—' : `${b.ms} мс`}
+                  </p>
+                )}
               </div>
               <div className={rowStyle}>
                 <Button

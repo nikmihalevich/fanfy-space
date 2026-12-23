@@ -84,6 +84,7 @@ export function useCreateStoryPage() {
         loadServer: model.loadServer,
       },
       availableChapters: workspace.balance.availableChapters,
+      aiRestricted: workspace.aiRestricted,
       canCreatePrivateStories: workspace.canCreatePrivateStories,
       notices: {
         message:

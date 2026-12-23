@@ -15,6 +15,7 @@ const money = z
   .string()
   .regex(/^((0|[1-9]\d{0,5})(\.\d{1,12})?|1000000(\.0{1,12})?)$/);
 const limit = money.regex(/[1-9]/);
+export const bookBudget = z.union([z.literal('0'), limit]);
 const slots = z.int().min(1).max(32);
 const testChapter = z.strictObject({
   id: z.uuid(),
@@ -68,6 +69,7 @@ export const limitsSchema = z.strictObject({
   parallel: slots,
   background: slots,
 });
+export const aiAudience = z.enum(['owners', 'selected', 'all']);
 export const studioCommand = z.strictObject({
   action: z.literal('studio'),
   requestKey: z.uuid(),
@@ -78,7 +80,8 @@ export const studioCommand = z.strictObject({
       id: z.uuid(),
       actual: money,
     }),
-    z.strictObject({ type: z.literal('activate'), bookLimit: limit }),
+    z.strictObject({ type: z.literal('activate'), bookLimit: bookBudget }),
+    z.strictObject({ type: z.literal('audience'), audience: aiAudience }),
     z.strictObject({
       type: z.literal('connect'),
       provider,
@@ -174,7 +177,9 @@ export const modelInfo = z.strictObject({
 });
 export type ModelInfo = z.infer<typeof modelInfo>;
 export const studioState = z.strictObject({
+  audience: aiAudience.optional(),
   bookLimit: text.optional(),
+  bookProvider: provider.optional(),
   stories: z.array(testStory).optional(),
   storyIndex: z
     .array(

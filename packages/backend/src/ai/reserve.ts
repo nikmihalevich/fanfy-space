@@ -98,6 +98,7 @@ export async function bookIssue(
   const settings = await tx.aiWork.findUnique({ where: { id: 'activation' } });
   const budget = settings?.content as
     { bookLimit: string; provider: string } | undefined;
+  if (budget?.bookLimit === '0') return 'Восстановление памяти выключено.';
   if (
     budget?.provider !== memory.provider ||
     previous.some(

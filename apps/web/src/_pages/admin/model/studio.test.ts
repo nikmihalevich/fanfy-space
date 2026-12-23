@@ -38,6 +38,13 @@ it('явный переход из карточки сохраняет филь�
   expect(catalogLink('polza')).toBe(
     '/admin/models/?list=catalog&provider=polza',
   );
-  for (const tab of ['models', 'providers', 'scenarios', 'testing', 'prompts'])
+  for (const tab of [
+    'models',
+    'providers',
+    'scenarios',
+    'testing',
+    'prompts',
+    'management',
+  ])
     expect(route(`/admin/${tab}/`, '').query?.section).toBe(tab);
 });

@@ -99,6 +99,8 @@ const hints: Partial<Record<string, Parameters<typeof t>[0]>> = {
   promote: 'promoteHint',
   demote: 'demoteHint',
   grantReveal: 'grantHint',
+  grantAi: 'aiGroupHint',
+  revokeAi: 'aiGroupHint',
   revokeReveal: 'revokeHint',
   preview: 'unavailable',
 };

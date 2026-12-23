@@ -6,6 +6,7 @@ import { Sandbox } from './sandbox';
 import { initial } from '../../model/prompts';
 import { Editor } from './editor';
 import { Scenarios } from './scenarios';
+import { GenerationManagement } from './generation-management';
 import { defaults, starters } from '@fanfy/api-contracts/admin';
 import type { Lab } from '../../model/prompts';
 
@@ -29,6 +30,44 @@ function workspace(): Lab {
   };
 }
 afterEach(() => vi.useRealTimers());
+it('доступ к ИИ настраивается до подключения ключа и отдельно от активации', async () => {
+  const w = workspace();
+  w.studio.encrypted = false;
+  render(<GenerationManagement {...w} />);
+  const save = screen.getByRole('button', { name: 'Сохранить доступ' });
+  expect(save).toBeDisabled();
+  await userEvent.click(
+    screen.getByRole('radio', { name: 'Выбранные пользователи' }),
+  );
+  expect(w.send).not.toHaveBeenCalled();
+  expect(
+    screen.getByRole('button', { name: 'Проверить и включить' }),
+  ).toBeDisabled();
+  await userEvent.click(save);
+  expect(w.send).toHaveBeenCalledWith({
+    type: 'audience',
+    audience: 'selected',
+  });
+});
+it('первый запуск не требует бюджета на восстановление памяти', async () => {
+  const w = workspace();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  try {
+    render(<GenerationManagement {...w} />);
+    expect(
+      screen.getByText('Бюджет на восстановление памяти книги'),
+    ).not.toBeVisible();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Проверить и включить' }),
+    );
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringContaining('Только владельцы'),
+    );
+    expect(w.send).toHaveBeenCalledWith({ type: 'activate', bookLimit: '0' });
+  } finally {
+    confirm.mockRestore();
+  }
+});
 vi.mock('../../api/console', () => ({
   fetchConsole: vi.fn(async () => new Promise(() => {})),
 }));

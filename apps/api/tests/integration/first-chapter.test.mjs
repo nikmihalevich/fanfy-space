@@ -1727,9 +1727,13 @@ test('AI: версии, песочница, согласие, резерв па�
     archive.continuationBody,
   );
   await processor().process(added.operation.id);
-  await send({ type: 'activate', bookLimit: '1' });
+  const restrictedBook = await rewriteFixture();
+  await send({ type: 'activate', bookLimit: '0' });
+  assert.equal((await state()).bookLimit, '0');
   t.after(async () => {
-    await db.aiWork.deleteMany({ where: { id: 'activation' } });
+    await db.aiWork.deleteMany({
+      where: { id: { in: ['activation', 'audience'] } },
+    });
   });
   const start = async (status = 202, reason) => {
     const response = await fetch(`${origin}/api/generation-operations`, {
@@ -1759,6 +1763,64 @@ test('AI: версии, песочница, согласие, резерв па�
       granted,
     });
   }
+  await t.test(
+    'Доступ к ИИ: три режима, права владельца, отзыв и отказ до резервирования',
+    async () => {
+      const support = await consoleFixture();
+      const id = f.account.id;
+      const card = async () => (await query('books', { account: id })).subject;
+      const before = await authoring.workspace(f.secret);
+      assert.equal(before.aiRestricted, true);
+      assert.equal(
+        (await authoring.workspace(ownerSession)).aiRestricted,
+        false,
+      );
+      assert.equal((await state()).audience, 'owners');
+      const calls = await db.aiCall.count();
+      await start(403, 'AI_RESTRICTED');
+      for (const body of [
+        restrictedBook.continuationBody,
+        restrictedBook.rewriteBody,
+      ])
+        await assert.rejects(
+          authoring.start(restrictedBook.secret, randomUUID(), body),
+          { code: 'AI_RESTRICTED' },
+        );
+      assert.equal(
+        (await authoring.story(restrictedBook.secret, restrictedBook.story.id))
+          .aiRestricted,
+        true,
+      );
+      const invite = {
+        action: 'grantAi',
+        id,
+        revision: (await card()).revision,
+        requestKey: randomUUID(),
+      };
+      await support.update(invite, 403);
+      await update(invite);
+      await update(invite);
+      assert.equal((await card()).aiTester, true);
+      await start(403, 'AI_RESTRICTED');
+      await send({ type: 'audience', audience: 'selected' });
+      assert.equal((await authoring.workspace(f.secret)).aiRestricted, false);
+      await start(403, 'AI_CONSENT');
+      await update({ action: 'revokeAi', id, revision: invite.revision }, 409);
+      await update({
+        action: 'revokeAi',
+        id,
+        revision: (await card()).revision,
+      });
+      await start(403, 'AI_RESTRICTED');
+      assert.deepEqual(
+        (await authoring.workspace(f.secret)).balance,
+        before.balance,
+      );
+      assert.equal(await db.aiCall.count(), calls);
+      await send({ type: 'audience', audience: 'all' });
+      assert.equal((await authoring.workspace(f.secret)).aiRestricted, false);
+    },
+  );
   await start(403, 'AI_CONSENT');
   await grant(true);
   await t.test(
@@ -3509,6 +3571,31 @@ test('AI: версии, песочница, согласие, резерв па�
       expectedStoryRevision: legacy.storyRevision,
       baseChapterId: legacy.latestChapterId,
     });
+  await t.test(
+    'Восстановление выключено: нет платных шагов для старой книги',
+    async () => {
+      await send({ type: 'activate', bookLimit: '0' });
+      const before = mock.calls.length;
+      const blocked = await beginLegacy();
+      await worker.process(blocked.operation.id);
+      await wait(blocked.operation.id, 'cancelled');
+      assert.equal(mock.calls.length, before);
+      assert.equal(
+        await db.aiCall.count({
+          where: { parentId: blocked.operation.id, preparation: true },
+        }),
+        0,
+      );
+      assert.equal(
+        (
+          await authoring.findOperation(archive.secret, {
+            id: blocked.operation.id,
+          })
+        ).aiReason,
+        'AI_PREPARATION',
+      );
+    },
+  );
   await send({ type: 'activate', bookLimit: '0.067584' });
   const limited = await beginLegacy();
   await worker.process(limited.operation.id);

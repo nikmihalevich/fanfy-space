@@ -201,6 +201,12 @@ export const continuationCopy = {
     'Modelo no disponible. Contacta con soporte. Sin cargo.',
     'Modelo indisponível. Contate o suporte. Sem cobrança.',
   ],
+  AI_RESTRICTED: [
+    'Генерация с ИИ пока доступна только участникам закрытого тестирования. Читать книгу и сохранять пожелания можно как обычно.',
+    'AI generation is currently limited to closed beta participants. You can still read and save your instructions.',
+    'La generación con IA se limita a participantes de la beta cerrada. Puedes seguir leyendo y guardar tus instrucciones.',
+    'A geração com IA está limitada aos participantes do teste fechado. Você ainda pode ler e salvar suas instruções.',
+  ],
   AI_PAUSED: [
     'Генерация приостановлена. Дождись возобновления. Глава не списана.',
     'Generation paused. Wait for resumption. No chapter charged.',

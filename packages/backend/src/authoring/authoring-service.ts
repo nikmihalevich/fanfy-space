@@ -47,6 +47,7 @@ import { generationQueue } from './generation-queue.js';
 import { AuthoringError } from './authoring-error.js';
 import { consentChange } from '@fanfy/api-contracts/authoring';
 import { consent, planFirst, decideMemory } from '../ai/first.js';
+import { admitGeneration, restricted } from '../ai/audience.js';
 import { AdmissionError } from '../ai/calls.js';
 
 type Transaction = Prisma.TransactionClient;
@@ -188,7 +189,10 @@ export class AuthoringService {
         : null;
       return workspaceSchema.parse({
         ...((await this.externalFirstEnabled(transaction))
-          ? { aiRequired: true }
+          ? {
+              aiRequired: true,
+              aiRestricted: await restricted(transaction, account.id),
+            }
           : {}),
         accountId: account.id,
         canCreatePrivateStories: account.canCreatePrivateStories,
@@ -341,7 +345,7 @@ export class AuthoringService {
           draftId: draft.id,
           draftRevision: draft.revision,
           input: input.data,
-          external: await this.externalFirstEnabled(transaction),
+          external: await admitGeneration(transaction, account.id),
         },
       });
       if (operation.external) {
@@ -467,7 +471,7 @@ export class AuthoringService {
           requestKey,
           kind: body.kind,
           targetStoryId: storyId,
-          external: await this.externalFirstEnabled(transaction),
+          external: await admitGeneration(transaction, account.id),
           draftId,
           draftRevision: draft.revision,
           input,
@@ -773,6 +777,9 @@ export class AuthoringService {
             })
           : null;
       return savedStorySchema.parse({
+        aiRestricted: required
+          ? await restricted(transaction, account.id)
+          : undefined,
         aiConsent: aiConsent && {
           ...aiConsent,
           memoryFailed:

@@ -388,6 +388,7 @@ export function useCreationWorkspace(
     const state = current.current;
     if (
       !state.workspace?.draft ||
+      (state.workspace.aiRestricted && !retry) ||
       state.acting ||
       state.saving ||
       state.checking ||
@@ -481,6 +482,9 @@ export function useCreationWorkspace(
         await refresh();
         if (!hasAccess()) return;
         const reasons: Record<string, string> = {
+          AI_RESTRICTED: state.workspace?.aiRestricted
+            ? ''
+            : 'Доступ к генерации изменился. Обнови страницу. Глава не списана.',
           AI_CONTEXT:
             'Не удалось собрать контекст главы. Проверь объём анкеты или обратись в поддержку. Глава не списана.',
           AI_MODEL:

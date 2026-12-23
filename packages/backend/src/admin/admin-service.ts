@@ -136,7 +136,9 @@ export class AdminService {
       if (
         !actor.owner &&
         (!('id' in parsed.data) ||
-          ['grantReveal', 'revokeReveal'].includes(parsed.data.action))
+          ['grantReveal', 'revokeReveal', 'grantAi', 'revokeAi'].includes(
+            parsed.data.action,
+          ))
       )
         throw new ForbiddenException();
       return applyChange(tx, actor, parsed.data);

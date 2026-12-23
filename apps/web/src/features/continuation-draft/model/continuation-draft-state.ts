@@ -18,6 +18,7 @@ export type DraftState = ContinuationBackup & {
   backup: ContinuationBackup | null;
   message:
     | AiReason
+    | 'AI_RESTRICTED'
     | ''
     | 'uncertain'
     | 'conflict'

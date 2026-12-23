@@ -5,6 +5,7 @@ import {
 } from '@fanfy/api-contracts/admin';
 import { Prisma } from '../generated/prisma/client.js';
 import { readiness } from './readiness.js';
+import { audience } from './audience.js';
 import { sandboxDiagnosis } from './diagnostics.js';
 import { control, currentTariff, usage, type Tx } from './calls.js';
 import { amount } from './money.js';
@@ -18,6 +19,7 @@ export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
     'models',
     'testing',
     'scenarios',
+    'management',
     'prompts',
   ].includes(q.section);
   const state = await control(tx);
@@ -255,15 +257,17 @@ export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
             ?.content,
         )
       : null;
+  const activation = (
+    await tx.aiWork.findUnique({ where: { id: 'activation' } })
+  )?.content as { bookLimit: string; provider: string } | undefined;
   return {
     aiWarnings,
     studio: {
       ...state,
-      bookLimit: (
-        (await tx.aiWork.findUnique({ where: { id: 'activation' } }))
-          ?.content as { bookLimit: string } | undefined
-      )?.bookLimit,
-      ...(['prompts', 'testing', 'scenarios'].includes(q.section)
+      audience: await audience(tx),
+      bookLimit: activation?.bookLimit,
+      bookProvider: activation?.provider,
+      ...(['prompts', 'testing', 'scenarios', 'management'].includes(q.section)
         ? {
             books: await notebooks(tx),
             stories:

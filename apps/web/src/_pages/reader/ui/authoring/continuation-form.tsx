@@ -11,6 +11,7 @@ import { continuationCopy } from '../../config/continuation-copy';
 import { rewriteCopy } from '../../config/rewrite-copy';
 
 export function ContinuationForm({
+  aiRestricted,
   model,
   available,
   reserved,
@@ -23,6 +24,7 @@ export function ContinuationForm({
   switchDisabled = false,
 }: {
   model: ContinuationDraftModel;
+  aiRestricted?: boolean;
   available: number;
   reserved: number;
   failed: boolean;
@@ -81,6 +83,9 @@ export function ContinuationForm({
         )}
       </header>
       {failed && <Notice role="status">{t(reason ?? 'failed')}</Notice>}
+      {aiRestricted && model.message !== 'AI_RESTRICTED' && (
+        <Notice role="status">{t('AI_RESTRICTED')}</Notice>
+      )}
       {!model.storage && <Notice role="alert">{t('storage')}</Notice>}
       {model.backup && !blocked && (
         <Notice>
@@ -174,7 +179,11 @@ export function ContinuationForm({
         ) : (
           <Button
             disabled={
-              blocked || !model.storage || reserved > 0 || available < 1
+              aiRestricted ||
+              blocked ||
+              !model.storage ||
+              reserved > 0 ||
+              available < 1
             }
             onClick={() => void model.start()}
           >

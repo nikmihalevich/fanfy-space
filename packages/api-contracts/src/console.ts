@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { studioState } from './studio.js';
+import { aiAudience, studioState } from './studio.js';
 import { configuration, prompt, scenario } from './prompts.js';
 
 const uuid = z.uuid().toLowerCase();
@@ -126,6 +126,7 @@ export const consoleQuery = z
       'models',
       'providers',
       'scenarios',
+      'management',
       'prompts',
       'testing',
       'monitor',
@@ -269,6 +270,8 @@ export const consoleChange = z.discriminatedUnion('action', [
       'promote',
       'demote',
       'grantReveal',
+      'grantAi',
+      'revokeAi',
       'revokeReveal',
       'allow',
       'deny',
@@ -347,6 +350,8 @@ const row = z.strictObject({
   lastLogin: z.string().nullable().optional(),
   generationCount: z.int().optional(),
   canReveal: z.boolean().optional(),
+  aiTester: z.boolean().optional(),
+  audience: aiAudience.optional(),
   accountTarget: z.boolean().optional(),
   publicBooks: z.int().optional(),
   hiddenBooks: z.int().optional(),

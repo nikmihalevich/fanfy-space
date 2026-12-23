@@ -1,4 +1,5 @@
 import { studioView } from '../ai/view.js';
+import { audience } from '../ai/audience.js';
 import { journal, settingsSnapshot } from '../ai/journal.js';
 import {
   NotFoundException,
@@ -283,12 +284,14 @@ export async function queryConsole(
           count(*) FILTER(WHERE s."hiddenByDeletion")::int "hiddenBooks"
         FROM "Account" a LEFT JOIN "Story" s ON s."accountId"=a.id WHERE a.id=${q.account}::uuid GROUP BY a.id`;
       Object.assign(subject, details);
-      if (actor.owner && subject.admin)
-        subject.canReveal = (
-          await tx.accountAccess.findUnique({
-            where: { accountId: subject.id },
-          })
-        )?.canReveal;
+      if (actor.owner && !subject.owner) {
+        const access = await tx.accountAccess.findUnique({
+          where: { accountId: subject.id },
+        });
+        subject.audience = await audience(tx);
+        subject.aiTester = !!access?.aiTester;
+        if (subject.admin) subject.canReveal = access?.canReveal;
+      }
       if (!subject.blockedAt) delete subject.reason;
     }
   }

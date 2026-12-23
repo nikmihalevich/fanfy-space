@@ -2,6 +2,7 @@ import { createCopy } from '@/shared/lib/i18n';
 import { consoleCopy } from './messages';
 export const t = createCopy(consoleCopy, 'ru');
 const journal: Record<string, string> = {
+  'studio.audience': 'Доступ к ИИ-генерации',
   source: 'Источник',
   provider: 'Агрегатор',
   promptVersion: 'Версия промпта',

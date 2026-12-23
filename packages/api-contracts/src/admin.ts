@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { studioCommand } from './studio.js';
 export {
+  aiAudience,
+  bookBudget,
   studioCommand,
   testStory,
   type TestStory,

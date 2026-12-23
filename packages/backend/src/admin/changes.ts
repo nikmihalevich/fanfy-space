@@ -75,6 +75,24 @@ async function accountChange(
   if (c.action === 'purge' || c.action === 'archive')
     return removeAccount(tx, user, c);
   if (user.deletedAt) throw new ConflictException();
+  if (action === 'grantAi' || action === 'revokeAi') {
+    if (!actor.owner) throw new ForbiddenException();
+    const aiTester = action === 'grantAi';
+    const where = { accountId: id };
+    const current = await tx.accountAccess.findUnique({ where });
+    if ((aiTester && user.blockedAt) || !!current?.aiTester === aiTester)
+      throw new ConflictException();
+    await tx.accountAccess.upsert({
+      where,
+      create: { ...where, aiTester },
+      update: { aiTester },
+    });
+    await tx.account.update({
+      where: { id },
+      data: { adminRevision: { increment: 1 } },
+    });
+    return `${!aiTester} → ${aiTester}`;
+  }
   if (action === 'grantReveal' || action === 'revokeReveal') {
     if (!actor.owner || role !== 'admin') throw new ForbiddenException();
     const canReveal = action === 'grantReveal';

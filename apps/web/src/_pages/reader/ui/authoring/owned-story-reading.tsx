@@ -32,50 +32,53 @@ export function OwnedStoryReading(props: OwnedReaderProps) {
           {story.aiConsent?.memoryFailed && (
             <p role="status">{t('memoryFailed')}</p>
           )}
-          {story.aiConsent && (
-            <Button
-              variant="ghost"
-              onClick={async () => {
-                if (
-                  !story.aiConsent ||
-                  !confirm(
-                    story.aiConsent.granted
-                      ? 'Запретить дальнейшую передачу этой книги моделям текста и памяти?'
-                      : `Разрешить передачу анкеты, меток, глав, пожеланий и памяти этой книги, включая приватные данные, агрегаторам и поставщикам моделей? Для старой книги сначала подготовим память по главам. Согласие можно отозвать здесь.\n${Object.entries(
-                          story.aiConsent.recipients ?? {},
-                        )
-                          .map(
-                            ([k, r]) =>
-                              `${({ text: 'Первая глава', continuation: 'Продолжение', rewrite: 'Переписывание', memory: 'Обновление памяти' } as Record<string, string>)[k]}: ${r?.provider} → ${r?.model}`,
+          {story.aiConsent &&
+            (!story.aiRestricted || story.aiConsent.granted) && (
+              <Button
+                variant="ghost"
+                onClick={async () => {
+                  if (
+                    !story.aiConsent ||
+                    !confirm(
+                      story.aiConsent.granted
+                        ? 'Запретить дальнейшую передачу этой книги моделям текста и памяти?'
+                        : `Разрешить передачу анкеты, меток, глав, пожеланий и памяти этой книги, включая приватные данные, агрегаторам и поставщикам моделей? Для старой книги сначала подготовим память по главам. Согласие можно отозвать здесь.\n${Object.entries(
+                            story.aiConsent.recipients ?? {},
                           )
-                          .join('\n')}`,
+                            .map(
+                              ([k, r]) =>
+                                `${({ text: 'Первая глава', continuation: 'Продолжение', rewrite: 'Переписывание', memory: 'Обновление памяти' } as Record<string, string>)[k]}: ${r?.provider} → ${r?.model}`,
+                            )
+                            .join('\n')}`,
+                    )
                   )
-                )
-                  return;
-                try {
-                  await authoringRequest('save-consent/', consentView, {
-                    method: 'PUT',
-                    csrf,
-                    body: {
-                      subject: story.id,
-                      granted: !story.aiConsent.granted,
-                      revision: story.aiConsent.revision,
-                      recipients: story.aiConsent.granted
-                        ? null
-                        : story.aiConsent.recipients,
-                    },
-                  });
-                  reload();
-                } catch {
-                  window.alert('Не удалось сохранить согласие. Обнови книгу.');
-                }
-              }}
-            >
-              {story.aiConsent.granted
-                ? 'Отозвать согласие на ИИ'
-                : 'Дать согласие на ИИ'}
-            </Button>
-          )}
+                    return;
+                  try {
+                    await authoringRequest('save-consent/', consentView, {
+                      method: 'PUT',
+                      csrf,
+                      body: {
+                        subject: story.id,
+                        granted: !story.aiConsent.granted,
+                        revision: story.aiConsent.revision,
+                        recipients: story.aiConsent.granted
+                          ? null
+                          : story.aiConsent.recipients,
+                      },
+                    });
+                    reload();
+                  } catch {
+                    window.alert(
+                      'Не удалось сохранить согласие. Обнови книгу.',
+                    );
+                  }
+                }}
+              >
+                {story.aiConsent.granted
+                  ? 'Отозвать согласие на ИИ'
+                  : 'Дать согласие на ИИ'}
+              </Button>
+            )}
         </>
       }
       storyDetails={
@@ -117,6 +120,7 @@ export function OwnedStoryReading(props: OwnedReaderProps) {
             reload={reload}
           />
           <AuthoringPanel
+            aiRestricted={story.aiRestricted}
             panel={reader.panel}
             reason={reader.reason}
             storyId={story.id}
