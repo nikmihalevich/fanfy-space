@@ -19,6 +19,7 @@ import { readDevLoginConfiguration } from '@fanfy/backend/dev-login';
 import { authoringOpenApiPaths } from '@fanfy/api-contracts/authoring';
 import { readingOpenApiPaths } from '@fanfy/api-contracts/reading';
 import { adminOpenApiPaths } from '@fanfy/api-contracts/admin';
+import { simulationEnabled } from '@fanfy/backend/sales';
 
 @Controller()
 export class HealthController {
@@ -56,7 +57,7 @@ export class HealthController {
         ),
         ...authoringOpenApiPaths(),
         ...readingOpenApiPaths(),
-        ...adminOpenApiPaths(),
+        ...adminOpenApiPaths(simulationEnabled()),
       },
     };
   }

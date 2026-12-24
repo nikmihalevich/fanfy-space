@@ -20,6 +20,9 @@ test('каждый ключ имеет четыре непустых перев�
   const catalogs: Catalog[] = [commonCopy];
   for (const entry of Object.values({
     ...modules,
+    ...import.meta.glob('../../../features/buy-chapters/config/*.ts', {
+      eager: true,
+    }),
     ...messages,
     ...metadata,
   })) {
@@ -49,6 +52,9 @@ test('каждый ключ имеет четыре непустых перев�
           expect(
             t(key, {
               count,
+              n: count,
+              code: 'PROMO',
+              time: '02:00:00',
               id: 1,
               revision: 1,
               number: 2,

@@ -7,6 +7,7 @@ import type { ConsoleChange } from '@fanfy/api-contracts/admin';
 import { hashSecret } from '../accounts/session-secrets.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { changeAi } from './settings.js';
+import { changeCatalog } from '../sales/catalog.js';
 import { setAccess } from './change-role.js';
 import { removeAccount, restoreAccount } from './account-removal.js';
 
@@ -75,23 +76,32 @@ async function accountChange(
   if (c.action === 'purge' || c.action === 'archive')
     return removeAccount(tx, user, c);
   if (user.deletedAt) throw new ConflictException();
-  if (action === 'grantAi' || action === 'revokeAi') {
+  if (
+    action === 'grantAi' ||
+    action === 'revokeAi' ||
+    action === 'grantSales' ||
+    action === 'revokeSales'
+  ) {
     if (!actor.owner) throw new ForbiddenException();
-    const aiTester = action === 'grantAi';
+    const field =
+      action === 'grantAi' || action === 'revokeAi'
+        ? 'aiTester'
+        : 'salesTester';
+    const enabled = action === 'grantAi' || action === 'grantSales';
     const where = { accountId: id };
     const current = await tx.accountAccess.findUnique({ where });
-    if ((aiTester && user.blockedAt) || !!current?.aiTester === aiTester)
+    if ((enabled && user.blockedAt) || !!current?.[field] === enabled)
       throw new ConflictException();
     await tx.accountAccess.upsert({
       where,
-      create: { ...where, aiTester },
-      update: { aiTester },
+      create: { ...where, [field]: enabled },
+      update: { [field]: enabled },
     });
     await tx.account.update({
       where: { id },
       data: { adminRevision: { increment: 1 } },
     });
-    return `${!aiTester} → ${aiTester}`;
+    return `${!enabled} → ${enabled}`;
   }
   if (action === 'grantReveal' || action === 'revokeReveal') {
     if (!actor.owner || role !== 'admin') throw new ForbiddenException();
@@ -187,6 +197,24 @@ export async function applyChange(tx: Tx, actor: Actor, c: ConsoleChange) {
       c.action === 'withdraw'
         ? await withdraw(tx, c.id, revision, actor)
         : await accountChange(tx, actor, c);
+  } else if (
+    c.action === 'savePackage' ||
+    c.action === 'saveCurrencies' ||
+    c.action === 'saveOffer'
+  ) {
+    if (!actor.owner) throw new ForbiddenException();
+    ({ targetId, difference } = await changeCatalog(tx, c));
+  } else if (c.action === 'salesMode') {
+    if (!actor.owner) throw new ForbiddenException();
+    const current = await tx.salesSettings.findFirstOrThrow();
+    if (current.revision !== revision || current.mode === c.mode)
+      throw new ConflictException();
+    targetId = current.id;
+    await tx.salesSettings.update({
+      where: { id: targetId, revision },
+      data: { mode: c.mode, revision: { increment: 1 } },
+    });
+    difference = `${current.mode} → ${c.mode}`;
   } else {
     preview = await changeAi(tx, actorId, c);
     const scope = 'operation' in c ? c.operation : 'models';

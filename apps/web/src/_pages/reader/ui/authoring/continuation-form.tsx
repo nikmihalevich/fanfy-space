@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { BuyChaptersLink } from '@/features/buy-chapters';
 import type { AiReason } from '@fanfy/api-contracts/authoring';
 import type { ContinuationDraftModel } from '@/features/continuation-draft';
 import { useCopy, useLocaleSettings } from '@/shared/lib/i18n';
@@ -198,6 +199,7 @@ export function ContinuationForm({
       </div>
       {reserved > 0 && <p role="status">{t('active')}</p>}
       {available < 1 && !reserved && <p role="status">{t('insufficient')}</p>}
+      <BuyChaptersLink />
     </section>
   );
 }

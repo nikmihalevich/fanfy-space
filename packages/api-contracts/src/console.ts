@@ -1,4 +1,13 @@
 import { z } from 'zod';
+import {
+  salesMode,
+  supportOrder,
+  salesOffer,
+  salesSettings,
+  salesCatalog,
+  salesCurrencies,
+  salesPackage,
+} from './sales.js';
 import { aiAudience, studioState } from './studio.js';
 import { notice } from './limits.js';
 import { configuration, prompt, scenario } from './prompts.js';
@@ -117,6 +126,9 @@ export const consoleQuery = z
   .strictObject({
     section: z.enum([
       'home',
+      'sales',
+      'orders',
+      'revenue',
       'users',
       'books',
       'generations',
@@ -150,6 +162,11 @@ export const consoleQuery = z
       .optional(),
     errorType: text.optional(),
     currency: z.enum(['USD', 'RUB']).optional(),
+    unit: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .optional(),
+    orderStatus: supportOrder.shape.status.optional(),
     low: z
       .string()
       .regex(/^\d{1,7}(\.\d{1,12})?$/)
@@ -209,6 +226,17 @@ export const consoleQuery = z
   })
   .refine(
     (q) =>
+      (q.section === 'orders' || (!q.unit && !q.orderStatus)) &&
+      (!['orders', 'revenue'].includes(q.section) ||
+        (!q.from?.startsWith('0000') &&
+          !q.until?.startsWith('0000') &&
+          (!q.from || !q.until || q.from < q.until))) &&
+      (q.section !== 'revenue' ||
+        (!q.from && !q.until) ||
+        (!!q.from &&
+          !!q.until &&
+          q.from < q.until &&
+          Date.parse(q.until) - Date.parse(q.from) <= 366 * 86400000)) &&
       (q.section === 'monitor' ? q.days !== 14 : q.days !== 1) &&
       (q.section !== 'activity' ||
         (!!q.account &&
@@ -237,6 +265,25 @@ const base = {
   reason: text.min(3),
 };
 export const consoleChange = z.discriminatedUnion('action', [
+  z.strictObject({
+    ...base,
+    action: z.literal('saveOffer'),
+    offerId: z.uuid().nullable(),
+    rules: salesOffer,
+  }),
+  z.strictObject({ ...base, action: z.literal('salesMode'), mode: salesMode }),
+  z.strictObject({
+    ...base,
+    action: z.literal('saveCurrencies'),
+    currencies: salesCurrencies,
+  }),
+  z.strictObject({
+    ...base,
+    action: z.literal('savePackage'),
+    packageId: z.uuid().nullable(),
+    position: z.int().nonnegative(),
+    item: salesPackage,
+  }),
   z.strictObject({
     ...base,
     id: uuid,
@@ -273,6 +320,8 @@ export const consoleChange = z.discriminatedUnion('action', [
       'grantReveal',
       'grantAi',
       'revokeAi',
+      'grantSales',
+      'revokeSales',
       'revokeReveal',
       'allow',
       'deny',
@@ -352,6 +401,9 @@ const row = z.strictObject({
   generationCount: z.int().optional(),
   canReveal: z.boolean().optional(),
   aiTester: z.boolean().optional(),
+  salesTester: z.boolean().optional(),
+  paidPrivacy: z.boolean().optional(),
+  manualPrivacy: z.boolean().optional(),
   audience: aiAudience.optional(),
   accountTarget: z.boolean().optional(),
   publicBooks: z.int().optional(),
@@ -375,6 +427,65 @@ const metrics = z.strictObject({
   failed: z.int(),
 });
 const resultSchema = z.strictObject({
+  sales: salesSettings.optional(),
+  catalog: salesCatalog.optional(),
+  orders: z
+    .array(
+      supportOrder.extend({
+        test: z.boolean(),
+        packageId: uuid,
+        offers: z.array(
+          z.strictObject({
+            id: uuid,
+            title: z.string(),
+            code: z.string().nullable(),
+          }),
+        ),
+        credit: z
+          .strictObject({
+            id: uuid,
+            createdAt: z.iso.datetime(),
+            availableDelta: z.int(),
+          })
+          .nullable(),
+      }),
+    )
+    .optional(),
+  revenue: z
+    .strictObject({
+      from: z.iso.date(),
+      until: z.iso.date(),
+      totals: z.array(
+        z.strictObject({
+          test: z.boolean(),
+          currency: z.string(),
+          precision: z.int(),
+          amount: z.string().regex(/^\d+$/),
+          orders: z.int(),
+          chapters: z.int(),
+          bonus: z.int(),
+          newBuyers: z.int(),
+          returning: z.int(),
+          day: z.iso.date().nullable(),
+          packageId: uuid.nullable(),
+          title: z.string().nullable(),
+        }),
+      ),
+      offers: z.array(
+        z.strictObject({
+          id: uuid,
+          title: z.string(),
+          code: z.string().nullable(),
+          uses: z.int(),
+          test: z.boolean().nullable(),
+          currency: z.string().nullable(),
+          precision: z.int().nullable(),
+          amount: z.string().regex(/^\d+$/),
+          free: z.int(),
+        }),
+      ),
+    })
+    .optional(),
   summary: z
     .array(
       z.strictObject({
@@ -493,11 +604,13 @@ const resultSchema = z.strictObject({
     })
     .optional(),
 });
-export const consoleResult = resultSchema.refine((result) =>
-  Object.values(result.people ?? {}).every(
-    (p) =>
-      (!p.email || (result.actorOwner && p.mask)) &&
-      (p.status !== 'purged' || !p.mask),
-  ),
+export const consoleResult = resultSchema.refine(
+  (result) =>
+    (!result.revenue || result.actorOwner) &&
+    Object.values(result.people ?? {}).every(
+      (p) =>
+        (!p.email || (result.actorOwner && p.mask)) &&
+        (p.status !== 'purged' || !p.mask),
+    ),
 );
 export type ConsoleResult = z.infer<typeof consoleResult>;

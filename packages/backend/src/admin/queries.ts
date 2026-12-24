@@ -1,4 +1,6 @@
 import { studioView } from '../ai/view.js';
+import { readCatalog } from '../sales/catalog.js';
+import { orderList, revenue } from './sales-report.js';
 import { audience } from '../ai/audience.js';
 import { journal, settingsSnapshot } from '../ai/journal.js';
 import {
@@ -24,7 +26,7 @@ const delayed = sql`(s.status='running' AND s."leaseUntil"<=now())`;
 const sources = {
   activity,
   users: sql`SELECT s.id,s."createdAt",s."adminRevision" revision,s."availableChapters" available,s."reservedChapters" reserved,
- s."canCreatePrivateStories" privacy,coalesce(a.role='admin',false) admin,coalesce(a.role='owner',false) owner,
+ (s."canCreatePrivateStories" OR (s."purgedAt" IS NULL AND EXISTS (SELECT FROM "SalesOrder" o WHERE o."accountId"=s.id AND o.status='paid'))) privacy,coalesce(a.role='admin',false) admin,coalesce(a.role='owner',false) owner,
  CASE WHEN s."purgedAt" IS NOT NULL THEN 'purged' WHEN s."deletedAt" IS NOT NULL THEN 'deleted'
  WHEN s."blockedAt" IS NULL THEN 'active' ELSE 'blocked' END status FROM "Account" s LEFT JOIN "AccountAccess" a ON a."accountId"=s.id`,
   books: sql`SELECT s.id,s."createdAt",s."accountId",s.revision,
@@ -226,6 +228,8 @@ export async function queryConsole(
   version: string,
 ) {
   const { section } = q;
+  if ((section === 'sales' || section === 'revenue') && !actor.owner)
+    throw new ForbiddenException();
   if (q.fragment && !actor.owner) throw new ForbiddenException();
   if (!actor.owner && (q.currency || q.low || q.high))
     throw new ForbiddenException();
@@ -269,6 +273,8 @@ export async function queryConsole(
         Pick<
           ConsoleRow,
           | 'deletedAt'
+          | 'manualPrivacy'
+          | 'paidPrivacy'
           | 'blockedAt'
           | 'reason'
           | 'bookCount'
@@ -277,6 +283,8 @@ export async function queryConsole(
         >[]
       >`
         SELECT a."deletedAt",coalesce(a."priorBlock",CASE WHEN a."deletedAt" IS NULL THEN a."blockedAt" END) "blockedAt",
+          a."canCreatePrivateStories" "manualPrivacy",
+          (a."purgedAt" IS NULL AND EXISTS (SELECT FROM "SalesOrder" o WHERE o."accountId"=a.id AND o.status='paid')) "paidPrivacy",
           (SELECT reason FROM "AdminAction" WHERE "targetId"=a.id AND action='block' ORDER BY "createdAt" DESC LIMIT 1) reason,
           (SELECT max("createdAt") FROM "Session" WHERE "accountId"=a.id) "lastLogin",
           (SELECT count(*)::int FROM "GenerationOperation" WHERE "accountId"=a.id) "generationCount",
@@ -290,6 +298,7 @@ export async function queryConsole(
         });
         subject.audience = await audience(tx);
         subject.aiTester = !!access?.aiTester;
+        subject.salesTester = !!access?.salesTester;
         if (subject.admin) subject.canReveal = access?.canReveal;
       }
       if (!subject.blockedAt) delete subject.reason;
@@ -300,7 +309,10 @@ export async function queryConsole(
     ['models', 'prompts', 'testing', 'scenarios'].includes(section)
       ? await readAi(tx, q)
       : undefined;
+  const orders = section === 'orders' ? await orderList(tx, q) : undefined;
   const result = {
+    orders: orders?.slice(0, q.size),
+    revenue: section === 'revenue' ? await revenue(tx, q) : undefined,
     summary,
     settingsSnapshot:
       actor.owner && section === 'generations' && selected
@@ -322,9 +334,16 @@ export async function queryConsole(
     subject,
     selected,
     rows: rows.slice(0, q.size),
-    more: ai?.more ?? rows.length > q.size,
+    more: ai?.more ?? (orders ?? rows).length > q.size,
     ai: ai?.data,
     overview: section === 'home' ? await overview(tx, q.days) : undefined,
+    catalog: section === 'sales' ? await readCatalog(tx) : undefined,
+    sales:
+      actor.owner && (section === 'home' || section === 'sales')
+        ? await tx.salesSettings.findFirstOrThrow({
+            select: { mode: true, revision: true },
+          })
+        : undefined,
   };
   const payload = consoleResult.parse(JSON.parse(JSON.stringify(result)));
   const people = await visiblePeople(

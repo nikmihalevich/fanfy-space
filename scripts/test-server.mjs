@@ -87,7 +87,21 @@ try {
       ],
       { ...environment, FNF_STUDIO_BROWSER: '1' },
     );
-  } else for (const suite of suites) integration(suite);
+  } else
+    for (const suite of suites) {
+      if (!suite.endsWith('auth-browser.test.mjs')) {
+        integration(suite);
+        continue;
+      }
+      // У каждой группы свой процесс Next.js и прежний лимит времени.
+      // Обратный фильтр включает и новые сценарии без явного перечисления.
+      const authoring = '^(продолжение |авторский путь )';
+      for (const filter of ['--test-skip-pattern', '--test-name-pattern'])
+        run(
+          ['--test', '--test-concurrency=1', `${filter}=${authoring}`, suite],
+          environment,
+        );
+    }
   run([maintenance, 'check'], environment);
 } finally {
   // Только уникальный одноразовый проект с tmpfs; dev-том здесь не используется.

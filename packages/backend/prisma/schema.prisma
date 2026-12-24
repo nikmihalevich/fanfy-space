@@ -27,6 +27,8 @@ model Account {
   creationDraft           CreationDraft?
   operations              GenerationOperation[]
   ledger                  ChapterLedger[]
+  salesOrders             SalesOrder[]
+  offerUses               SalesUse[]
   stories                 Story[]
   access                  AccountAccess?
   actions                 AdminAction[]
@@ -58,11 +60,100 @@ model OAuthAttempt {
 }
 
 model AccountAccess {
-  aiTester Boolean @default(false)
-  canReveal Boolean @default(false)
-  accountId String  @id @db.Uuid
-  role      String  @default("user")
-  account   Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  salesTester Boolean @default(false)
+  aiTester    Boolean @default(false)
+  canReveal   Boolean @default(false)
+  accountId   String  @id @db.Uuid
+  role        String  @default("user")
+  account     Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+}
+
+model SalesSettings {
+  id       String @id @db.Uuid
+  mode     String @default("off")
+  revision Int    @default(1)
+}
+
+model SalesCurrency {
+  code      String       @id
+  precision Int
+  enabled   Boolean
+  preferred Boolean
+  regions   String[]
+  position  Int
+  prices    SalesPrice[]
+}
+
+model SalesPackage {
+  id          String       @id @default(uuid()) @db.Uuid
+  chapters    Int
+  titles      Json
+  status      String
+  recommended Boolean
+  position    Int
+  image       Bytes?
+  prices      SalesPrice[]
+  orders      SalesOrder[]
+}
+
+model SalesPrice {
+  packageId String        @db.Uuid
+  package   SalesPackage  @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  currency  String
+  unit      SalesCurrency @relation(fields: [currency], references: [code], onDelete: Restrict)
+  amount    BigInt
+
+  @@id([packageId, currency])
+}
+
+model SalesOffer {
+  id       String @id @default(uuid()) @db.Uuid
+  code     String? @unique
+  revision Int
+  rules    Json
+  uses     SalesUse[]
+}
+
+model SalesUse {
+  id         String @id @default(uuid()) @db.Uuid
+  accountId  String @db.Uuid
+  account    Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  offerId    String @db.Uuid
+  offer      SalesOffer @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  orderId    String? @db.Uuid
+  order      SalesOrder? @relation(fields: [orderId,accountId], references: [id,accountId], onDelete: Restrict)
+  requestKey String? @db.Uuid
+  revision   Int
+  rules      Json
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([accountId,requestKey])
+  @@unique([offerId,orderId])
+}
+
+model SalesOrder {
+  testRequest Json?
+  uses SalesUse[]
+  @@unique([id,accountId])
+  id         String       @id @default(uuid()) @db.Uuid
+  accountId  String       @db.Uuid
+  account    Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  requestKey String       @db.Uuid
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+  status     String       @default("pending")
+  settledAt  DateTime?    @db.Timestamptz(3)
+  packageId  String       @db.Uuid
+  package    SalesPackage @relation(fields: [packageId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  title      String?
+  chapters   Int
+  bonus      Int          @default(0)
+  currency   String
+  precision  Int
+  price      BigInt
+  discount   BigInt       @default(0)
+
+  @@unique([accountId, requestKey])
+  @@index([accountId, status, createdAt], map: "sales_account_status")
 }
 
 model AdminAction {

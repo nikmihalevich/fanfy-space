@@ -1,0 +1,82 @@
+export const historyCopy = {
+  loading: [
+    'Загружаем заказы…',
+    'Loading orders…',
+    'Cargando pedidos…',
+    'Carregando pedidos…',
+  ],
+  guest: [
+    'Войди через профиль, чтобы увидеть свои заказы.',
+    'Sign in through your profile to view orders.',
+    'Inicia sesión desde tu perfil para ver tus pedidos.',
+    'Entre pelo perfil para ver seus pedidos.',
+  ],
+  failed: [
+    'Не удалось загрузить заказы.',
+    'Could not load orders.',
+    'No se pudieron cargar los pedidos.',
+    'Não foi possível carregar os pedidos.',
+  ],
+  empty: [
+    'Заказов пока нет',
+    'No orders yet',
+    'Aún no hay pedidos',
+    'Ainda não há pedidos',
+  ],
+  balance: [
+    'Доступно глав: {n}',
+    'Available chapters: {n}',
+    'Capítulos disponibles: {n}',
+    'Capítulos disponíveis: {n}',
+  ],
+  privacy: [
+    'Приватные истории доступны',
+    'Private stories available',
+    'Historias privadas disponibles',
+    'Histórias privadas disponíveis',
+  ],
+  chapters: [
+    'Глав в пакете: {n}',
+    'Chapters in pack: {n}',
+    'Capítulos del paquete: {n}',
+    'Capítulos no pacote: {n}',
+  ],
+  credited: [
+    'Начислено глав: {n}',
+    'Chapters credited: {n}',
+    'Capítulos añadidos: {n}',
+    'Capítulos adicionados: {n}',
+  ],
+  expected: [
+    'После оплаты: {n}',
+    'After payment: {n}',
+    'Tras el pago: {n}',
+    'Após o pagamento: {n}',
+  ],
+  none: [
+    'Главы не начислены',
+    'No chapters credited',
+    'No se añadieron capítulos',
+    'Nenhum capítulo adicionado',
+  ],
+  amount: [
+    'Сумма заказа',
+    'Order total',
+    'Importe del pedido',
+    'Total do pedido',
+  ],
+  number: [
+    'Номер заказа',
+    'Order number',
+    'Número de pedido',
+    'Número do pedido',
+  ],
+  settled: [
+    'Дата завершения',
+    'Completed on',
+    'Fecha de finalización',
+    'Data de conclusão',
+  ],
+  older: ['Более ранние', 'Older orders', 'Anteriores', 'Anteriores'],
+  newer: ['Более новые', 'Newer orders', 'Más recientes', 'Mais recentes'],
+} as const;

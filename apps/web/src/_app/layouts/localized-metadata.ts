@@ -12,6 +12,8 @@ export function localizedMetadata(
     | 'home'
     | 'library'
     | 'myStories'
+    | 'buy'
+    | 'purchases'
     | 'create'
     | 'reader'
     | 'preview'

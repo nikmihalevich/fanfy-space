@@ -1,5 +1,67 @@
 import type { Catalog } from '@/shared/lib/i18n';
 export const consoleCopy = {
+  saveOffer: [
+    'Сохранить предложение',
+    'Save offer',
+    'Guardar oferta',
+    'Salvar oferta',
+  ],
+  sales: ['Продажи', 'Sales', 'Ventas', 'Vendas'],
+  orders: ['Заказы', 'Orders', 'Pedidos', 'Pedidos'],
+  revenue: [
+    'Аналитика продаж',
+    'Sales analytics',
+    'Análisis de ventas',
+    'Análise de vendas',
+  ],
+  saveCurrencies: [
+    'Сохранить валюты',
+    'Save currencies',
+    'Guardar monedas',
+    'Salvar moedas',
+  ],
+  savePackage: [
+    'Сохранить пакет',
+    'Save package',
+    'Guardar paquete',
+    'Salvar pacote',
+  ],
+  staleSales: [
+    'Каталог изменился. Обновите страницу и проверьте данные перед сохранением.',
+    'Refresh the catalog.',
+    'Actualiza el catálogo.',
+    'Atualize o catálogo.',
+  ],
+  salesMode: [
+    'Изменить доступ к продажам',
+    'Change sales access',
+    'Cambiar acceso a ventas',
+    'Alterar acesso às vendas',
+  ],
+  salesHint: [
+    'Изменится аудитория витрины. Оплата пока не подключена.',
+    'Changes the storefront audience. Payments are not connected yet.',
+    'Cambia el público de la tienda. Los pagos aún no están disponibles.',
+    'Altera o público da loja. Os pagamentos ainda não estão disponíveis.',
+  ],
+  grantSales: [
+    'Добавить в тестирование продаж',
+    'Add sales tester',
+    'Añadir a pruebas de ventas',
+    'Adicionar aos testes de vendas',
+  ],
+  revokeSales: [
+    'Исключить из тестирования продаж',
+    'Remove sales tester',
+    'Quitar de pruebas de ventas',
+    'Remover dos testes de vendas',
+  ],
+  salesGroupHint: [
+    'Группа влияет только на доступ к витрине в режиме «Тестирование». Баланс и доступ к ИИ не изменятся.',
+    'The group only affects storefront testing. Balance and AI access stay unchanged.',
+    'El grupo solo afecta a las pruebas de la tienda. No cambia el saldo ni el acceso a la IA.',
+    'O grupo afeta apenas os testes da loja. O saldo e o acesso à IA não mudam.',
+  ],
   grantAi: [
     'Добавить в группу',
     'Add to group',

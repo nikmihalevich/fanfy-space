@@ -13,6 +13,9 @@ import { Shell } from './shell';
 import { PeopleContext } from './person';
 import { Records } from './records';
 import { Overview } from './overview';
+import { SalesAccess } from './sales-access';
+import { Sales } from './sales/sales';
+import { Orders, Revenue } from './sales/reports';
 import { Recommendations } from './recommendations';
 import { Monitor } from './monitor';
 import { Studio } from './ai/studio';
@@ -178,6 +181,16 @@ function Workspace({
                 access={{ actor: data.actor, csrf, clear }}
                 pending={data.pending}
               />
+            ) : section === 'orders' ? (
+              <Orders {...context} />
+            ) : section === 'revenue' && data.revenue ? (
+              <Revenue report={data.revenue} query={query} />
+            ) : section === 'sales' && data.catalog && data.sales ? (
+              <Sales
+                context={context}
+                catalog={data.catalog}
+                revision={data.sales.revision}
+              />
             ) : data.overview ? (
               <>
                 {!!data.recommendations?.length && (
@@ -191,6 +204,9 @@ function Workspace({
                   query={query}
                   pending={data.pending}
                 />
+                {data.sales && (
+                  <SalesAccess key={data.sales.revision} context={context} />
+                )}
               </>
             ) : inStudio(section) ? (
               <Studio {...context} refresh={refresh} />

@@ -12,7 +12,11 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 
 type Tx = Prisma.TransactionClient;
-type Command = Exclude<ConsoleChange, { id: string }>;
+type Command = Exclude<
+  ConsoleChange,
+  | { id: string }
+  | { action: 'salesMode' | 'savePackage' | 'saveCurrencies' | 'saveOffer' }
+>;
 type Snapshot = {
   revision: number;
   createdAt: Date;

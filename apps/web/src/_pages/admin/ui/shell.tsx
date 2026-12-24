@@ -8,6 +8,9 @@ import {
   Users,
   BookOpen,
   Tags,
+  ShoppingBag,
+  ReceiptText,
+  ChartColumn,
   Sparkles,
   Boxes,
   History,
@@ -37,6 +40,9 @@ const icons = [
   Users,
   BookOpen,
   Tags,
+  ShoppingBag,
+  ReceiptText,
+  ChartColumn,
   Sparkles,
   Boxes,
   History,
@@ -88,12 +94,14 @@ export function Shell({
     return (
       <nav className="flex min-h-full flex-col gap-1">
         {sections.map((key, i) => {
+          if ((key === 'sales' || key === 'revenue') && !data.actorOwner)
+            return null;
           if (inStudio(key) && key !== 'providers') return null;
           const Icon = icons[i],
             group =
               i === 1
                 ? 'platform'
-                : i === 4
+                : key === 'generations'
                   ? 'ai'
                   : key === 'audit'
                     ? 'system'
@@ -397,6 +405,7 @@ function Palette({ clear, close }: { clear: () => void; close: () => void }) {
           <p className="text-sm text-muted-foreground">{t('privateLookup')}</p>
         )}
         {sections
+          .filter((k) => owner || (k !== 'sales' && k !== 'revenue'))
           .filter((k) => t(k).toLowerCase().includes(q.toLowerCase()))
           .map((k) => (
             <AdminLink

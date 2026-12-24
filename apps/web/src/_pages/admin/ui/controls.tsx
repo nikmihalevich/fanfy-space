@@ -100,6 +100,9 @@ const hints: Partial<Record<string, Parameters<typeof t>[0]>> = {
   demote: 'demoteHint',
   grantReveal: 'grantHint',
   grantAi: 'aiGroupHint',
+  grantSales: 'salesGroupHint',
+  revokeSales: 'salesGroupHint',
+  salesMode: 'salesHint',
   revokeAi: 'aiGroupHint',
   revokeReveal: 'revokeHint',
   preview: 'unavailable',
@@ -123,7 +126,7 @@ export function Action({
     [keepBooks, setKeepBooks] = useState<boolean>(),
     [confirmation, setConfirmation] = useState(''),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState<'staleAccount' | 'invalid'>(),
+    [error, setError] = useState<'staleAccount' | 'staleSales' | 'invalid'>(),
     [preview, setPreview] = useState('');
   const [requestKey, key] = useState('');
   const [frozen, setFrozen] = useState({
@@ -175,12 +178,16 @@ export function Action({
       if (denied(e)) context.clear();
       else
         setError(
-          subject &&
-            !subject.accountId &&
+          context.query.section === 'sales' &&
             e instanceof AuthoringRequestError &&
             e.status === 409
-            ? 'staleAccount'
-            : 'invalid',
+            ? 'staleSales'
+            : subject &&
+                !subject.accountId &&
+                e instanceof AuthoringRequestError &&
+                e.status === 409
+              ? 'staleAccount'
+              : 'invalid',
         );
     } finally {
       setBusy(false);
@@ -337,7 +344,8 @@ export function Action({
                     !!stale ||
                     !command.success ||
                     (adjusting && !validAmount) ||
-                    error === 'staleAccount'
+                    error === 'staleAccount' ||
+                    error === 'staleSales'
                   }
                   loading={busy}
                   onClick={save}

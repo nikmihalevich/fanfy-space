@@ -1,4 +1,43 @@
 import { z } from 'zod';
+import {
+  purchaseHistory,
+  storeResult,
+  testPayment,
+  paymentResult,
+  salesAccess,
+  salesOrder,
+  supportOrder,
+  orderId,
+  quoteRequest,
+  quoteResult,
+  redeemRequest,
+  redeemResult,
+} from './sales.js';
+export {
+  purchaseHistory,
+  testPayment,
+  paymentResult,
+  checkoutRequest,
+  type TestPayment,
+  type OrderReceipt,
+  storeResult,
+  type StoreResult,
+  salesAccess,
+  salesOrder,
+  supportOrder,
+  orderId,
+  salesMode,
+  salesOffer,
+  type SalesOffer,
+  quoteRequest,
+  redeemRequest,
+  quoteResult,
+  redeemResult,
+  salesCatalog,
+  salesCurrencies,
+  salesPackage,
+  type SalesCatalog,
+} from './sales.js';
 export * from './limits.js';
 import { studioCommand } from './studio.js';
 export {
@@ -121,7 +160,7 @@ export type AdminCommand = z.infer<typeof adminCommandSchema>;
 export type MergePreview = z.infer<typeof previewSchema>;
 export type MergeImpact = z.infer<typeof impactSchema>;
 
-export function adminOpenApiPaths() {
+export function adminOpenApiPaths(simulation = false) {
   const json = (schema: z.ZodType) => ({
     'application/json': {
       schema: z.toJSONSchema(schema, { target: 'openapi-3.0', io: 'input' }),
@@ -150,7 +189,61 @@ export function adminOpenApiPaths() {
       422: { description: 'Некорректные данные' },
     },
   });
+  const order = (schema: z.ZodType) => ({
+    ...operation(schema),
+    parameters: [
+      {
+        name: 'id',
+        in: 'path',
+        required: true,
+        schema: z.toJSONSchema(orderId, { target: 'openapi-3.0', io: 'input' }),
+      },
+    ],
+    responses: {
+      ...operation(schema).responses,
+      404: { description: 'Заказ не найден' },
+    },
+  });
   return {
+    ...(simulation
+      ? {
+          '/api/sales/test-payment': {
+            post: operation(paymentResult, testPayment),
+          },
+        }
+      : {}),
+    '/api/sales/store': {
+      get: {
+        ...operation(storeResult),
+        security: [{}, { sessionCookie: [] }],
+        parameters: [
+          {
+            name: 'preference',
+            in: 'query',
+            schema: { type: 'string', pattern: '^[A-Z]{2,3}$' },
+          },
+        ],
+      },
+    },
+    '/api/sales/quote': { post: operation(quoteResult, quoteRequest) },
+    '/api/sales/redeem': { post: operation(redeemResult, redeemRequest) },
+    '/api/sales/access': {
+      get: { ...operation(salesAccess), security: [{}, { sessionCookie: [] }] },
+    },
+    '/api/me/orders': {
+      get: {
+        ...operation(purchaseHistory),
+        parameters: [
+          {
+            name: 'cursor',
+            in: 'query',
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+      },
+    },
+    '/api/me/orders/{id}': { get: order(salesOrder) },
+    '/api/admin/orders/{id}': { get: order(supportOrder) },
     '/api/admin/query': { post: operation(consoleResult, consoleQuery) },
     '/api/admin/reveal': { post: operation(revealResult, revealRequest) },
     '/api/admin/change': {

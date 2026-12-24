@@ -5,6 +5,9 @@ export const sections = [
   'users',
   'books',
   'dictionary',
+  'sales',
+  'orders',
+  'revenue',
   'generations',
   'providers',
   'audit',
@@ -62,6 +65,8 @@ export function route(path: string, search: string) {
           'low',
           'high',
           'currency',
+          'orderStatus',
+          'unit',
         ].includes(key),
     ),
   );
