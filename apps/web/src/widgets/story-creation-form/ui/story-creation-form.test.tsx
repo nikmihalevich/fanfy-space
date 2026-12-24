@@ -76,14 +76,14 @@ test('запуск требует сохранённого черновика и
   );
   expect(start()).toBeDisabled();
   expect(
-    screen.getByRole('status', { name: 'Сохранение формы' }),
-  ).toHaveTextContent('Автосохранение включено');
+    screen.getByRole('status', { name: 'Сохранение черновика' }),
+  ).toHaveTextContent('Изменения сохраняются автоматически');
   rerender(<StoryCreationForm {...props} />);
   await userEvent.click(start());
   expect(props.onSubmit).toHaveBeenCalledTimes(1);
 });
 
-test('после ошибки можно повторить сохранение, при конфликте — загрузить серверную версию', async () => {
+test('после ошибки можно повторить сохранение, при конфликте — открыть сохранённую версию', async () => {
   const props = formProps();
   const { rerender } = render(
     <StoryCreationForm
@@ -106,13 +106,13 @@ test('после ошибки можно повторить сохранение
     screen.queryByRole('button', { name: 'Повторить сохранение' }),
   ).toBeNull();
   await userEvent.click(
-    screen.getByRole('button', { name: 'Загрузить серверную версию' }),
+    screen.getByRole('button', { name: 'Открыть сохранённую версию' }),
   );
   expect(props.draft.loadServer).toHaveBeenCalledOnce();
   expect(props.onSubmit).not.toHaveBeenCalled();
 });
 
-test('при неизвестном исходе доступна только ручная проверка прежнего запуска', async () => {
+test('при неизвестном исходе объясняем стоимость и последствия повтора', async () => {
   const props = formProps();
   render(
     <StoryCreationForm
@@ -123,13 +123,16 @@ test('при неизвестном исходе доступна только �
   );
   expect(start()).toBeDisabled();
   expect(
-    screen.getByRole('button', { name: 'Применить локальную копию' }),
+    screen.getByRole('button', { name: 'Восстановить черновик' }),
   ).toBeDisabled();
   expect(props.onSubmit).not.toHaveBeenCalled();
   await userEvent.click(
-    screen.getByRole('button', { name: 'Проверить прежнее действие' }),
+    screen.getByRole('button', { name: 'Повторить запрос за 1 главу' }),
   );
   expect(props.onSubmit).toHaveBeenCalledOnce();
+  expect(screen.getByText(/Повторим тот же запрос/)).toHaveTextContent(
+    'Если нет, начнём создавать первую главу',
+  );
 });
 
 test('после неудачной генерации локальная копия применяется только по выбору автора', async () => {
@@ -142,8 +145,11 @@ test('после неудачной генерации локальная коп
   );
   expect(screen.getByText(/Первая глава не создана/)).toBeVisible();
   expect(props.notices.restoreBackup).not.toHaveBeenCalled();
+  expect(
+    screen.getByText(/На этом устройстве есть другой черновик/),
+  ).toHaveTextContent('заменит данные в форме');
   await userEvent.click(
-    screen.getByRole('button', { name: 'Применить локальную копию' }),
+    screen.getByRole('button', { name: 'Восстановить черновик' }),
   );
   expect(props.notices.restoreBackup).toHaveBeenCalledOnce();
   expect(props.onSubmit).not.toHaveBeenCalled();

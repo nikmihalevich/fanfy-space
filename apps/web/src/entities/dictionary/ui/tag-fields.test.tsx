@@ -30,7 +30,7 @@ test('изменение предложенной метки требует но
     );
   }
   render(<Form />);
-  const field = screen.getByLabelText('Тег 2');
+  const field = screen.getByLabelText('Метка 2');
   await user.type(field, ' моря');
   expect(changes).toHaveBeenLastCalledWith([
     { text: 'Детектив', choice: { entryId: id } },
@@ -38,7 +38,7 @@ test('изменение предложенной метки требует но
   ]);
   await screen.findByText('Совпадений нет');
   await user.click(screen.getByRole('button', { name: 'Предложить метку' }));
-  await user.click(screen.getByRole('button', { name: 'Убрать тег 1' }));
+  await user.click(screen.getByRole('button', { name: 'Убрать метку 1' }));
   expect(changes).toHaveBeenLastCalledWith([
     { text: 'Загадка моря', choice: { propose: true } },
   ]);

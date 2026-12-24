@@ -206,7 +206,7 @@ test('продолжение: проверка находит принятый �
   await page
     .getByRole('button', { name: 'Продолжить историю', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Проверить прежний запрос' }).click();
+  await page.getByRole('button', { name: 'Проверить статус' }).click();
   await expect(
     page.getByText('Создаётся глава 2', { exact: true }),
   ).toBeVisible();
@@ -222,12 +222,12 @@ test('продолжение: неизвестный старт сверяетс
     .getByRole('button', { name: 'Продолжить историю', exact: true })
     .click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    'Ответ не получен. Проверь запуск бесплатно.',
+    'Не удалось узнать, началось ли создание главы. Проверить статус можно бесплатно.',
   );
   await expect(page.getByLabel('Что произойдёт дальше?')).toBeDisabled();
   expect(api.starts).toHaveLength(1);
   await page
-    .getByRole('button', { name: 'Повторить запуск за 1 главу' })
+    .getByRole('button', { name: 'Повторить запрос за 1 главу' })
     .click();
   await expect(
     page.getByText('Создаётся глава 2', { exact: true }),
@@ -277,10 +277,10 @@ test('продолжение: потерянное подтверждение а
     'Новая сохранённая версия',
   );
   await expect(
-    page.getByRole('button', { name: 'Проверить сохранение' }),
+    page.getByRole('button', { name: 'Повторить сохранение' }),
   ).toBeVisible();
   expect(api.saves).toHaveLength(1);
-  await page.getByRole('button', { name: 'Проверить сохранение' }).click();
+  await page.getByRole('button', { name: 'Повторить сохранение' }).click();
   await expect(page.locator('#continuation-save')).toHaveText('Сохранено');
   expect(api.saves).toHaveLength(2);
   expect(api.saves[0]).toEqual(api.saves[1]);

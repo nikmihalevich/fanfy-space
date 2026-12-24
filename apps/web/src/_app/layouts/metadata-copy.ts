@@ -21,13 +21,13 @@ export const metadataCopy = {
     `Ler fanfics — ${appName}`,
   ],
   libraryDescription: [
-    `Публичная библиотека ${appName}: находите истории по фандомам, меткам и языкам и читайте главы онлайн.`,
+    `Библиотека ${appName}: выбирай истории по фандомам, меткам и языкам и читай главы онлайн.`,
     `The ${appName} public library: discover stories by fandom, tags and language, and read chapters online.`,
     `La biblioteca pública de ${appName}: descubre historias por fandom, etiquetas e idioma y lee capítulos en línea.`,
     `A biblioteca pública do ${appName}: encontre histórias por fandom, tags e idioma e leia capítulos online.`,
   ],
   homeDescription: [
-    `Читайте публичные истории в библиотеке ${appName} и знакомьтесь с возможностями создания собственных сюжетов.`,
+    `Читай истории в библиотеке ${appName} и узнай, как создать свою.`,
     `Read public stories in the ${appName} library and explore the possibilities for creating your own narratives.`,
     `Lee historias públicas en la biblioteca de ${appName} y descubre las posibilidades de crear tus propias tramas.`,
     `Leia histórias públicas na biblioteca do ${appName} e conheça as possibilidades de criar suas próprias tramas.`,

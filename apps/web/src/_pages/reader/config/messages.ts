@@ -14,7 +14,7 @@ export const readerCopy = {
     'História indisponível',
   ],
   unavailableHint: [
-    'Она не существует или недоступна для текущей сессии. Личные истории доступны только владельцу.',
+    'Такой истории нет или у тебя нет к ней доступа. Личные истории может читать только автор.',
     'It does not exist or is unavailable to this session. Private stories are only available to their owner.',
     'No existe o no está disponible para esta sesión. Las historias privadas solo están disponibles para su propietario.',
     'Ela não existe ou está indisponível para esta sessão. Histórias privadas só estão disponíveis para o proprietário.',

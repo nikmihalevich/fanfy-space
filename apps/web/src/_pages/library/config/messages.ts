@@ -3,7 +3,7 @@ import type { Catalog } from '@/shared/lib/i18n';
 export const libraryCopy = {
   title: ['Читать фанфики', 'Read fanfiction', 'Leer fanfics', 'Ler fanfics'],
   hint: [
-    'Публичные истории — найдите свой мир по названию, фандому или тегу.',
+    'Найди историю по названию, фандому или метке.',
     'Public stories — find your world by title, fandom or tag.',
     'Historias públicas: encuentra tu mundo por título, fandom o etiqueta.',
     'Histórias públicas: encontre seu mundo por título, fandom ou tag.',
@@ -55,7 +55,7 @@ export const libraryCopy = {
     'Limpar busca',
   ],
   placeholder: [
-    'Название, фандом или тег',
+    'Название, фандом или метка',
     'Title, fandom or tag',
     'Título, fandom o etiqueta',
     'Título, fandom ou tag',
@@ -79,7 +79,7 @@ export const libraryCopy = {
     'Todos los idiomas',
     'Todos os idiomas',
   ],
-  tag: ['Тег', 'Tag', 'Etiqueta', 'Tag'],
+  tag: ['Метка', 'Tag', 'Etiqueta', 'Tag'],
   allTags: ['Все метки', 'All tags', 'Todas las etiquetas', 'Todas as tags'],
   reset: [
     'Сбросить фильтры',
@@ -88,7 +88,7 @@ export const libraryCopy = {
     'Redefinir filtros',
   ],
   loading: [
-    'Загружаем каталог…',
+    'Загружаем библиотеку…',
     'Loading library…',
     'Cargando biblioteca…',
     'Carregando biblioteca…',

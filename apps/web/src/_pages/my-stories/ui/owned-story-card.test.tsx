@@ -73,9 +73,9 @@ test('ограничивает превью тегов и не интерпре�
     />,
   );
   expect(screen.getByRole('link', { name: title })).toBeInTheDocument();
-  const tags = screen.getByRole('list', { name: 'Теги истории' });
+  const tags = screen.getByRole('list', { name: 'Метки истории' });
   expect(within(tags).getAllByRole('listitem')).toHaveLength(4);
-  expect(within(tags).getByLabelText('Ещё тегов: 1')).toHaveTextContent('+1');
+  expect(within(tags).getByLabelText('Ещё метки: 1')).toHaveTextContent('+1');
   expect(within(tags).queryByText('ночь')).toBeNull();
   expect(document.querySelector('script')).toBeNull();
 });

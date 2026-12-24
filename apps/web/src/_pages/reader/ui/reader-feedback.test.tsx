@@ -21,7 +21,9 @@ test('недоступная история не раскрывает причи
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
     'История недоступна',
   );
-  expect(screen.getByText(/не существует или недоступна/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/Такой истории нет или у тебя нет к ней доступа/),
+  ).toBeInTheDocument();
   expect(screen.queryByRole('button')).toBeNull();
   expect(retry).not.toHaveBeenCalled();
 });

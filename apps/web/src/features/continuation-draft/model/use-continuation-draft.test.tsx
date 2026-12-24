@@ -219,7 +219,13 @@ describe('черновик продолжения', () => {
     request.mockResolvedValueOnce(operation);
     const second = setup();
     expect(second.result.current.pendingStart).toEqual(pending);
-    await act(() => second.result.current.start());
+    await act(async () => {
+      await Promise.all([
+        second.result.current.start(),
+        second.result.current.start(),
+      ]);
+    });
+    expect(request).toHaveBeenCalledTimes(2);
     expect(request.mock.calls[1]?.[2].key).toBe(pending?.key);
     expect(request.mock.calls[1]?.[2].body).toEqual(pending?.body);
     expect(second.started).toHaveBeenCalledTimes(1);

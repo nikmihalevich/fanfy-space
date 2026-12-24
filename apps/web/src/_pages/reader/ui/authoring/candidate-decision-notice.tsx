@@ -30,7 +30,11 @@ export function CandidateDecisionNotice({
       </p>
       {decision.status === 'uncertain' && (
         <Button variant="outline" onClick={() => void decision.decide()}>
-          {r('check')}
+          {r(
+            decision.pending?.choice === 'accept'
+              ? 'confirmNew'
+              : 'confirmCurrent',
+          )}
         </Button>
       )}
       {decision.status === 'conflict' && (

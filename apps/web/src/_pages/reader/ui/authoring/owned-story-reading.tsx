@@ -27,7 +27,7 @@ export function OwnedStoryReading(props: OwnedReaderProps) {
       headerExtra={
         <>
           {story.aiConsent?.processing && (
-            <span role="status">Подготовка памяти книги…</span>
+            <span role="status">{t('preparingStory')}</span>
           )}
           {story.aiConsent?.memoryFailed && (
             <p role="status">{t('memoryFailed')}</p>

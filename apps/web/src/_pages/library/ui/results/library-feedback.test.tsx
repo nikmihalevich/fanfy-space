@@ -6,7 +6,7 @@ import { LibraryEmpty, LibraryError, LibraryLoading } from './library-feedback';
 
 test('загрузка объявляется одним статусом, скелетоны не имитируют доступные действия', () => {
   render(<LibraryLoading />);
-  expect(screen.getByRole('status')).toHaveTextContent('Загружаем каталог…');
+  expect(screen.getByRole('status')).toHaveTextContent('Загружаем библиотеку…');
   expect(screen.getByRole('status').closest('section')).toHaveAttribute(
     'aria-busy',
     'true',

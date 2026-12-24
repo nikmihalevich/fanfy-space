@@ -39,13 +39,13 @@ export const creationCopy = {
     'Mundo e premissa',
   ],
   worldHint: [
-    'Опиши мир, героев и то, с чего начнётся история…',
+    'Где происходит действие? Кто герои и что меняет их жизнь?',
     'Describe the starting situation.',
     'Describe la situación inicial.',
     'Descreva a situação inicial.',
   ],
   premise: [
-    'О чём написать (обязательно)',
+    'С чего начнётся история? (обязательно)',
     'Story premise (required)',
     'Premisa (obligatoria)',
     'Premissa (obrigatória)',
@@ -70,7 +70,7 @@ export const creationCopy = {
     'Nome do personagem {number}',
   ],
   characterDescription: [
-    'Описание персонажа {number}',
+    'Расскажи о персонаже {number}',
     'Character {number} description',
     'Descripción del personaje {number}',
     'Descrição do personagem {number}',
@@ -87,7 +87,7 @@ export const creationCopy = {
     'Añadir personaje',
     'Adicionar personagem',
   ],
-  tags: ['Теги', 'Tags', 'Etiquetas', 'Tags'],
+  tags: ['Метки', 'Tags', 'Etiquetas', 'Tags'],
   tagsHint: [
     'Необязательно. Новые метки отправятся на рассмотрение после создания первой главы.',
     'Optional. New tags are submitted for review after the first chapter is created.',
@@ -95,7 +95,7 @@ export const creationCopy = {
     'Opcional. As novas tags serão enviadas para análise após a criação do primeiro capítulo.',
   ],
   tagsLimit: [
-    'До 20 тегов, каждый до 50 символов.',
+    'До 20 меток, каждая до 50 символов.',
     'Up to 20 tags, 50 characters each.',
     'Hasta 20 etiquetas de 50 caracteres.',
     'Até 20 tags de 50 caracteres.',

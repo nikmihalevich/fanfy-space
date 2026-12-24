@@ -32,12 +32,12 @@ export const dictionaryCopy = {
     'Elige una etiqueta o propón una nueva.',
     'Escolha uma tag ou sugira uma nova.',
   ],
-  tag: ['Тег {number}', 'Tag {number}', 'Etiqueta {number}', 'Tag {number}'],
+  tag: ['Метка {number}', 'Tag {number}', 'Etiqueta {number}', 'Tag {number}'],
   remove: [
-    'Убрать тег {number}',
+    'Убрать метку {number}',
     'Remove tag {number}',
     'Quitar etiqueta {number}',
     'Remover tag {number}',
   ],
-  add: ['Добавить тег', 'Add tag', 'Añadir etiqueta', 'Adicionar tag'],
+  add: ['Добавить метку', 'Add tag', 'Añadir etiqueta', 'Adicionar tag'],
 } satisfies Catalog;

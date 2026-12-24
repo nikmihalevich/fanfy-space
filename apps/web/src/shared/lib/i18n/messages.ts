@@ -59,7 +59,7 @@ export const commonCopy = {
     'Sin fandom',
     'Fandom não informado',
   ],
-  tags: ['Теги', 'Tags', 'Etiquetas', 'Tags'],
+  tags: ['Метки', 'Tags', 'Etiquetas', 'Tags'],
   fandom: ['Фандом', 'Fandom', 'Fandom', 'Fandom'],
   chapterCountLabel: [
     'Количество глав',
@@ -156,7 +156,7 @@ export const commonCopy = {
   loading: ['Загрузка…', 'Loading…', 'Cargando…', 'Carregando…'],
   loadingShort: ['Загрузка', 'Loading', 'Cargando', 'Carregando'],
   loadError: [
-    'Не удалось загрузить данные. Проверьте соединение и попробуйте ещё раз.',
+    'Не удалось загрузить данные. Проверь соединение и попробуй ещё раз.',
     'Could not load data. Check your connection and try again.',
     'No se pudieron cargar los datos. Revisa la conexión e inténtalo de nuevo.',
     'Não foi possível carregar os dados. Verifique a conexão e tente novamente.',

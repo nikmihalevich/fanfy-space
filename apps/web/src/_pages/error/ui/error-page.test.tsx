@@ -10,7 +10,7 @@ test('предлагает повторную загрузку без показ
   render(<ErrorPage retry={retry} />);
 
   expect(screen.getByRole('alert')).toHaveTextContent(
-    'Попробуйте загрузить её ещё раз',
+    'Попробуй загрузить её ещё раз',
   );
   expect(screen.getAllByRole('contentinfo')).toHaveLength(1);
   await user.click(screen.getByRole('button', { name: 'Попробовать снова' }));

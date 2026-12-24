@@ -1,12 +1,6 @@
 import type { Catalog } from '@/shared/lib/i18n';
 
 export const myStoriesCopy = {
-  previewHint: [
-    'Проверяем авторский путь без API: личный список → создание → главы → возвращение к истории.',
-    'Try the author flow without an API: my stories → create → chapters → resume.',
-    'Prueba el flujo sin API: mis historias → crear → capítulos → retomar.',
-    'Teste o fluxo sem API: minhas histórias → criar → capítulos → retomar.',
-  ],
   previewLink: [
     'Открыть демонстрацию «Моих историй»',
     'Open “My stories” demo',
@@ -32,25 +26,25 @@ export const myStoriesCopy = {
     'Atualizar lista',
   ],
   loading: [
-    'Загружаем ваши истории…',
+    'Загружаем твои истории…',
     'Loading your stories…',
     'Cargando tus historias…',
     'Carregando suas histórias…',
   ],
   empty: [
-    'Здесь пока нет историй',
+    'Здесь начнётся твоя первая история',
     'You have no saved stories yet',
     'Aún no tienes historias guardadas',
     'Você ainda não tem histórias salvas',
   ],
   emptyHint: [
-    'Здесь появятся книги с первой главой. Черновик сохранится в аккаунте.',
+    'Придумай завязку и добавь героев. Черновик сохранится в аккаунте, а после первой главы история появится в этом списке.',
     'Your book appears after its first chapter succeeds. Unfinished forms are saved in your account.',
     'Tu libro aparecerá tras crear el primer capítulo. Los formularios incompletos se guardan en tu cuenta.',
     'Seu livro aparece após o primeiro capítulo. Formulários incompletos são salvos na sua conta.',
   ],
   session: [
-    'Нужна действующая сессия',
+    'Войди, чтобы продолжить',
     'An active session is required',
     'Se necesita una sesión activa',
     'É necessária uma sessão ativa',
@@ -62,7 +56,7 @@ export const myStoriesCopy = {
     'Só sua conta pode acessar suas histórias. Entre novamente na mesma conta e verifique outra vez.',
   ],
   checkSession: [
-    'Проверить сессию',
+    'Проверить вход',
     'Check session',
     'Comprobar sesión',
     'Verificar sessão',
@@ -105,13 +99,13 @@ export const myStoriesCopy = {
     'O texto dos capítulos está indisponível.',
   ],
   tags: [
-    'Теги истории',
+    'Метки истории',
     'Story tags',
     'Etiquetas de la historia',
     'Tags da história',
   ],
   moreTags: [
-    'Ещё тегов: {count, number}',
+    'Ещё метки: {count, number}',
     '{count, plural, one {# more tag} other {# more tags}}',
     '{count, plural, one {# etiqueta más} other {# etiquetas más}}',
     '{count, plural, one {Mais # tag} other {Mais # tags}}',

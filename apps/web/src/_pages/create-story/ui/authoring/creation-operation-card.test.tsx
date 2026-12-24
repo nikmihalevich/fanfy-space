@@ -14,7 +14,7 @@ test('карточка возвращает в читалку и предлаг�
   };
   const { rerender } = render(<CreationOperationCard {...props} />);
   expect(
-    screen.getByRole('link', { name: 'Открыть в читалке' }),
+    screen.getByRole('link', { name: 'Посмотреть статус' }),
   ).toHaveAttribute('href', '/stories/creating?operation=op');
   expect(
     screen.queryByRole('button', { name: 'Начать другую историю' }),
@@ -24,6 +24,10 @@ test('карточка возвращает в читалку и предлаг�
       {...props}
       operation={{ id: 'op', status: 'succeeded' }}
     />,
+  );
+  expect(screen.getByRole('link', { name: 'Открыть историю' })).toHaveAttribute(
+    'href',
+    '/stories/creating?operation=op',
   );
   await userEvent.click(
     screen.getByRole('button', { name: 'Начать другую историю' }),

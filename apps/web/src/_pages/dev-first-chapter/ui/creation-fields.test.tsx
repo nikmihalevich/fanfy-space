@@ -42,22 +42,21 @@ test('поля используют согласованные лимиты, п�
     'maxlength',
     '200',
   );
-  expect(screen.getByLabelText('О чём написать (обязательно)')).toHaveAttribute(
-    'maxlength',
-    '10000',
-  );
+  expect(
+    screen.getByLabelText('С чего начнётся история? (обязательно)'),
+  ).toHaveAttribute('maxlength', '10000');
   await user.click(screen.getByRole('button', { name: 'Добавить персонажа' }));
   expect(screen.getByLabelText('Имя персонажа 1')).toHaveAttribute(
     'maxlength',
     '100',
   );
-  expect(screen.getByLabelText('Описание персонажа 1')).toHaveAttribute(
+  expect(screen.getByLabelText('Расскажи о персонаже 1')).toHaveAttribute(
     'maxlength',
     '2000',
   );
-  await user.click(screen.getByRole('button', { name: 'Добавить тег' }));
-  await user.type(screen.getByLabelText('Тег 1'), 'Море');
-  await user.click(screen.getByRole('button', { name: 'Добавить тег' }));
-  expect(screen.getByLabelText('Тег 1')).toHaveValue('Море');
-  expect(screen.getByLabelText('Тег 2')).toHaveAttribute('maxlength', '50');
+  await user.click(screen.getByRole('button', { name: 'Добавить метку' }));
+  await user.type(screen.getByLabelText('Метка 1'), 'Море');
+  await user.click(screen.getByRole('button', { name: 'Добавить метку' }));
+  expect(screen.getByLabelText('Метка 1')).toHaveValue('Море');
+  expect(screen.getByLabelText('Метка 2')).toHaveAttribute('maxlength', '50');
 });
