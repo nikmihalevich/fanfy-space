@@ -3261,6 +3261,16 @@ test('AI: версии, песочница, согласие, резерв па�
     const before = mock.calls.length;
     const unknown = await send({ type: 'run', model, test });
     const row = await wait(unknown, 'unknown');
+    assert.equal(row.result, mock.content);
+    assert.equal(row.error, 'AI_TRUNCATED');
+    const partial = (await query('testing', { aiTests: [unknown] })).studio
+      .calls[0];
+    assert.equal(partial.result, mock.content);
+    assert.equal(partial.finish, 'length');
+    assert.equal(
+      await db.aiWork.count({ where: { id: `test:${unknown}` } }),
+      0,
+    );
     mock.noCost = false;
     mock.finish = 'stop';
     assert.equal(row.actual, null);

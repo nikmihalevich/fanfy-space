@@ -13,6 +13,7 @@ import { Shell } from './shell';
 import { PeopleContext } from './person';
 import { Records } from './records';
 import { Overview } from './overview';
+import { Recommendations } from './recommendations';
 import { Monitor } from './monitor';
 import { Studio } from './ai/studio';
 import { Feedback } from './loading';
@@ -178,11 +179,19 @@ function Workspace({
                 pending={data.pending}
               />
             ) : data.overview ? (
-              <Overview
-                data={data.overview}
-                query={query}
-                pending={data.pending}
-              />
+              <>
+                {!!data.recommendations?.length && (
+                  <Recommendations
+                    actor={data.actor}
+                    items={data.recommendations}
+                  />
+                )}
+                <Overview
+                  data={data.overview}
+                  query={query}
+                  pending={data.pending}
+                />
+              </>
             ) : inStudio(section) ? (
               <Studio {...context} refresh={refresh} />
             ) : section === 'monitor' ? (

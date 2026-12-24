@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { aiAudience, studioState } from './studio.js';
+import { notice } from './limits.js';
 import { configuration, prompt, scenario } from './prompts.js';
 
 const uuid = z.uuid().toLowerCase();
@@ -415,6 +416,7 @@ const resultSchema = z.strictObject({
     .optional(),
   studio: studioState.optional(),
   aiWarnings: z.array(z.string()).optional(),
+  recommendations: z.array(notice).optional(),
   aiStatus: z.array(z.string()).optional(),
   recentActivity: z.array(row).max(3).optional(),
   worker: z

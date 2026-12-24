@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { AnswerLimit } from './answer-limit';
 import {
   BookOpen,
   Brain,
   FilePenLine,
+  Info,
   ListPlus,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -10,6 +12,7 @@ import {
   assemble,
   memoryInput,
   configuration,
+  initialLimit,
   parameters,
   sections,
   starters,
@@ -20,6 +23,13 @@ import {
 } from '@fanfy/api-contracts/admin';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@/shared/ui/popover';
 import { Dialog } from '@/shared/ui/dialog';
 import { AdminDrawer, DrawerBody, DrawerActions } from '../admin-drawer';
 import { Select } from '@/shared/ui/select';
@@ -31,6 +41,8 @@ import {
   providers,
   status,
   estimate,
+  reserveCost,
+  budgetIssue,
   type Workspace,
   type Model,
 } from '../../model/studio';
@@ -85,32 +97,104 @@ export function Settings({
   const { scenario: s, config: c } = x,
     m = w.studio.models.find((v) => v.id === c.model),
     book = w.studio.books?.find((b) => b.scenario === s);
-  const change = (patch: Partial<Configuration>) =>
-    set({ ...x, config: { ...c, ...patch } });
+  const change = (patch: Partial<Configuration>) => {
+    const config = { ...c, ...patch };
+    if (
+      config.autoTokens &&
+      s !== 'memory' &&
+      (patch.maxWords !== undefined ||
+        patch.minWords !== undefined ||
+        patch.options)
+    )
+      config.maxTokens = initialLimit(config.maxWords);
+    set({ ...x, config });
+  };
   const memory = s === 'memory',
     prior = s !== 'first_chapter';
+  const creativityId = useId();
   const option = (k: keyof typeof parameters) => {
     const [min, max] = parameters[k];
+    const input = (
+      <Input
+        id={k === 'temperature' ? creativityId : undefined}
+        type="number"
+        disabled={!m?.features.includes(k)}
+        placeholder={
+          m?.features.includes(k) ? 'По умолчанию' : 'Не поддерживается'
+        }
+        min={min}
+        max={max}
+        step={k === 'seed' || k === 'top_k' ? 1 : 0.01}
+        value={c.options[k] ?? ''}
+        onChange={(e) => {
+          const options = { ...c.options };
+          if (e.target.value) options[k] = Number(e.target.value);
+          else delete options[k];
+          change({ options });
+        }}
+      />
+    );
+    if (k === 'temperature')
+      return (
+        <div className="col-span-2 grid min-w-0 gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center">
+              <label htmlFor={creativityId}>Креативность текста</label>
+              <Popover>
+                <PopoverTrigger
+                  aria-label="Как работает креативность текста"
+                  render={
+                    <Button
+                      variant="ghost"
+                      className="size-8 p-0 text-muted-foreground"
+                    />
+                  }
+                >
+                  <Info aria-hidden size={16} />
+                </PopoverTrigger>
+                <PopoverContent align="center">
+                  <PopoverTitle className="font-medium">
+                    Температура
+                  </PopoverTitle>
+                  <PopoverDescription className="mt-1">
+                    Чем ниже значение, тем предсказуемее выбор слов. Чем выше,
+                    тем разнообразнее и неожиданнее могут быть ответы ИИ.
+                  </PopoverDescription>
+                </PopoverContent>
+              </Popover>
+            </div>
+            <div className={m?.features.includes(k) ? 'w-40' : 'w-48'}>
+              {input}
+            </div>
+          </div>
+          {m?.features.includes(k) && (
+            <div>
+              <Input
+                type="range"
+                aria-label="Креативность текста"
+                className="h-7 cursor-pointer border-0 bg-transparent px-0 accent-accent"
+                min={min}
+                max={max}
+                step={0.01}
+                value={c.options[k] ?? 1}
+                onChange={(e) =>
+                  change({
+                    options: { ...c.options, [k]: Number(e.target.value) },
+                  })
+                }
+              />
+              <div className="flex justify-between gap-1 text-xs text-muted-foreground">
+                <span>Предсказуемость</span>
+                <span>Креативность</span>
+              </div>
+            </div>
+          )}
+        </div>
+      );
     return (
       <label key={k} className="grid min-w-0 content-end gap-2">
         {features[k]} · {min}…{max}
-        <Input
-          type="number"
-          disabled={!m?.features.includes(k)}
-          placeholder={
-            m?.features.includes(k) ? 'По умолчанию' : 'Не поддерживается'
-          }
-          min={min}
-          max={max}
-          step={k === 'seed' || k === 'top_k' ? 1 : 0.01}
-          value={c.options[k] ?? ''}
-          onChange={(e) => {
-            const options = { ...c.options };
-            if (e.target.value) options[k] = Number(e.target.value);
-            else delete options[k];
-            change({ options });
-          }}
-        />
+        {input}
       </label>
     );
   };
@@ -129,7 +213,7 @@ export function Settings({
       {label}
       <Input
         type="number"
-        value={c[k]}
+        value={c[k] === 0 && (k === 'minWords' || k === 'maxWords') ? '' : c[k]}
         onChange={(e) => change({ [k]: Number(e.target.value) })}
       />
     </label>
@@ -191,33 +275,36 @@ export function Settings({
       >
         <summary className={disclosure}>
           Ответ · {!memory && `${c.minWords}–${c.maxWords} слов · `}
-          {c.maxTokens} ток. · t {c.options.temperature ?? 'авто'}
+          {c.autoTokens && !memory ? 'Авто · ' : ''}
+          {c.maxTokens.toLocaleString('ru-RU')} ток.
+          <span className="hidden whitespace-nowrap sm:inline">
+            {' '}
+            · t {c.options.temperature ?? 'авто'}
+          </span>
         </summary>
         <div className="grid grid-cols-2 gap-4">
           {!memory && (
             <>
               {number('minWords', 'Слов от')}
               {number('maxWords', 'Слов до')}
+              <div className="col-span-2">
+                <AnswerLimit
+                  w={w}
+                  x={x}
+                  m={m}
+                  change={change}
+                  sandbox={compact}
+                />
+              </div>
             </>
           )}
+          {memory && (
+            <div className="col-span-2">
+              {number('maxTokens', `Токены ответа · до ${m?.max ?? '—'}`)}
+            </div>
+          )}
           {option('temperature')}
-          {number('maxTokens', `Токены ответа · до ${m?.max ?? '—'}`)}
         </div>
-        {m?.features.includes('temperature') && (
-          <Input
-            type="range"
-            aria-label="Ползунок температуры"
-            min={0}
-            max={2}
-            step={0.01}
-            value={c.options.temperature ?? 1}
-            onChange={(e) =>
-              change({
-                options: { ...c.options, temperature: Number(e.target.value) },
-              })
-            }
-          />
-        )}
       </details>
       {memory && (
         <p>
@@ -332,6 +419,16 @@ function Configure({
     previous = b?.activations[1],
     m = w.studio.models.find((v) => v.id === x.config.model);
   const report = assemble(x, m);
+  const provider = w.studio.providers.find((p) => p.id === m?.provider);
+  const costWarning =
+    provider && m && s !== 'memory' && !m.blocked
+      ? budgetIssue(
+          provider,
+          reserveCost(m, provider, report.input, x.config.maxTokens),
+          '0',
+          false,
+        )
+      : '';
   async function save(activate: boolean) {
     if (activate) {
       const describe = (c: Configuration) => {
@@ -422,6 +519,11 @@ function Configure({
         </div>
         <div className="rounded-lg bg-muted p-4">
           <Cost w={w} x={x} pair />
+          {costWarning && (
+            <p className="mt-2 text-destructive" role="status">
+              Для примера: {costWarning} Проверьте бюджет перед активацией.
+            </p>
+          )}
         </div>
         {[...report.warnings, ...report.blocks].map((t) => (
           <p key={t}>{t}</p>
@@ -439,7 +541,12 @@ function Configure({
         </Button>
         <Button
           variant="outline"
-          disabled={w.busy || !configuration.safeParse(x.config).success}
+          disabled={
+            w.busy ||
+            !configuration.safeParse(x.config).success ||
+            (!!m &&
+              (x.config.maxTokens > m.max || x.config.maxTokens >= m.context))
+          }
           onClick={() => save(false)}
         >
           Сохранить черновик
@@ -447,6 +554,9 @@ function Configure({
         <Button
           disabled={
             w.busy ||
+            (!!m &&
+              (x.config.maxTokens > m.max ||
+                x.config.maxTokens >= m.context)) ||
             !configuration.safeParse(x.config).success ||
             !b?.publications.length
           }
@@ -464,8 +574,8 @@ const scenarioIcons = {
   rewrite: FilePenLine,
   memory: Brain,
 };
-export function Scenarios(w: Lab) {
-  const [selected, select] = useState<Scenario>();
+export function Scenarios(w: Lab & { openScenario?: Scenario }) {
+  const [selected, select] = useState<Scenario | undefined>(w.openScenario);
   return (
     <div className="space-y-3">
       {scenarios.map((s) => {

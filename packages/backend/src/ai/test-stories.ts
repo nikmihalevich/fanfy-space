@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
   assemble,
+  promptKey,
+  publication,
   configuration,
   experiment,
   memoryFacts,
@@ -97,7 +99,52 @@ export async function planTest(
       -Math.max(1, test.config.chapters, missing),
     );
   }
+  if (c.retryOf) {
+    const source = await tx.aiCall.findFirst({
+      where: {
+        id: c.retryOf,
+        sandbox: true,
+        modelId: c.model,
+        status: { in: ['failed', 'succeeded'] },
+        OR: [
+          { favorite: true },
+          { ended: { gt: new Date(Date.now() - 90 * 86400000) } },
+        ],
+      },
+      select: { test: true },
+    });
+    const original = experiment.safeParse(source?.test);
+    if (
+      book ||
+      c.cycle ||
+      !original.success ||
+      !isDeepStrictEqual(
+        {
+          ...original.data,
+          config: { ...original.data.config, maxTokens: test.config.maxTokens },
+        },
+        test,
+      )
+    )
+      throw new AdmissionError('Откройте исходный тест заново.');
+  }
+  const pub = await tx.aiRevision.findFirst({
+    where: { scope: `prompt:${s}`, revision: test.config.pin ?? undefined },
+    orderBy: { revision: 'desc' },
+  });
   const request = {
+    retryOf: c.retryOf,
+    promptKey: promptKey(test, {
+      publications: pub
+        ? [
+            {
+              ...publication.parse(pub.payload),
+              date: pub.createdAt.toISOString(),
+              version: pub.revision,
+            },
+          ]
+        : [],
+    }),
     id,
     modelId: c.model,
     sandbox: true,

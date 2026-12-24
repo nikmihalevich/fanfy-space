@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { limitStats } from './limits.js';
 import { requestMessages } from './prompts.js';
 import {
   scenario,
@@ -110,6 +111,7 @@ export const studioCommand = z.strictObject({
     }),
     z.strictObject({
       type: z.literal('run'),
+      retryOf: z.uuid().optional(),
       model: z.uuid(),
       test: experiment.optional(),
       cycle: z.boolean().optional(),
@@ -177,6 +179,7 @@ export const modelInfo = z.strictObject({
 });
 export type ModelInfo = z.infer<typeof modelInfo>;
 export const studioState = z.strictObject({
+  analytics: z.array(limitStats).optional(),
   audience: aiAudience.optional(),
   bookLimit: text.optional(),
   bookProvider: provider.optional(),
@@ -268,6 +271,7 @@ export const studioState = z.strictObject({
       tariff: modelInfo.optional(),
       finish: nullable.optional(),
       testBook: z.uuid().optional(),
+      retryOf: z.uuid().optional(),
     }),
   ),
 });
