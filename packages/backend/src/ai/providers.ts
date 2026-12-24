@@ -241,6 +241,8 @@ function normalize(
         'repetition_penalty',
         'seed',
         'structured_outputs',
+        'reasoning',
+        'include_reasoning',
         'max_tokens',
       ].includes(s),
     ),
@@ -586,7 +588,7 @@ export function adapter(provider: string, key: string) {
           typeof raw.id === 'string' && /^[\w.-]{1,128}$/.test(raw.id)
             ? raw.id
             : null,
-        result: error ? null : content,
+        result: error && error !== 'AI_TRUNCATED' ? null : content || null,
       };
     },
   };

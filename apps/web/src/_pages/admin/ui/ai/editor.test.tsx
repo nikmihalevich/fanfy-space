@@ -201,6 +201,7 @@ it('платный повтор показывает новый резерв и 
   });
   expect(w.send).toHaveBeenCalledExactlyOnceWith({
     type: 'run',
+    retryOf: w.studio.calls[0].id,
     model: start.config.model,
     test: start,
   });

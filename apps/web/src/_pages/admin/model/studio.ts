@@ -122,6 +122,8 @@ export function useStudio(
 }
 export type Workspace = ReturnType<typeof useStudio>;
 export const features: Record<string, string> = {
+  reasoning: 'Рассуждения',
+  include_reasoning: 'Вывод рассуждений',
   temperature: 'Температура',
   top_p: 'Top P',
   structured_outputs: 'Структурированный ответ',
@@ -147,13 +149,19 @@ export function reserveCost(
       : Math.min(m.context, Math.ceil(input * 1.5));
   return estimate(m, tokens, output, 1, p.markup ?? 20);
 }
-export function budgetIssue(p: Account, cost: string, previous = '0') {
+export function budgetIssue(
+  p: Account,
+  cost: string,
+  previous = '0',
+  sandbox = true,
+) {
   if (cost === '—') return 'Не удалось рассчитать резерв.';
   const reserve = price(cost);
   if (reserve > price(p.single)) return 'Резерв превышает лимит на запрос.';
   if (
-    price(p.testUsed) >= price(p.sandbox) ||
-    price(p.testUsed) + price(previous) + reserve > price(p.sandbox)
+    sandbox &&
+    (price(p.testUsed) >= price(p.sandbox) ||
+      price(p.testUsed) + price(previous) + reserve > price(p.sandbox))
   )
     return 'Недостаточно месячного подлимита песочницы.';
   if (price(p.used) + price(previous) + reserve > price(p.monthly))

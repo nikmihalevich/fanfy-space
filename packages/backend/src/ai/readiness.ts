@@ -47,7 +47,7 @@ export async function readiness(tx: Tx, paused: boolean) {
           SELECT max("createdAt") FROM "AiRevision" WHERE scope='studio'
           AND payload->'command' @> ${JSON.stringify({ type: 'connect', provider })}::jsonb))
         AND (c.favorite OR c.ended>now()-interval '90 days')
-        AND c.test->>'scenario'=${s} AND c.test->'config'=${JSON.stringify(config)}::jsonb
+        AND c.test->>'scenario'=${s} AND ((c.test->'config') - 'autoTokens'::text)=(${JSON.stringify(config)}::jsonb - 'autoTokens'::text)
         AND c.test->'prompt'=${JSON.stringify(prompt)}::jsonb LIMIT 1`;
       if (hit) verified.add(s);
     } catch (error) {

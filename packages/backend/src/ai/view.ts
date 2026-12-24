@@ -12,6 +12,7 @@ import { amount } from './money.js';
 import { configured, unlock } from './vault.js';
 import { notebooks } from './notebooks.js';
 import { testRevision } from './test-stories.js';
+import { analytics, dashboard, summarize, weeks } from './analytics.js';
 
 export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
   const full = [
@@ -111,6 +112,38 @@ export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
     })
   )
     aiWarnings.push('Есть недоступные выбранные модели.');
+  if (owner && q.section === 'home') {
+    const models = await tx.aiModel.findMany({
+      where: { chosen: true, available: true },
+      select: { id: true, provider: true, info: true },
+    });
+    const issues = new Set(providers.filter((p) => p.issue).map((p) => p.id));
+    const ready = new Set(
+      models
+        .filter(
+          (m) =>
+            connected.has(m.provider) &&
+            !currentTariff(m.info).blocked &&
+            !issues.has(m.provider),
+        )
+        .map((m) => m.id),
+    );
+    const recommendations = dashboard(
+      await weeks(tx),
+      await notebooks(tx),
+      ready,
+    );
+    for (const p of providers)
+      if (p.percent >= 80)
+        recommendations.push({
+          key: `budget:${p.id}:${new Date().toISOString().slice(0, 7)}`,
+          critical: p.percent >= 95,
+          target: 'providers',
+          title: `${p.id === 'polza' ? 'Polza.ai' : 'OpenRouter'} · занято ${p.percent}% бюджета`,
+          detail: 'Проверьте расходы и резервы этого месяца.',
+        });
+    return { aiWarnings, aiStatus, recommendations };
+  }
   if (!full || !owner) return { aiWarnings, aiStatus };
   const stats = await tx.$queryRaw<
     {
@@ -196,6 +229,7 @@ export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
   const calls = rows.slice(0, testing ? 20 : 50).map((c) => ({
     id: c.id,
     scenario: (c.snapshot as Prisma.JsonObject).scenario,
+    retryOf: (c.snapshot as Prisma.JsonObject).retryOf,
     favorite: c.favorite,
     tariff: testing
       ? modelInfo.parse((c.snapshot as { info: unknown }).info)
@@ -263,6 +297,13 @@ export async function studioView(tx: Tx, owner: boolean, q: ConsoleQuery) {
   return {
     aiWarnings,
     studio: {
+      analytics:
+        ['testing', 'scenarios'].includes(q.section) &&
+        !details &&
+        !q.historyPage &&
+        !q.aiStory
+          ? (await analytics(tx)).map(summarize).slice(0, 150)
+          : undefined,
       ...state,
       audience: await audience(tx),
       bookLimit: activation?.bookLimit,

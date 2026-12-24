@@ -1,5 +1,9 @@
 import {
   defaults,
+  initialLimit,
+  type LimitStats,
+  promptKey,
+  settingsKey,
   emptyData,
   starters,
   type Scenario,
@@ -74,6 +78,10 @@ export function initial(work: Workspace, s: Scenario): Experiment {
   const config =
     b?.config ??
     defaults(s, work.studio.models.find((m) => m.chosen && m.available)?.id);
+  if (!b?.config && s !== 'memory') {
+    config.autoTokens = true;
+    config.maxTokens = initialLimit(config.maxWords);
+  }
   return {
     scenario: s,
     config,
@@ -102,9 +110,47 @@ export function copySettings(
 ) {
   const { model, options, maxTokens, minWords, maxWords } = source;
   return compatible(
-    { ...target, model, options, maxTokens, minWords, maxWords },
+    {
+      ...target,
+      model,
+      options,
+      maxTokens,
+      minWords,
+      maxWords,
+      autoTokens: source.autoTokens,
+    },
     m,
   );
+}
+export function insights(w: Workspace, x: Experiment) {
+  const book = w.studio.books?.find((b) => b.scenario === x.scenario);
+  const settings = settingsKey(x.config),
+    prompt = promptKey(x, book);
+  return (
+    w.studio.analytics?.filter(
+      (r) =>
+        r.settings === settings &&
+        r.prompt === prompt &&
+        r.scenario === x.scenario,
+    ) ?? []
+  );
+}
+export function sandboxLimit(w: Workspace, x: Experiment) {
+  if (!x.config.autoTokens || x.scenario === 'memory') return x;
+  const stats = insights(w, x).find((r) => r.sandbox);
+  const maxTokens = automaticLimit(stats, x.config.maxWords);
+  return { ...x, config: { ...x.config, maxTokens } };
+}
+export function automaticLimit(
+  stats: LimitStats | undefined,
+  maxWords: number,
+) {
+  const base = initialLimit(maxWords);
+  if (!stats || stats.attempts < 30) return base;
+  if (stats.recommendation !== null) return stats.recommendation;
+  if (stats.success === 100 && stats.peak && stats.lastLimit >= stats.peak)
+    return stats.lastLimit;
+  return stats.truncated ? Math.max(stats.lastLimit, base) : base;
 }
 export type Lab = Workspace & { open: (x: Experiment) => void };
 export const fields = ['system', 'user'] as const;

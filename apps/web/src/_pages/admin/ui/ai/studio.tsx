@@ -283,7 +283,12 @@ function Owner(props: Context & { refresh: () => void; studio: StudioState }) {
           start={passed}
         />
       )}
-      {section === 'scenarios' && <Scenarios {...lab} />}
+      {section === 'scenarios' && (
+        <Scenarios
+          {...lab}
+          openScenario={scenarios.find((s) => s === search.get('scenario'))}
+        />
+      )}
       {section === 'management' && (
         <GenerationManagement key={studio.audience} {...workspace} />
       )}

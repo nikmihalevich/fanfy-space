@@ -54,6 +54,7 @@ export const configuration = z
     minWords: positive.max(20000),
     maxWords: positive.max(20000),
     maxTokens: positive.max(1000000),
+    autoTokens: z.boolean().optional(),
     timeout: z.int().min(10).max(300),
     chapters: z.int().min(0).max(30),
     recentLimit: z.int().min(0).max(2000000),

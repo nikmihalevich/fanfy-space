@@ -2,6 +2,8 @@ import type { AiReason } from '@fanfy/api-contracts/authoring';
 import { outputReason } from './diagnostics.js';
 import {
   modelInfo,
+  wordCount,
+  settingsKey,
   memoryFacts,
   example,
   exampleTokens,
@@ -99,6 +101,8 @@ export function currentTariff(value: unknown) {
     : { ...info, blocked: 'Обновите каталог для повторной проверки тарифа.' };
 }
 type Reservation = {
+  retryOf?: string;
+  promptKey?: string;
   id: string;
   modelId: string;
   sandbox: boolean;
@@ -178,6 +182,13 @@ export async function reserve(tx: Tx, requests: Reservation[]) {
         preparation: r.preparation,
         test: r.test,
         snapshot: {
+          retryOf: r.retryOf,
+          settings:
+            r.test || r.route
+              ? settingsKey((r.test ?? r.route)!.config)
+              : undefined,
+          promptKey:
+            r.promptKey ?? (r.route ? `v${r.route.promptVersion}` : undefined),
           ...(r.test
             ? { scenario: r.test.scenario, config: r.test.config }
             : {}),
@@ -389,6 +400,7 @@ export async function claim(
   return {
     id,
     authorized: true as const,
+    snapshot,
     secret,
     p,
     model,
@@ -518,7 +530,7 @@ export async function invoke(
     response.error = 'Недопустимый формат ответа.';
     response.result = null;
   }
-  if (job.scenario === 'memory' && response.result) {
+  if (job.scenario === 'memory' && response.result && !response.error) {
     try {
       memoryFacts.parse(JSON.parse(response.result));
     } catch {
@@ -544,6 +556,13 @@ export async function invoke(
     const ended = new Date(Date.now());
     const late = ended >= deadline;
     const usable = !discarded && !late && !response.error && !!response.result;
+    // Частичный текст доступен только в истории теста, никогда в книге или памяти.
+    const partial =
+      !discarded &&
+      !late &&
+      response.error === 'AI_TRUNCATED' &&
+      job.scenario &&
+      job.scenario !== 'memory';
     const unknown =
       !discarded && (late || (!usable && response.actual === null));
     const exceeded = response.actual !== null && response.actual > job.ceiling;
@@ -572,7 +591,15 @@ export async function invoke(
                   : 'Нет ID для сверки.'
               }`
             : error,
-        result: job.sandbox && usable ? response.result : null,
+        snapshot:
+          usable && job.scenario !== 'memory' && response.result
+            ? {
+                ...job.snapshot,
+                words: wordCount(response.result),
+                characters: response.result.length,
+              }
+            : undefined,
+        result: job.sandbox && (usable || partial) ? response.result : null,
       },
     });
     // Ответ может прийти уже после возврата главы. Сверяем только расход.

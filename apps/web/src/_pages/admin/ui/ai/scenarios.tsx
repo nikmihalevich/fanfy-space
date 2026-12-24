@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AnswerLimit } from './answer-limit';
 import {
   BookOpen,
   Brain,
@@ -10,6 +11,7 @@ import {
   assemble,
   memoryInput,
   configuration,
+  initialLimit,
   parameters,
   sections,
   starters,
@@ -31,6 +33,8 @@ import {
   providers,
   status,
   estimate,
+  reserveCost,
+  budgetIssue,
   type Workspace,
   type Model,
 } from '../../model/studio';
@@ -85,8 +89,18 @@ export function Settings({
   const { scenario: s, config: c } = x,
     m = w.studio.models.find((v) => v.id === c.model),
     book = w.studio.books?.find((b) => b.scenario === s);
-  const change = (patch: Partial<Configuration>) =>
-    set({ ...x, config: { ...c, ...patch } });
+  const change = (patch: Partial<Configuration>) => {
+    const config = { ...c, ...patch };
+    if (
+      config.autoTokens &&
+      s !== 'memory' &&
+      (patch.maxWords !== undefined ||
+        patch.minWords !== undefined ||
+        patch.options)
+    )
+      config.maxTokens = initialLimit(config.maxWords);
+    set({ ...x, config });
+  };
   const memory = s === 'memory',
     prior = s !== 'first_chapter';
   const option = (k: keyof typeof parameters) => {
@@ -129,7 +143,7 @@ export function Settings({
       {label}
       <Input
         type="number"
-        value={c[k]}
+        value={c[k] === 0 && (k === 'minWords' || k === 'maxWords') ? '' : c[k]}
         onChange={(e) => change({ [k]: Number(e.target.value) })}
       />
     </label>
@@ -191,17 +205,33 @@ export function Settings({
       >
         <summary className={disclosure}>
           Ответ · {!memory && `${c.minWords}–${c.maxWords} слов · `}
-          {c.maxTokens} ток. · t {c.options.temperature ?? 'авто'}
+          {c.autoTokens && !memory ? 'Авто · ' : ''}
+          {c.maxTokens.toLocaleString('ru-RU')} ток.
+          <span className="hidden whitespace-nowrap sm:inline">
+            {' '}
+            · t {c.options.temperature ?? 'авто'}
+          </span>
         </summary>
         <div className="grid grid-cols-2 gap-4">
           {!memory && (
             <>
               {number('minWords', 'Слов от')}
               {number('maxWords', 'Слов до')}
+              <div className="col-span-2">
+                <AnswerLimit
+                  w={w}
+                  x={x}
+                  m={m}
+                  change={change}
+                  sandbox={compact}
+                />
+              </div>
             </>
           )}
-          {option('temperature')}
-          {number('maxTokens', `Токены ответа · до ${m?.max ?? '—'}`)}
+          <div className={memory ? '' : 'col-span-2'}>
+            {option('temperature')}
+          </div>
+          {memory && number('maxTokens', `Токены ответа · до ${m?.max ?? '—'}`)}
         </div>
         {m?.features.includes('temperature') && (
           <Input
@@ -332,6 +362,16 @@ function Configure({
     previous = b?.activations[1],
     m = w.studio.models.find((v) => v.id === x.config.model);
   const report = assemble(x, m);
+  const provider = w.studio.providers.find((p) => p.id === m?.provider);
+  const costWarning =
+    provider && m && s !== 'memory' && !m.blocked
+      ? budgetIssue(
+          provider,
+          reserveCost(m, provider, report.input, x.config.maxTokens),
+          '0',
+          false,
+        )
+      : '';
   async function save(activate: boolean) {
     if (activate) {
       const describe = (c: Configuration) => {
@@ -422,6 +462,11 @@ function Configure({
         </div>
         <div className="rounded-lg bg-muted p-4">
           <Cost w={w} x={x} pair />
+          {costWarning && (
+            <p className="mt-2 text-destructive" role="status">
+              Для примера: {costWarning} Проверьте бюджет перед активацией.
+            </p>
+          )}
         </div>
         {[...report.warnings, ...report.blocks].map((t) => (
           <p key={t}>{t}</p>
@@ -439,7 +484,12 @@ function Configure({
         </Button>
         <Button
           variant="outline"
-          disabled={w.busy || !configuration.safeParse(x.config).success}
+          disabled={
+            w.busy ||
+            !configuration.safeParse(x.config).success ||
+            (!!m &&
+              (x.config.maxTokens > m.max || x.config.maxTokens >= m.context))
+          }
           onClick={() => save(false)}
         >
           Сохранить черновик
@@ -447,6 +497,9 @@ function Configure({
         <Button
           disabled={
             w.busy ||
+            (!!m &&
+              (x.config.maxTokens > m.max ||
+                x.config.maxTokens >= m.context)) ||
             !configuration.safeParse(x.config).success ||
             !b?.publications.length
           }
@@ -464,8 +517,8 @@ const scenarioIcons = {
   rewrite: FilePenLine,
   memory: Brain,
 };
-export function Scenarios(w: Lab) {
-  const [selected, select] = useState<Scenario>();
+export function Scenarios(w: Lab & { openScenario?: Scenario }) {
+  const [selected, select] = useState<Scenario | undefined>(w.openScenario);
   return (
     <div className="space-y-3">
       {scenarios.map((s) => {
