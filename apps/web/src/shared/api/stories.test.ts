@@ -45,7 +45,7 @@ test('фильтры берутся только из переданного с�
   expect(queries[1].get('locale')).toBe('es');
 });
 
-test('публичное чтение: no-store, запрет redirects, без cookie/Authorization и отмена запроса', async () => {
+test('поиск с фильтрами сохраняет Basic Auth только для своего origin и поддерживает отмену', async () => {
   const fetcher = vi
     .fn()
     .mockResolvedValue(Response.json(publicCatalogResponse(summaries)));
@@ -60,12 +60,16 @@ test('публичное чтение: no-store, запрет redirects, без 
     ).items,
   ).toHaveLength(2);
   const [url, options] = fetcher.mock.calls[0];
-  const query = new URL(url, 'http://localhost').searchParams;
+  const endpoint = new URL(url, 'http://localhost');
+  expect(endpoint.origin + endpoint.pathname).toBe(
+    'http://localhost/api/stories/',
+  );
+  const query = endpoint.searchParams;
   expect(query.get('search')).toBe('Маяк');
   expect(query.getAll('tag')).toEqual(['море', 'тайна']);
   expect(options).toMatchObject({
     cache: 'no-store',
-    credentials: 'omit',
+    credentials: 'same-origin',
     redirect: 'error',
   });
   expect(options.headers).toBeUndefined();

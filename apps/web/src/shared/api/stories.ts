@@ -48,10 +48,10 @@ export class ApiError extends Error {
 }
 
 async function request(path: string, signal?: AbortSignal): Promise<unknown> {
-  // Публичное чтение не создаёт capability владельца и не требует localStorage.
+  // Стенду нужен Basic Auth. Серверный мост не передаёт учётные данные в публичный API.
   const response = await fetch(`/api/${path}`, {
     cache: 'no-store',
-    credentials: 'omit',
+    credentials: 'same-origin',
     redirect: 'error',
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
