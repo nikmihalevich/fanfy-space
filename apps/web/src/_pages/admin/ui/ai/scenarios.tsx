@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { AnswerLimit } from './answer-limit';
 import {
   BookOpen,
   Brain,
   FilePenLine,
+  Info,
   ListPlus,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -22,6 +23,13 @@ import {
 } from '@fanfy/api-contracts/admin';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@/shared/ui/popover';
 import { Dialog } from '@/shared/ui/dialog';
 import { AdminDrawer, DrawerBody, DrawerActions } from '../admin-drawer';
 import { Select } from '@/shared/ui/select';
@@ -103,28 +111,90 @@ export function Settings({
   };
   const memory = s === 'memory',
     prior = s !== 'first_chapter';
+  const creativityId = useId();
   const option = (k: keyof typeof parameters) => {
     const [min, max] = parameters[k];
+    const input = (
+      <Input
+        id={k === 'temperature' ? creativityId : undefined}
+        type="number"
+        disabled={!m?.features.includes(k)}
+        placeholder={
+          m?.features.includes(k) ? 'По умолчанию' : 'Не поддерживается'
+        }
+        min={min}
+        max={max}
+        step={k === 'seed' || k === 'top_k' ? 1 : 0.01}
+        value={c.options[k] ?? ''}
+        onChange={(e) => {
+          const options = { ...c.options };
+          if (e.target.value) options[k] = Number(e.target.value);
+          else delete options[k];
+          change({ options });
+        }}
+      />
+    );
+    if (k === 'temperature')
+      return (
+        <div className="col-span-2 grid min-w-0 gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center">
+              <label htmlFor={creativityId}>Креативность текста</label>
+              <Popover>
+                <PopoverTrigger
+                  aria-label="Как работает креативность текста"
+                  render={
+                    <Button
+                      variant="ghost"
+                      className="size-8 p-0 text-muted-foreground"
+                    />
+                  }
+                >
+                  <Info aria-hidden size={16} />
+                </PopoverTrigger>
+                <PopoverContent align="center">
+                  <PopoverTitle className="font-medium">
+                    Температура
+                  </PopoverTitle>
+                  <PopoverDescription className="mt-1">
+                    Чем ниже значение, тем предсказуемее выбор слов. Чем выше,
+                    тем разнообразнее и неожиданнее могут быть ответы ИИ.
+                  </PopoverDescription>
+                </PopoverContent>
+              </Popover>
+            </div>
+            <div className={m?.features.includes(k) ? 'w-40' : 'w-48'}>
+              {input}
+            </div>
+          </div>
+          {m?.features.includes(k) && (
+            <div>
+              <Input
+                type="range"
+                aria-label="Креативность текста"
+                className="h-7 cursor-pointer border-0 bg-transparent px-0 accent-accent"
+                min={min}
+                max={max}
+                step={0.01}
+                value={c.options[k] ?? 1}
+                onChange={(e) =>
+                  change({
+                    options: { ...c.options, [k]: Number(e.target.value) },
+                  })
+                }
+              />
+              <div className="flex justify-between gap-1 text-xs text-muted-foreground">
+                <span>Предсказуемость</span>
+                <span>Креативность</span>
+              </div>
+            </div>
+          )}
+        </div>
+      );
     return (
       <label key={k} className="grid min-w-0 content-end gap-2">
         {features[k]} · {min}…{max}
-        <Input
-          type="number"
-          disabled={!m?.features.includes(k)}
-          placeholder={
-            m?.features.includes(k) ? 'По умолчанию' : 'Не поддерживается'
-          }
-          min={min}
-          max={max}
-          step={k === 'seed' || k === 'top_k' ? 1 : 0.01}
-          value={c.options[k] ?? ''}
-          onChange={(e) => {
-            const options = { ...c.options };
-            if (e.target.value) options[k] = Number(e.target.value);
-            else delete options[k];
-            change({ options });
-          }}
-        />
+        {input}
       </label>
     );
   };
@@ -228,26 +298,13 @@ export function Settings({
               </div>
             </>
           )}
-          <div className={memory ? '' : 'col-span-2'}>
-            {option('temperature')}
-          </div>
-          {memory && number('maxTokens', `Токены ответа · до ${m?.max ?? '—'}`)}
+          {memory && (
+            <div className="col-span-2">
+              {number('maxTokens', `Токены ответа · до ${m?.max ?? '—'}`)}
+            </div>
+          )}
+          {option('temperature')}
         </div>
-        {m?.features.includes('temperature') && (
-          <Input
-            type="range"
-            aria-label="Ползунок температуры"
-            min={0}
-            max={2}
-            step={0.01}
-            value={c.options.temperature ?? 1}
-            onChange={(e) =>
-              change({
-                options: { ...c.options, temperature: Number(e.target.value) },
-              })
-            }
-          />
-        )}
       </details>
       {memory && (
         <p>

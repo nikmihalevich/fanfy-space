@@ -5,7 +5,7 @@ import { Providers } from './providers';
 import { Sandbox } from './sandbox';
 import { initial } from '../../model/prompts';
 import { Editor } from './editor';
-import { Scenarios } from './scenarios';
+import { Scenarios, Settings } from './scenarios';
 import { GenerationManagement } from './generation-management';
 import { defaults, starters } from '@fanfy/api-contracts/admin';
 import type { Lab } from '../../model/prompts';
@@ -146,7 +146,7 @@ function connect(w: Lab) {
     percent: 0,
   });
 }
-it('платный повтор показывает новый резерв и отправляется только после согласия', async () => {
+function modelWorkspace() {
   const w = workspace();
   connect(w);
   w.studio.models.push({
@@ -158,7 +158,7 @@ it('платный повтор показывает новый резерв и 
     name: 'Остров',
     context: 64000,
     max: 16384,
-    features: ['system', 'max_tokens'],
+    features: ['system', 'max_tokens', 'temperature'],
     input: '0.00001',
     output: '0.00002',
     stats: null,
@@ -167,6 +167,34 @@ it('платный повтор показывает новый резерв и 
     developer: 'qa',
     description: '',
   });
+  return w;
+}
+it('креативность текста: подсказка, ползунок и точный ввод меняют один параметр', async () => {
+  const w = modelWorkspace();
+  const x = initial(w, 'first_chapter');
+  const set = vi.fn();
+  const view = render(<Settings w={w} x={x} set={set} />);
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Как работает креативность текста' }),
+  );
+  expect(await screen.findByText('Температура')).toBeVisible();
+  expect(set).not.toHaveBeenCalled();
+  await userEvent.keyboard('{Escape}');
+  const slider = screen.getByRole('slider', { name: 'Креативность текста' });
+  fireEvent.change(slider, { target: { value: '0.85' } });
+  view.rerender(<Settings w={w} x={set.mock.lastCall![0]} set={set} />);
+  const field = screen.getByRole('spinbutton', { name: 'Креативность текста' });
+  expect(field).toHaveValue(0.85);
+  fireEvent.change(field, { target: { value: '0' } });
+  view.rerender(<Settings w={w} x={set.mock.lastCall![0]} set={set} />);
+  expect(slider).toHaveValue('0');
+  fireEvent.change(field, { target: { value: '' } });
+  expect(set.mock.lastCall![0].config.options).not.toHaveProperty(
+    'temperature',
+  );
+});
+it('платный повтор показывает новый резерв и отправляется только после согласия', async () => {
+  const w = modelWorkspace();
   const start = initial(w, 'first_chapter');
   w.studio.calls = [
     {
