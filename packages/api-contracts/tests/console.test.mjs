@@ -97,12 +97,36 @@ test('фильтры пользователей ограничены разде�
   }
 });
 
+test('причина изменения необязательна и нормализуется до проверки повтора', () => {
+  const command = {
+    action: 'block',
+    id: crypto.randomUUID(),
+    requestKey: crypto.randomUUID(),
+    revision: 1,
+  };
+  const omitted = JSON.stringify(consoleChange.parse(command));
+  for (const reason of ['', '   ', '\t\n'])
+    assert.equal(
+      JSON.stringify(consoleChange.parse({ ...command, reason })),
+      omitted,
+    );
+  for (const reason of ['Я', 'да', 'я'.repeat(120)])
+    assert.equal(
+      consoleChange.parse({ ...command, reason: ` ${reason} ` }).reason,
+      reason,
+    );
+  for (const reason of [false, '\0', 'я'.repeat(121)])
+    assert.equal(
+      consoleChange.safeParse({ ...command, reason }).success,
+      false,
+    );
+});
+
 test('удаление требует явного выбора судьбы книг, окончательное — точного подтверждения', () => {
   const base = {
     id: crypto.randomUUID(),
     requestKey: crypto.randomUUID(),
     revision: 2,
-    reason: 'Проверка',
   };
   for (const action of ['archive', 'purge']) {
     const body = {

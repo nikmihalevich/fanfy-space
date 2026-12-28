@@ -236,7 +236,7 @@ export async function applyChange(tx: Tx, actor: Actor, c: ConsoleChange) {
       fingerprint,
       targetId,
       revision: action === 'preview' ? revision : revision + 1,
-      reason: c.reason,
+      reason: c.reason ?? null,
       difference,
     },
   });

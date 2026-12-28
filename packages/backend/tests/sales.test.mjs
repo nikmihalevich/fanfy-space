@@ -134,7 +134,7 @@ test('контракт продаж отделяет настройку режи
     { mode: 'owners' },
     { id: crypto.randomUUID() },
     { simulate: true },
-    { reason: '' },
+    { reason: 'я'.repeat(121) },
   ])
     assert.equal(consoleChange.safeParse({ ...mode, ...extra }).success, false);
   const paths = adminOpenApiPaths();

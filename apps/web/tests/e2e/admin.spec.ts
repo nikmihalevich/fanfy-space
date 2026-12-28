@@ -735,6 +735,47 @@ test('поиск аккаунта: адрес только в POST, фильтр
   );
 });
 
+test('журнал отличает пропущенную причину от действия без поля причины', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  const rows = [
+    { kind: 'block', reason: null },
+    { kind: 'adjust', reason: 'Исправление' },
+    { kind: 'revealEmail', reason: null },
+  ].map((entry) => ({
+    ...entry,
+    id: crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+  }));
+  await page.route('**/api/authoring/console/', (route) =>
+    route.fulfill({
+      json: {
+        actor: accountSession.account.id,
+        actorOwner: true,
+        environment: 'local',
+        version: 'test',
+        pending: 0,
+        more: false,
+        rows,
+      },
+    }),
+  );
+  const dialog = page.getByRole('dialog');
+  for (const row of rows) {
+    await page.goto(`/admin/audit/?detail=${row.id}`);
+    await expect(dialog).toBeVisible();
+    const label = dialog.getByText('Причина', { exact: true });
+    if (row.kind === 'revealEmail') {
+      await expect(label).toHaveCount(0);
+      await expect(dialog).not.toContainText('Не указана');
+    } else {
+      await expect(label).toBeVisible();
+      await expect(dialog).toContainText(row.reason ?? 'Не указана');
+    }
+  }
+});
+
 test('карточка аккаунта: списание, явный выбор книг и защита администратора', async ({
   page,
   isMobile,
@@ -798,7 +839,8 @@ test('карточка аккаунта: списание, явный выбор
   await expect(button('Начислить главы')).toBeVisible();
   await expect(button('Назначить администратором')).toBeVisible();
   await button('Списать главы').click();
-  await dialog.getByLabel('Причина').fill('Корректировка');
+  const reason = dialog.getByLabel('Причина (необязательно)');
+  await expect(reason).toHaveAttribute('maxlength', '120');
   for (const amount of ['-2', '0', '8', '1.5']) {
     await dialog.getByRole('spinbutton').fill(amount);
     await expect(button('Подтвердить')).toBeDisabled();
@@ -806,9 +848,13 @@ test('карточка аккаунта: списание, явный выбор
   await button('−5').click();
   await expect(dialog).toContainText('7 → 2');
   await expect(button('Подтвердить')).toBeEnabled();
+  for (const text of ['   ', 'Я', 'Корректировка']) {
+    await reason.fill(text);
+    await expect(button('Подтвердить')).toBeEnabled();
+  }
   await page.keyboard.press('Escape');
   await button('Обратимое удаление').click();
-  await dialog.getByLabel('Причина').fill('Проверка');
+  await expect(reason).toHaveValue('');
   await expect(
     dialog.getByRole('button', { name: 'Обратимое удаление' }),
   ).toBeDisabled();
@@ -818,7 +864,7 @@ test('карточка аккаунта: списание, явный выбор
   ).toBeEnabled();
   await button('Отмена').click();
   await button('Окончательное удаление').click();
-  await dialog.getByLabel('Причина').fill('Проверка');
+  await expect(reason).toHaveValue('');
   await dialog.getByLabel(/Введите УДАЛИТЬ/).fill('УДАЛИТЬ');
   await expect(button('Удалить навсегда')).toBeDisabled();
   await dialog.getByRole('radio', { name: /удалить все книги/ }).check();
@@ -840,6 +886,13 @@ test('карточка аккаунта: списание, явный выбор
   await button('Завершить все сессии').click();
   await expect(dialog).toContainText('включая текущий');
   await button('Отмена').click();
+  Object.assign(subject, {
+    status: 'blocked',
+    blockedAt: new Date().toISOString(),
+    reason: null,
+  });
+  await page.goto(`/admin/users/${id}/`);
+  await expect(page.getByText(/Причина не указана/)).toBeVisible();
   actorOwner = false;
   const ownerId = crypto.randomUUID();
   await page.route('**/api/authoring/console/', (route) =>

@@ -59,7 +59,7 @@ export function AccountCard({ user, context }: Props) {
       {user.blockedAt && (
         <p className="text-sm text-destructive">
           {t('blockedAt')}: {stamp(user.blockedAt)} ·{' '}
-          {user.reason ?? t('unknown')}
+          {user.reason ?? t('missingBlockReason')}
         </p>
       )}
       {user.deletedAt && (

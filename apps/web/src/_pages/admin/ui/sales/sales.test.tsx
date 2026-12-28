@@ -165,10 +165,18 @@ test('удаление валют с заказами и ценами забло
     await user.click(button(`Удалить ${code}`));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent(reason);
-    if (code === 'GBP')
+    if (code === 'GBP') {
+      expect(
+        within(dialog).getByLabelText('Причина (необязательно)'),
+      ).toHaveValue('');
       expect(
         within(dialog).getByRole('button', { name: 'Подтвердить' }),
-      ).toBeDisabled();
+      ).toBeEnabled();
+    } else {
+      expect(
+        within(dialog).queryByRole('button', { name: 'Подтвердить' }),
+      ).not.toBeInTheDocument();
+    }
     await user.keyboard('{Escape}');
   }
 });

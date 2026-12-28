@@ -866,8 +866,12 @@ test('консоль: права, резерв, аудит, модерация �
     delta: -1,
     requestKey: randomUUID(),
   };
-  await Promise.all([update(change), update(change)]);
-  await update({ ...change, delta: 2 }, 409);
+  await Promise.all([
+    update({ ...change, reason: undefined }),
+    update({ ...change, reason: '   ' }),
+  ]);
+  await update({ ...change, reason: 'Я' }, 409);
+  await update({ ...change, reason: '', delta: 2 }, 409);
   await update({ ...change, requestKey: randomUUID() }, 409);
   assert.equal((await user()).available, 1);
   assert.equal((await user()).reserved, 1);
@@ -916,10 +920,9 @@ test('консоль: права, резерв, аудит, модерация �
     ).length,
     1,
   );
-  assert.equal(
-    (await query('audit', { q: id, kind: 'adjust' })).rows.length,
-    1,
-  );
+  const adjustments = (await query('audit', { q: id, kind: 'adjust' })).rows;
+  assert.equal(adjustments.length, 1);
+  assert.equal(adjustments[0].reason, null);
   const { overview } = await query('home');
   const failures = await query('generations', {
     from: overview.from,
