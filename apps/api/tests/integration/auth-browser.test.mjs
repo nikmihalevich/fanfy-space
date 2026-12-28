@@ -553,6 +553,17 @@ test('продажи: доступ, переводы, иллюстрации, в
       name: 'Изменить пакет 1',
       exact: true,
     });
+    const savePackage = async (create = false) => {
+      await page
+        .getByRole('button', {
+          name: create ? 'Добавить в список' : 'Применить к списку',
+        })
+        .click();
+      await confirm('Сохранить изменения пакетов');
+      await expect(
+        page.getByRole('button', { name: 'Сохранить изменения пакетов' }),
+      ).toHaveCount(0);
+    };
     await edit.click();
     await page.getByLabel('Английский', { exact: true }).fill('Opening');
     await page.getByLabel('RUB', { exact: true }).fill('50,05');
@@ -583,7 +594,12 @@ test('продажи: доступ, переводы, иллюстрации, в
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
-    await confirm('Сохранить пакет');
+    await page.getByRole('button', { name: 'Валюты', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Пакеты глав', exact: true })
+      .click();
+    await expect(page.locator('article img')).toBeVisible();
+    await savePackage();
     await expect(edit).toBeVisible();
     const image = page.locator('article img').first();
     await expect(image).toBeVisible();
@@ -594,18 +610,21 @@ test('продажи: доступ, переводы, иллюстрации, в
       'Opening',
     );
     await upload('Заменить иллюстрацию', 'blue');
-    await confirm('Сохранить пакет');
+    await savePackage();
     await expect(edit).toBeVisible();
     await expect(image).not.toHaveAttribute('src', first);
     await edit.click();
     await page.getByRole('button', { name: 'Удалить иллюстрацию' }).click();
-    await confirm('Сохранить пакет');
+    await savePackage();
     await expect(edit).toBeVisible();
     await expect(page.locator('article img')).toHaveCount(0);
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.getByRole('button', { name: 'Валюты', exact: true }).click();
-    await page.getByLabel('Код валюты').fill('GBP');
     await page.getByRole('button', { name: 'Добавить валюту' }).click();
+    await page.getByLabel('Код валюты').fill('GBP');
+    await page.getByRole('button', { name: 'Добавить в список' }).click();
+    await expect(page.getByLabel('Включить GBP')).not.toBeChecked();
+    await page.getByLabel('Включить GBP').check();
     await page.getByLabel('Страны для GBP').fill('GB');
     await confirm('Сохранить валюты');
     await expect(page.getByLabel('Страны для GBP')).toHaveValue('GB');
@@ -613,14 +632,61 @@ test('продажи: доступ, переводы, иллюстрации, в
     await page.getByRole('button', { name: 'Добавить пакет' }).click();
     await page.getByLabel('Количество глав').fill('99');
     await page.getByLabel('GBP', { exact: true }).fill('20');
-    await confirm('Сохранить пакет');
+    await savePackage(true);
     await expect(
       page.getByRole('button', { name: 'Изменить пакет 5' }),
     ).toBeVisible();
     await page.setViewportSize({ width: 375, height: 812 });
     await page.getByRole('button', { name: 'Промокоды' }).click();
     await page.getByRole('button', { name: 'Создать промокод' }).click();
-    await page.getByLabel('Код', { exact: false }).first().fill('preview');
+    await page.getByRole('button', { name: 'К расчёту' }).click();
+    await expect(
+      page.getByLabel('Предпросмотр', { exact: true }),
+    ).toBeFocused();
+    await page.getByRole('button', { name: 'К настройкам' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Промокод', exact: true }),
+    ).toBeFocused();
+    await page.getByRole('textbox', { name: /^Код/ }).fill('preview');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByLabel('Название · Русский').fill('Пробный код');
+    for (const value of ['25', '101']) {
+      await page.getByLabel(/^Скидка \(/).fill(value);
+      const units = page
+        .locator('fieldset')
+        .filter({ hasText: 'Валюты · по умолчанию' })
+        .getByRole('checkbox');
+      const count = await units.count();
+      assert.ok(count >= 3);
+      for (
+        let i = 0;
+        i < 30 &&
+        !(await units.first().evaluate((e) => e === document.activeElement));
+        i++
+      )
+        await page.keyboard.press('Tab');
+      for (const key of ['Tab', 'Shift+Tab']) {
+        if (key === 'Shift+Tab') await page.keyboard.press(key);
+        for (let i = 0; i < count; i++) {
+          const unit = units.nth(key === 'Tab' ? i : count - i - 1);
+          await expect(unit).toBeFocused();
+          await expect
+            .poll(() =>
+              unit.evaluate((e) => {
+                const label = e.closest('label') ?? e;
+                const r = label.getBoundingClientRect();
+                return [r.top + 1, r.bottom - 1].every((y) =>
+                  label.contains(
+                    document.elementFromPoint(r.left + r.width / 2, y),
+                  ),
+                );
+              }),
+            )
+            .toBe(true);
+          await page.keyboard.press(key);
+        }
+      }
+    }
     await page.getByRole('combobox', { name: 'Тип предложения' }).click();
     await page.getByRole('option', { name: 'Бесплатные главы' }).click();
     await page.getByLabel('Название · Русский').fill('Пробный код');
@@ -646,6 +712,12 @@ test('продажи: доступ, переводы, иллюстрации, в
     await page.getByRole('button', { name: 'Акции', exact: true }).click();
     await page.getByRole('button', { name: 'Создать акцию' }).click();
     await page.getByLabel('Название · Русский').fill('Первая покупка');
+    await page.getByLabel('Текст баннера · Русский').fill('Скидка 15%');
+    await page.getByLabel(/^Скидка \(/).fill('35');
+    await expect(
+      page.getByRole('button', { name: 'Сохранить предложение' }),
+    ).toBeDisabled();
+    await page.getByLabel(/^Скидка \(/).fill('10');
     await page.getByLabel('Текст баннера · Русский').fill('Скидка на старт');
     const choose = async (name, value) => {
       await page.getByRole('combobox', { name, exact: true }).click();
@@ -686,14 +758,26 @@ test('продажи: доступ, переводы, иллюстрации, в
       ).toBeVisible();
       await currency.click();
       await shop.getByRole('option', { name: 'RUB' }).click();
+      await expect(shop.getByRole('link', { name: 'Мои покупки' })).toHaveCount(
+        0,
+      );
       await shop
-        .getByRole('button', { name: 'Выбрать · 5 глав' })
+        .getByRole('button', { name: /Войти и продолжить · 5 глав/ })
         .press('Enter');
+      await expect(shop.getByRole('dialog')).toContainText(
+        'Войди, чтобы проверить',
+      );
+      await shop.keyboard.press('Escape');
+      await expect(shop.getByRole('dialog')).toHaveCount(0);
       await shop.getByText('Есть промокод?').press('Enter');
       const code = shop.getByLabel('Промокод', { exact: true });
       await code.fill('preview');
       await code.press('Enter');
       await expect(shop.getByText('Код сохранён до входа.')).toBeVisible();
+      await shop
+        .getByRole('button', { name: /Войти и продолжить · 5 глав/ })
+        .click();
+      await expect(shop.getByRole('dialog')).toBeVisible();
       assert.ok(
         await shop.evaluate(
           () =>
@@ -713,13 +797,36 @@ test('продажи: доступ, переводы, иллюстрации, в
         },
       ]);
       await shop.reload();
+      const dialog = shop.getByRole('dialog');
       await expect(
-        shop.getByRole('button', { name: 'Выбрано · 5 глав' }),
+        dialog.getByText(/Цена снизилась.*50,05.*45,04/),
       ).toBeVisible();
-      await expect(code).toHaveValue('preview');
+      await expect(dialog).toContainText('5 глав');
+      const promo = dialog.getByLabel('Промокод', { exact: true });
+      await expect(promo).toHaveValue('preview');
+      await expect(
+        dialog.getByRole('button', { name: /Оплатить/ }),
+      ).toBeDisabled();
+      await promo.fill('other');
+      await expect(dialog).not.toContainText(
+        'Изменения в поле промокода не учтены',
+      );
+      await expect(
+        dialog.getByRole('button', { name: 'Применить' }),
+      ).toBeEnabled();
+      await promo.fill('PREVIEW');
+      await promo.press('Enter');
+      await expect(
+        dialog.getByRole('button', { name: 'Получить главы' }),
+      ).toBeEnabled();
+      await shop.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(shop.getByText(/Твой выбор|Цена снизилась/)).toHaveCount(0);
+      await expect(shop.locator('article [aria-current]')).toHaveCount(0);
       await expect(shop.getByText('Скидка на старт')).toBeVisible();
       await expect(shop.locator('article del')).toContainText('50,05');
-      await expect(shop.getByText(/Предложение изменилось/)).toBeVisible();
+      await expect(currency).toContainText('RUB');
+      await expect(code).toHaveValue('PREVIEW');
       await shop.route(
         '**/api/authoring/redeem/',
         async (route) => {
@@ -735,59 +842,51 @@ test('продажи: доступ, переводы, иллюстрации, в
       await shop.getByRole('button', { name: 'Попробовать снова' }).click();
       await expect(shop.getByText('Доступно глав: 7')).toBeVisible();
       await expect(shop.getByText('Начислено глав: 7')).toBeVisible();
-      const dialog = shop.getByRole('dialog');
-      const startPayment = async (loseResponse = false) => {
-        await shop.getByRole('button', { name: 'Выбрано · 5 глав' }).click();
+      const startPayment = async () => {
+        await shop
+          .getByRole('button', { name: /Купить за 45,04.* · 5 глав/ })
+          .click();
         await expect(dialog).toContainText('45,04');
         await expect
           .poll(() => dialog.boundingBox())
           .toEqual({ x: 0, y: 0, width: 375, height: 812 });
-        if (loseResponse)
-          await shop.route(
-            '**/api/authoring/test-payment/',
-            async (route) => {
-              assert.equal(route.request().postDataJSON().action, 'create');
-              assert.equal((await route.fetch()).status(), 200);
-              await route.abort();
-            },
-            { times: 1 },
-          );
-        await dialog.getByRole('button', { name: /Оформить за/ }).click();
-        if (loseResponse) {
-          await expect(dialog).toContainText('Ответ не получен');
-          await dialog
-            .getByRole('button', { name: 'Проверить статус' })
-            .click();
-        }
-        await expect(dialog).toContainText('Заказ ждёт оплаты');
       };
       for (const [action, result] of [
         ['Отменить заказ', 'Заказ отменён'],
         ['Имитировать отказ', 'Оплата отклонена'],
       ]) {
         await startPayment();
+        await dialog.getByText('Результат тестовой оплаты').click();
         await dialog.getByRole('button', { name: action }).click();
         await expect(dialog).toContainText(result);
         await shop.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
         await expect(shop.getByText('Доступно глав: 7')).toBeVisible();
       }
-      await startPayment(true);
+      await startPayment();
       await shop.reload();
-      await expect(dialog).toContainText('Заказ ждёт оплаты');
+      await expect(shop.getByText('Доступно глав: 7')).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect(shop.getByText('Вернуться к заказу')).toHaveCount(0);
+      await startPayment();
       await shop.route(
         '**/api/authoring/test-payment/',
         async (route) => {
-          assert.equal(route.request().postDataJSON().action, 'settle');
+          assert.equal(route.request().postDataJSON().outcome, 'paid');
           assert.equal((await route.fetch()).status(), 200);
           await route.abort();
         },
         { times: 1 },
       );
-      await dialog.getByRole('button', { name: /Подтвердить оплату/ }).click();
+      await dialog.getByRole('button', { name: /Оплатить/ }).click();
       await expect(dialog).toContainText('Ответ не получен');
       await dialog.getByRole('button', { name: 'Проверить статус' }).click();
       await expect(dialog).toContainText('Начислено глав: 5');
+      await expect(dialog).toContainText('Оплачено');
+      await expect(dialog).toContainText('Доступно глав: 12');
+      await expect(dialog).toContainText(
+        'Теперь ты можешь создавать приватные истории.',
+      );
       await shop.keyboard.press('Escape');
       await expect(shop.getByText('Доступно глав: 12')).toBeVisible();
       await expect(
@@ -805,12 +904,19 @@ test('продажи: доступ, переводы, иллюстрации, в
       ).toBeVisible();
       await expect(shop.locator('main details')).toHaveCount(0);
       await shop.getByRole('button', { name: 'Попробовать снова' }).click();
-      await expect(shop.locator('main details')).toHaveCount(3);
+      await expect(shop.locator('main details')).toHaveCount(1);
       await shop.getByText('Начислено глав: 5').click();
       await expect(
         shop.locator('main details[open]').getByText(/Номер заказа:/),
       ).toBeVisible();
       await expect(shop.locator('main details[open]')).toContainText('45,04');
+      await expect(shop.locator('main details[open]')).toContainText('−5,01');
+      await expect(shop.locator('main details[open]')).toContainText(
+        'Первая покупка',
+      );
+      await expect(shop.locator('main details[open]')).toContainText(
+        'Тестовая оплата',
+      );
       assert.ok(
         await shop.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -818,7 +924,9 @@ test('продажи: доступ, переводы, иллюстрации, в
       );
       await shop.goto(`${webOrigin}/buy-chapters/`);
       await shop.setViewportSize({ width: 1440, height: 960 });
-      await shop.getByRole('button', { name: 'Выбрано · 5 глав' }).click();
+      await shop
+        .getByRole('button', { name: /Купить за 50,05.* · 5 глав/ })
+        .click();
       await expect(dialog).toContainText('50,05');
       await expect
         .poll(async () => (await dialog.boundingBox())?.width)
@@ -826,7 +934,7 @@ test('продажи: доступ, переводы, иллюстрации, в
       await shop.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
       await expect(
-        shop.getByRole('button', { name: 'Выбрано · 5 глав' }),
+        shop.getByRole('button', { name: /Купить за 50,05.* · 5 глав/ }),
       ).toBeFocused();
       await shop.goto(`${webOrigin}/stories/new/`);
       const field = shop.locator('textarea').first();
@@ -839,29 +947,31 @@ test('продажи: доступ, переводы, иллюстрации, в
         link.click(),
       ]);
       await expect(tab.getByRole('article')).toContainText('5 глав');
-      await tab.getByRole('button', { name: /Выбрать · 5 глав/ }).click();
-      await tab.getByRole('button', { name: /Оформить за/ }).click();
-      await expect(tab.getByRole('dialog')).toContainText('Заказ ждёт оплаты');
-      await tab.goto(`${webOrigin}/purchases/`);
-      await tab.getByText('Заказ ждёт оплаты').click();
+      await tab
+        .getByRole('button', { name: /Купить за 50,05.* · 5 глав/ })
+        .click();
       const attempts = [];
       await tab.route('**/api/authoring/test-payment/', async (route) => {
         attempts.push(route.request().postDataJSON().action);
+        if (attempts.length > 1) return route.continue();
         assert.equal((await route.fetch()).status(), 200);
         await route.abort();
       });
-      await tab.getByRole('button', { name: /Подтвердить оплату/ }).click();
-      const pending = tab.locator('main details[open]');
+      await tab.getByRole('button', { name: /Оплатить/ }).click();
+      const pending = tab.getByRole('dialog');
       await expect(pending.getByRole('alert')).toContainText(
         'Ответ не получен',
       );
       await expect(
-        pending.getByRole('button', { name: /Подтвердить оплату/ }),
+        pending.getByRole('button', { name: /Оплатить/ }),
       ).toHaveCount(0);
       await pending.getByRole('button', { name: 'Проверить статус' }).click();
-      await expect(tab.getByText('Доступно глав: 17')).toBeVisible();
-      assert.deepEqual(attempts, ['settle']);
-      await tab.close();
+      await expect(pending.getByText('Доступно глав: 17')).toBeVisible();
+      assert.deepEqual(attempts, ['create', 'status']);
+      await Promise.all([
+        tab.waitForEvent('close'),
+        tab.getByRole('button', { name: 'Вернуться к истории' }).click(),
+      ]);
       await shop.bringToFront();
       await shop.evaluate(() => window.dispatchEvent(new Event('focus')));
       await expect(
@@ -870,12 +980,46 @@ test('продажи: доступ, переводы, иллюстрации, в
       await expect(field).toHaveValue('Сохранить перед переходом');
       assert.ok(Math.abs(position - (await shop.evaluate(() => scrollY))) < 10);
       await page.goto(`${webOrigin}/admin/orders/`);
-      await page
-        .getByLabel('Номер заказа, ID покупателя или название пакета')
-        .fill(target.id);
-      await page.getByRole('button', { name: 'Применить' }).click();
-      await expect(page.locator('main details')).toHaveCount(4);
+      const search = page.getByLabel(
+        'Номер заказа, ID покупателя или название пакета',
+      );
+      await search.fill(target.id);
+      await page.getByRole('button', { name: 'Найти' }).click();
+      // Начальная выдача тоже может содержать четыре заказа. Ждём форму нового запроса.
+      await expect(search).toHaveJSProperty('defaultValue', target.id);
+      await expect(page.locator('main details.group')).toHaveCount(4);
+      const shortNumber = await page
+        .locator('main summary')
+        .first()
+        .getByText(/^№ /)
+        .innerText();
+      for (const prefix of ['#', '№']) {
+        await search.fill(`${prefix}  ${shortNumber.slice(2)} `);
+        await page.getByRole('button', { name: 'Найти' }).click();
+        await expect(search).toHaveJSProperty(
+          'defaultValue',
+          shortNumber.slice(2),
+        );
+        await expect(page.locator('main details.group')).toHaveCount(1);
+        await expect(
+          page.locator('main details.group > summary'),
+        ).toContainText(shortNumber);
+        if (prefix === '#') {
+          await search.fill(target.id);
+          await page.getByRole('button', { name: 'Найти' }).click();
+          await expect(search).toHaveJSProperty('defaultValue', target.id);
+          await expect(page.locator('main details.group')).toHaveCount(4);
+        }
+      }
       await page.locator('main summary').first().click();
+      await expect(page.locator('main details[open]')).toContainText(
+        'Начислено: 5',
+      );
+      await page
+        .locator(`main details[open] a[href="/admin/users/${target.id}/"]`)
+        .click();
+      await expect(page).toHaveURL(`${webOrigin}/admin/users/${target.id}/`);
+      await page.goBack();
       await expect(page.locator('main details[open]')).toContainText(
         'Начислено: 5',
       );
@@ -886,6 +1030,14 @@ test('продажи: доступ, переводы, иллюстрации, в
       );
       await page.goto(`${webOrigin}/admin/revenue/`);
       await expect(page.getByText('Тестовые оплаты · RUB')).toBeVisible();
+      const rubChart = page.getByRole('button', { name: 'Показать RUB' });
+      await rubChart.hover();
+      await expect(rubChart).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await page.keyboard.press('Tab');
+      await rubChart.focus();
+      await expect(rubChart).toBeFocused();
+      await expect(rubChart).toHaveAttribute('aria-pressed', 'true');
+      await expect(rubChart).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
       await expect(
         page.locator('dd').filter({ hasText: '47,55' }),
       ).toBeVisible();

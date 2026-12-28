@@ -199,6 +199,8 @@ export async function applyChange(tx: Tx, actor: Actor, c: ConsoleChange) {
         : await accountChange(tx, actor, c);
   } else if (
     c.action === 'savePackage' ||
+    c.action === 'savePrices' ||
+    c.action === 'deleteCurrency' ||
     c.action === 'saveCurrencies' ||
     c.action === 'saveOffer'
   ) {

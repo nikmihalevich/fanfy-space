@@ -5,11 +5,19 @@ import {
 import type { ConsoleChange, SalesCatalog } from '@fanfy/api-contracts/admin';
 import type { Prisma } from '../generated/prisma/client.js';
 import { readOffers, saveOffer } from './offers.js';
+import { simulationEnabled } from './sales-service.js';
 
 type Tx = Prisma.TransactionClient;
 type Command = Extract<
   ConsoleChange,
-  { action: 'savePackage' | 'saveCurrencies' | 'saveOffer' }
+  {
+    action:
+      | 'savePackage'
+      | 'savePrices'
+      | 'deleteCurrency'
+      | 'saveCurrencies'
+      | 'saveOffer';
+  }
 >;
 
 export async function readCatalog(tx: Tx) {
@@ -23,6 +31,10 @@ export async function readCatalog(tx: Tx) {
     include: { prices: true },
   });
   return {
+    simulation: simulationEnabled(),
+    orderCurrencies: (await tx.salesOrder.groupBy({ by: ['currency'] })).map(
+      (r) => r.currency,
+    ),
     offers: await readOffers(tx),
     currencies,
     packages: packages.map(({ prices, image, ...item }) => ({
@@ -83,10 +95,102 @@ async function saveCurrencies(tx: Tx, rows: SalesCatalog['currencies']) {
 export async function changeCatalog(tx: Tx, c: Command) {
   const settings = await tx.salesSettings.findFirstOrThrow();
   if (settings.revision !== c.revision) throw new ConflictException();
-  await tx.salesSettings.update({
-    where: { id: settings.id },
+  const updated = await tx.salesSettings.updateMany({
+    where: { id: settings.id, revision: c.revision },
     data: { revision: { increment: 1 } },
   });
+  if (!updated.count) throw new ConflictException();
+  if (c.action === 'deleteCurrency') {
+    const code = c.code;
+    const unit = await tx.salesCurrency.findUnique({ where: { code } });
+    if (
+      !unit ||
+      unit.preferred ||
+      (await tx.salesPrice.findFirst({ where: { currency: code } })) ||
+      (await tx.salesOrder.findFirst({ where: { currency: code } })) ||
+      (await readOffers(tx)).some((o) => o.rules.currencies.includes(code))
+    )
+      throw new UnprocessableEntityException();
+    await tx.salesCurrency.delete({ where: { code } });
+    return { targetId: settings.id, difference: `Удалена валюта ${code}` };
+  }
+  if (c.action === 'savePrices') {
+    const units = await tx.salesCurrency.findMany();
+    const packages = await tx.salesPackage.findMany({
+      include: { prices: true },
+      omit: { image: true },
+    });
+    const remaining = new Map(packages.map((p) => [p.id, p]));
+    if (c.rows.filter((r) => r.packageId !== null).length !== remaining.size)
+      throw new ConflictException();
+    if (c.rows.some((r) => r.details?.recommended)) {
+      if (c.rows.filter((r) => r.details?.recommended).length > 1)
+        throw new UnprocessableEntityException();
+      await tx.salesPackage.updateMany({
+        where: { recommended: true },
+        data: { recommended: false },
+      });
+    }
+    let changes = 0,
+      moved = 0;
+    for (const [position, row] of c.rows.entries()) {
+      const { prices, details } = row;
+      let packageId = row.packageId;
+      const item = packageId ? remaining.get(packageId) : undefined;
+      if ((packageId && !item) || (!packageId && !details))
+        throw new UnprocessableEntityException();
+      if (packageId) remaining.delete(packageId);
+      const status = details?.status ?? item?.status;
+      if (!status || (details?.recommended && status !== 'visible'))
+        throw new UnprocessableEntityException();
+      const entries = Object.entries(prices);
+      const same =
+        item &&
+        entries.length === item.prices.length &&
+        item.prices.every((p) => prices[p.currency] === String(p.amount));
+      if (
+        (details || !same) &&
+        (entries.some(([code]) => !units.some((u) => u.code === code)) ||
+          (['visible', 'special'].includes(status) &&
+            !units.some((u) => u.enabled && prices[u.code])))
+      )
+        throw new UnprocessableEntityException();
+      if (details) {
+        const { image, ...fields } = details;
+        const data = {
+          ...fields,
+          position,
+          ...(image !== undefined ? { image: decodeImage(image) } : {}),
+        };
+        if (packageId)
+          await tx.salesPackage.update({ where: { id: packageId }, data });
+        else packageId = (await tx.salesPackage.create({ data })).id;
+      } else if (packageId && position !== item?.position) {
+        await tx.salesPackage.update({
+          where: { id: packageId },
+          data: { position },
+        });
+      }
+      if (item && position !== item.position) moved++;
+      if (same) continue;
+      if (!packageId) throw new UnprocessableEntityException();
+      const id = packageId;
+      await tx.salesPrice.deleteMany({ where: { packageId } });
+      if (entries.length)
+        await tx.salesPrice.createMany({
+          data: entries.map(([currency, value]) => ({
+            packageId: id,
+            currency,
+            amount: BigInt(value),
+          })),
+        });
+      changes++;
+    }
+    return {
+      targetId: settings.id,
+      difference: `Изменены цены пакетов: ${changes}, позиции: ${moved}, карточки: ${c.rows.filter((r) => r.details).length}`,
+    };
+  }
   if (c.action === 'saveOffer') return saveOffer(tx, c);
   if (c.action === 'saveCurrencies') {
     await saveCurrencies(tx, c.currencies);

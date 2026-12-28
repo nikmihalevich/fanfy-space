@@ -199,7 +199,7 @@ export function ContinuationForm({
       </div>
       {reserved > 0 && <p role="status">{t('active')}</p>}
       {available < 1 && !reserved && <p role="status">{t('insufficient')}</p>}
-      <BuyChaptersLink />
+      <BuyChaptersLink fromStory />
     </section>
   );
 }

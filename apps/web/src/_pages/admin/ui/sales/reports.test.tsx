@@ -30,13 +30,46 @@ test('средний чек округляется без потери точн�
   render(<Revenue report={report} query={query} />);
   const average = screen.getByText('Средний чек').nextElementSibling;
   expect(average?.textContent?.replace(/\s/g, '')).toBe('45035996273704,97€');
+  fireEvent.click(screen.getByRole('button', { name: 'Свой период' }));
   const end = screen.getByLabelText(/По · UTC/);
   expect(end).toHaveValue('2026-12-01');
+  expect(screen.getByText(/1 декабря 2026.*UTC/)).toBeVisible();
+  fireEvent.change(end, { target: { value: '' } });
+  expect(screen.getByText('Выберите дату')).toBeVisible();
   fireEvent.change(end, { target: { value: '2027-12-02' } });
+  expect(screen.queryByText('Выберите дату')).toBeNull();
+  expect(screen.getByText(/2 декабря 2027/)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
   expect(screen.getByRole('alert')).toHaveTextContent('366');
 });
 
+test('ось включает нулевые дни, переключение валют и тестовых оплат не смешивает суммы', () => {
+  const total = report.totals[0];
+  render(
+    <Revenue
+      query={query}
+      report={{
+        ...report,
+        until: '2026-12-04',
+        totals: [
+          total,
+          { ...total, currency: 'USD', amount: '600' },
+          { ...total, currency: 'USD', amount: '600', day: '2026-12-02' },
+          { ...total, test: true, currency: 'RUB', amount: '1000' },
+        ],
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Показать USD' }));
+  expect(screen.getByText('На графике')).toBeVisible();
+  expect(screen.getByRole('figure')).toHaveTextContent(/3,00\s*\$/);
+  expect(screen.getByRole('figure')).toHaveTextContent('2026-12-01');
+  expect(screen.getByRole('figure')).toHaveTextContent('2026-12-03');
+  expect(screen.getAllByText('0 опл.')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Тестовые оплаты' }));
+  expect(screen.queryByRole('button', { name: 'Показать USD' })).toBeNull();
+  expect(screen.getByText('Тестовые оплаты · RUB')).toBeVisible();
+});
 test('контракт запрещает отчёт для администратора и слишком длинный период', () => {
   const payload = {
     actor: crypto.randomUUID(),

@@ -169,7 +169,9 @@ export function Shell({
             : 'lg:ml-64 lg:[--admin-inset:16rem]'
         }
       >
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-1 border-b border-border bg-background px-2 sm:gap-3 sm:px-6">
+        <header
+          className={`sticky top-0 z-20 flex min-h-16 flex-wrap items-center gap-1 border-b border-border bg-background px-2 max-sm:min-h-[64px] max-sm:gap-[4px] max-sm:px-[8px] sm:gap-3 sm:px-6 max-sm:[&>:is(button,a)]:size-[44px] max-sm:[&>:is(button,a)]:px-0 ${section === 'sales' ? '[@media(max-height:500px)]:static' : ''}`}
+        >
           <Button
             variant="ghost"
             className="lg:hidden"
@@ -258,7 +260,7 @@ export function Shell({
         </header>
         <main
           id="main-content"
-          className="min-w-0 space-y-5 p-4 [overflow-wrap:anywhere] sm:p-7 xl:p-9"
+          className="@container min-w-0 space-y-5 p-4 [overflow-wrap:anywhere] sm:p-7 xl:p-9"
         >
           {children}
         </main>

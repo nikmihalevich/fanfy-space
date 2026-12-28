@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
   consoleChange,
   type ConsoleQuery,
@@ -35,17 +35,19 @@ export function Choice({
   choices,
   onChange,
   format = label,
+  className,
 }: {
   name: string;
   value: string;
   choices: readonly string[];
   onChange: (value: string) => void;
   format?: (value: string) => string;
+  className?: string;
 }) {
   return (
     <Select
       aria-label={name}
-      className="w-auto max-w-full min-w-24"
+      className={className ?? 'w-auto max-w-full min-w-24'}
       value={value}
       items={choices.map((v) => ({ value: v, label: v ? format(v) : name }))}
       onValueChange={(v) => onChange(v ?? '')}
@@ -113,13 +115,16 @@ export function Action({
   fields,
   children,
   disabled = false,
+  trigger,
 }: {
   context: Context;
   action: string;
   fields: object;
   children?: ReactNode;
   disabled?: boolean;
+  trigger?: ReactNode;
 }) {
+  const reasonHint = useId();
   const [open, setOpen] = useState(false),
     [reason, setReason] = useState(''),
     [amount, setAmount] = useState(''),
@@ -135,6 +140,10 @@ export function Action({
   });
   const { subject } = frozen;
   const current = context.data.subject;
+  const staleSales =
+    context.query.section === 'sales' &&
+    'revision' in frozen.fields &&
+    frozen.fields.revision !== context.data.sales?.revision;
   const stale =
     subject &&
     (subject.id !== current?.id ||
@@ -163,7 +172,13 @@ export function Action({
     ...(action === 'purge' ? { confirmation } : {}),
   });
   async function save() {
-    if (stale || !command.success || busy || (adjusting && !validAmount))
+    if (
+      stale ||
+      staleSales ||
+      !command.success ||
+      busy ||
+      (adjusting && !validAmount)
+    )
       return;
     setBusy(true);
     try {
@@ -197,7 +212,26 @@ export function Action({
     <>
       <Button
         disabled={disabled}
-        variant={action === 'credit' ? 'primary' : 'outline'}
+        variant={
+          action === 'credit' ||
+          (!trigger &&
+            [
+              'savePackage',
+              'saveCurrencies',
+              'savePrices',
+              'saveOffer',
+              'salesMode',
+            ].includes(action))
+            ? 'primary'
+            : action === 'deleteCurrency'
+              ? 'ghost'
+              : 'outline'
+        }
+        aria-label={
+          action === 'deleteCurrency' && 'code' in fields
+            ? `Удалить ${fields.code}`
+            : undefined
+        }
         className={action === 'purge' ? 'text-destructive' : undefined}
         aria-haspopup="dialog"
         onClick={() => {
@@ -214,7 +248,7 @@ export function Action({
       >
         {action === 'credit' && <Plus size={16} />}
         {action === 'debit' && <Minus size={16} />}
-        {label(action)}
+        {trigger ?? label(action)}
       </Button>
       <Dialog
         open={open}
@@ -304,11 +338,14 @@ export function Action({
                 minLength={3}
                 disabled={busy}
                 maxLength={120}
-                placeholder={t('reasonHint')}
+                aria-describedby={reasonHint}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
             </label>
+            <p id={reasonHint} className="text-sm text-muted-foreground">
+              {t('reasonHint')}
+            </p>
             {action === 'purge' && (
               <label>
                 {t('confirmPurge')}
@@ -320,9 +357,9 @@ export function Action({
                 />
               </label>
             )}
-            {(error || stale) && (
+            {(error || stale || staleSales) && (
               <p role="alert" className="text-destructive">
-                {t(error ?? 'staleAccount')}
+                {t(staleSales ? 'staleSales' : (error ?? 'staleAccount'))}
               </p>
             )}
             {preview ? (
@@ -338,10 +375,15 @@ export function Action({
                 </Button>
                 <Button
                   variant={
-                    removing || action === 'block' ? 'destructive' : 'primary'
+                    removing ||
+                    action === 'block' ||
+                    action === 'deleteCurrency'
+                      ? 'destructive'
+                      : 'primary'
                   }
                   disabled={
                     !!stale ||
+                    staleSales ||
                     !command.success ||
                     (adjusting && !validAmount) ||
                     error === 'staleAccount' ||

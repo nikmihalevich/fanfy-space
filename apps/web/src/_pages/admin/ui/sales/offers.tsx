@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { SalesOffer } from '@fanfy/api-contracts/admin';
 import { Button } from '@/shared/ui/button';
-import { panel, rowStyle } from '../controls';
+import { Input } from '@/shared/ui/input';
+import { Action, panel, rowStyle } from '../controls';
+import { Terms, effect, offerTime } from './offer-preview';
 import type { Props } from './sales';
 import { OfferEditor } from './offer-editor';
 
-import { kinds, states, audiences } from '../../config/offers';
+import { states, audiences } from '../../config/offers';
 function status(o: SalesOffer, now: number) {
   if (o.state === 'draft') return states.draft;
   if (o.ends && Date.parse(o.ends) <= now) return states.ended;
@@ -21,10 +23,18 @@ export function Offers(props: Props & { codes: boolean }) {
     const timer = setInterval(() => setNow(Date.now()), 10000);
     return () => clearInterval(timer);
   }, []);
-  const rows = catalog.offers.filter((o) => (o.rules.code !== null) === codes);
+  const [query, search] = useState('');
+  const rows = catalog.offers.filter(
+    (o) =>
+      (o.rules.code !== null) === codes &&
+      [o.rules.code, ...Object.values(o.rules.titles)].some((v) =>
+        v?.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
+  );
   if (selection)
     return (
       <OfferEditor
+        now={now}
         {...props}
         initial={selection.rules}
         offerId={selection.id}
@@ -66,10 +76,15 @@ export function Offers(props: Props & { codes: boolean }) {
           {codes ? 'Создать промокод' : 'Создать акцию'}
         </Button>
       </div>
+      <label className="grid gap-1">
+        Поиск по названию{codes ? ' или коду' : ''}
+        <Input value={query} onChange={(e) => search(e.target.value)} />
+      </label>
       {!rows.length && (
         <p className={panel}>
-          Создайте первое предложение. Пока оно в черновиках, покупатели его не
-          увидят.
+          {query
+            ? 'Предложения не найдены.'
+            : 'Создайте первое предложение. Пока оно в черновиках, покупатели его не увидят.'}
         </p>
       )}
       <div className="grid gap-4 xl:grid-cols-2">
@@ -88,14 +103,11 @@ export function Offers(props: Props & { codes: boolean }) {
               <strong className="font-mono text-primary">{o.code}</strong>
             )}
             <p>
-              {kinds[o.kind]}
-              {o.kind !== 'special' && `: ${o.value}`} · {audiences[o.audience]}
+              {effect(o)} · {audiences[o.audience]}
             </p>
             <p className="text-sm text-muted-foreground">
-              {o.starts
-                ? new Date(o.starts).toLocaleString('ru')
-                : 'Без даты начала'}{' '}
-              — {o.ends ? new Date(o.ends).toLocaleString('ru') : 'бессрочно'}
+              {o.starts ? offerTime(o.starts) : 'Без даты начала'} —{' '}
+              {o.ends ? offerTime(o.ends) : 'бессрочно'}
             </p>
             <p>
               Использовано: {used}
@@ -109,6 +121,38 @@ export function Offers(props: Props & { codes: boolean }) {
                 >
                   Изменить
                 </Button>
+              )}
+              {o.state === 'live' && (
+                <Action
+                  action="saveOffer"
+                  context={props.context}
+                  fields={{
+                    revision: props.revision,
+                    offerId: id,
+                    rules: { ...o, state: 'paused' },
+                  }}
+                  trigger="На паузу"
+                >
+                  <strong>Приостановить предложение?</strong>
+                  <Terms o={{ ...o, state: 'paused' }} catalog={catalog} />
+                </Action>
+              )}
+              {o.state !== 'ended' && (
+                <Action
+                  action="saveOffer"
+                  context={props.context}
+                  fields={{
+                    revision: props.revision,
+                    offerId: id,
+                    rules: { ...o, state: 'ended' },
+                  }}
+                  trigger="Завершить"
+                >
+                  <strong>
+                    Завершить навсегда? Возобновить предложение будет нельзя.
+                  </strong>
+                  <Terms o={{ ...o, state: 'ended' }} catalog={catalog} />
+                </Action>
               )}
               <Button
                 variant="ghost"

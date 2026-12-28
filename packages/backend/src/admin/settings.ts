@@ -15,7 +15,15 @@ type Tx = Prisma.TransactionClient;
 type Command = Exclude<
   ConsoleChange,
   | { id: string }
-  | { action: 'salesMode' | 'savePackage' | 'saveCurrencies' | 'saveOffer' }
+  | {
+      action:
+        | 'salesMode'
+        | 'savePackage'
+        | 'savePrices'
+        | 'deleteCurrency'
+        | 'saveCurrencies'
+        | 'saveOffer';
+    }
 >;
 type Snapshot = {
   revision: number;

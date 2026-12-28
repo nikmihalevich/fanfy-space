@@ -240,6 +240,19 @@ test('продажи: режимы, отдельная группа, аудит,
   const quote = (actor, code, status = 200) =>
     request(actor, 'sales/quote', status, { currency: 'JPY', code });
   await quote(user, 'GIFT-7', 403);
+  for (const lang of ['ru', 'en', 'es', 'pt']) {
+    await save(
+      {
+        ...rules,
+        kind: 'discount',
+        code: null,
+        value: 35,
+        banner: { [lang]: '−15 %' },
+      },
+      owner,
+      422,
+    );
+  }
   await save({
     ...rules,
     kind: 'discount',
@@ -382,6 +395,21 @@ test('продажи: режимы, отдельная группа, аудит,
     (await pay(a, { action: 'status', requestKey: winning.requestKey })).order,
     null,
   );
+  assert.deepEqual((await request(buyer, 'me/orders')).items, []);
+  await request(buyer, `me/orders?cursor=${openOrder.id}`, 422);
+  const replacement = {
+    ...checkout,
+    requestKey: randomUUID(),
+    outcome: 'declined',
+  };
+  const rejected = await pay(buyer, replacement);
+  assert.equal(rejected.order.status, 'declined');
+  assert.deepEqual(await pay(buyer, replacement), rejected);
+  await pay(buyer, { ...replacement, outcome: 'paid' }, 409);
+  assert.equal(
+    (await pay(buyer, { action: 'status', id: openOrder.id })).order.status,
+    'cancelled',
+  );
   const cancel = { action: 'settle', id: openOrder.id, status: 'cancelled' };
   await pay(a, cancel, 404);
   assert.equal((await pay(buyer, cancel)).order.status, 'cancelled');
@@ -459,6 +487,10 @@ test('продажи: режимы, отдельная группа, аудит,
   assert.equal((await stats()).used, 1);
   assert.equal((await quote(a, 'MORE')).packages[0].total, '300');
   const extra = (await quote(buyer, 'EXTRA')).packages[0];
+  assert.deepEqual(
+    extra.offers.filter((o) => o.viaCode).map((o) => o.kind),
+    ['bonus'],
+  );
   const plain = {
     ...checkout,
     requestKey: randomUUID(),
@@ -468,12 +500,7 @@ test('продажи: режимы, отдельная группа, аудит,
     code: 'EXTRA',
   };
   const created = await pay(buyer, plain);
-  assert.equal(
-    (await request(buyer, 'me/orders')).items.find(
-      (x) => x.id === created.order.id,
-    ).canResume,
-    true,
-  );
+  assert.deepEqual((await request(buyer, 'me/orders')).items, []);
   const settle = { action: 'settle', id: created.order.id, status: 'paid' };
   // Триггер БД отзывает сессию. После восстановления нужен новый вход.
   for (const deletedAt of [null, new Date()]) {
@@ -573,6 +600,68 @@ test('продажи: режимы, отдельная группа, аудит,
     assert.deepEqual(saved.prices, { EUR: '800' });
   }
   await assert.rejects(db.salesOrder.create({ data }));
+  const pricesView = await catalog();
+  const rows = pricesView.catalog.packages
+    .map(({ id, prices }) => ({ packageId: id, prices }))
+    .reverse();
+  rows[0].prices = { EUR: '950' };
+  const batch = {
+    action: 'savePrices',
+    rows,
+    revision: pricesView.sales.revision,
+    requestKey: randomUUID(),
+  };
+  await change(admin, batch, 403);
+  await change(owner, { ...batch, rows: [...rows.slice(0, -1), rows[0]] }, 422);
+  assert.deepEqual(
+    (await catalog()).catalog.packages,
+    pricesView.catalog.packages,
+  );
+  await change(owner, batch);
+  await change(owner, batch);
+  const reordered = await catalog();
+  assert.deepEqual(
+    reordered.catalog.packages.map(({ id, prices }) => ({
+      packageId: id,
+      prices,
+    })),
+    rows,
+  );
+  assert.equal(reordered.sales.revision, batch.revision + 1);
+  const remove = {
+    action: 'deleteCurrency',
+    revision: reordered.sales.revision,
+    code: 'JPY',
+  };
+  await change(admin, remove, 403);
+  await change(owner, remove, 422);
+  await change(owner, { ...remove, code: 'EUR' }, 422);
+  await change(owner, { ...remove, code: 'RUB' }, 422);
+  await change(owner, { ...remove, code: 'XXX' }, 422);
+  await change(owner, {
+    action: 'saveCurrencies',
+    revision: remove.revision,
+    currencies: [
+      ...reordered.catalog.currencies,
+      {
+        code: 'CHF',
+        precision: 2,
+        enabled: false,
+        preferred: false,
+        regions: [],
+      },
+    ],
+  });
+  await change(owner, { ...remove, code: 'CHF' }, 409);
+  await change(owner, {
+    ...remove,
+    code: 'CHF',
+    revision: remove.revision + 1,
+  });
+  assert.equal(
+    (await catalog()).catalog.currencies.some((c) => c.code === 'CHF'),
+    false,
+  );
   await assert.rejects(
     db.salesOrder.update({ where: { id }, data: { price: 1n } }),
   );
@@ -583,9 +672,16 @@ test('продажи: режимы, отдельная группа, аудит,
   const history = await request(buyer, 'me/orders');
   assert.equal(history.balance, 65);
   assert.equal(history.privateStories, true);
+  assert.equal(history.items.length, 1);
   assert.deepEqual(
     history.items.find((x) => x.id === settle.id),
-    { ...paid[0].order, canResume: false },
+    {
+      ...paid[0].order,
+      test: true,
+      offers: [
+        { kind: 'bonus', titles: { ru: 'Подарочный код' }, code: 'EXTRA' },
+      ],
+    },
   );
   assert.equal(
     history.items.some((x) => x.id === id),
@@ -597,6 +693,9 @@ test('продажи: режимы, отдельная группа, аудит,
     data: Array.from({ length: 21 }, () => ({
       ...data,
       accountId: other.id,
+      status: 'paid',
+      settledAt: new Date(Date.now() + 1000),
+      currency: 'USD',
       requestKey: randomUUID(),
     })),
   });

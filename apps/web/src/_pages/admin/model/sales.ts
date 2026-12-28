@@ -39,7 +39,10 @@ function frame(base64: string) {
   throw new Error();
 }
 
-export async function illustration(file: File) {
+export async function illustration(
+  file: File,
+  crop = { x: 50, y: 50, zoom: 100 },
+) {
   if (
     file.size > 5 * 1024 * 1024 ||
     !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
@@ -52,12 +55,19 @@ export async function illustration(file: File) {
     canvas.height = 400;
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error();
-    const scale = Math.max(640 / bitmap.width, 400 / bitmap.height);
+    const scale =
+      (Math.max(640 / bitmap.width, 400 / bitmap.height) * crop.zoom) / 100;
     const w = bitmap.width * scale,
       h = bitmap.height * scale;
     ctx.fillStyle = 'white';
     ctx.fillRect(0, 0, 640, 400);
-    ctx.drawImage(bitmap, (640 - w) / 2, (400 - h) / 2, w, h);
+    ctx.drawImage(
+      bitmap,
+      ((640 - w) * crop.x) / 100,
+      ((400 - h) * crop.y) / 100,
+      w,
+      h,
+    );
     for (const quality of [0.88, 0.72, 0.52]) {
       const url = canvas.toDataURL('image/webp', quality);
       if (url.startsWith('data:image/webp;base64,') && url.length <= 204823)

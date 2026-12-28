@@ -2,7 +2,7 @@ import { z } from 'zod';
 import {
   salesMode,
   supportOrder,
-  salesOffer,
+  writableOffer,
   salesSettings,
   salesCatalog,
   salesCurrencies,
@@ -269,9 +269,31 @@ export const consoleChange = z.discriminatedUnion('action', [
     ...base,
     action: z.literal('saveOffer'),
     offerId: z.uuid().nullable(),
-    rules: salesOffer,
+    rules: writableOffer,
   }),
   z.strictObject({ ...base, action: z.literal('salesMode'), mode: salesMode }),
+  z.strictObject({
+    ...base,
+    action: z.literal('savePrices'),
+    rows: z
+      .array(
+        z.strictObject({
+          packageId: z.uuid().nullable(),
+          prices: salesPackage.shape.prices,
+          details: salesPackage
+            .omit({ prices: true })
+            .partial({ image: true })
+            .optional(),
+        }),
+      )
+      .min(1)
+      .max(500),
+  }),
+  z.strictObject({
+    ...base,
+    action: z.literal('deleteCurrency'),
+    code: z.string().regex(/^[A-Z]{3}$/),
+  }),
   z.strictObject({
     ...base,
     action: z.literal('saveCurrencies'),

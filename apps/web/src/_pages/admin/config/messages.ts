@@ -20,6 +20,18 @@ export const consoleCopy = {
     'Guardar monedas',
     'Salvar moedas',
   ],
+  savePrices: [
+    'Сохранить изменения пакетов',
+    'Save package changes',
+    'Guardar cambios de paquetes',
+    'Salvar alterações dos pacotes',
+  ],
+  deleteCurrency: [
+    'Удалить валюту',
+    'Delete currency',
+    'Eliminar moneda',
+    'Excluir moeda',
+  ],
   savePackage: [
     'Сохранить пакет',
     'Save package',

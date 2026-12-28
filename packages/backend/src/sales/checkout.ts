@@ -76,6 +76,14 @@ export async function testCheckout(
     }
     const { mode } = await tx.salesSettings.findFirstOrThrow();
     if (!salesPermissions(mode, buyer).canOrder) throw new ForbiddenException();
+    // Витрина завершает имитацию одной транзакцией. Старый резерв QA
+    // снимаем только при новой попытке; при ошибке расчёта откатится и он.
+    if (input.outcome) {
+      await tx.$executeRaw`
+        UPDATE "SalesOrder" SET status='cancelled', "settledAt"=clock_timestamp()
+        WHERE "accountId"=${accountId}::uuid AND status='pending'
+          AND "testRequest"->>'action'='create'`;
+    }
     if (
       BigInt(price) <= BigInt(discount) ||
       (await tx.salesOrder.count({
@@ -116,6 +124,7 @@ export async function testCheckout(
       },
     });
     await reserveOffers(tx, accountId, order.id, revision, offers, code);
+    if (input.outcome) return settle(tx, order, input.outcome);
     return receipt(order);
   }
   const { id, status } = input;
@@ -123,6 +132,15 @@ export async function testCheckout(
   if (!order?.testRequest) throw new NotFoundException();
   if (order.status === status) return receipt(order);
   if (order.status !== 'pending') throw new ConflictException();
+  return settle(tx, order, status);
+}
+
+async function settle(
+  tx: Tx,
+  order: SalesOrder,
+  status: 'paid' | 'declined' | 'cancelled',
+) {
+  const { id, accountId } = order;
   // now() может предшествовать созданию заказа в конкурирующей транзакции.
   const [{ now }] = await tx.$queryRaw<
     [{ now: Date }]

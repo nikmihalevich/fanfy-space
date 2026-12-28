@@ -13,6 +13,7 @@ import {
   quoteRequest,
   redeemRequest,
   salesAccess,
+  salesOffer,
   testPayment,
   supportOrder,
 } from '@fanfy/api-contracts/admin';
@@ -154,7 +155,7 @@ export class SalesService {
         if (!key.success) throw new UnprocessableEntityException();
         const anchor = key.data
           ? await tx.salesOrder.findUnique({
-              where: { id: key.data, accountId },
+              where: { id: key.data, accountId, status: 'paid' },
               select: { id: true, createdAt: true },
             })
           : null;
@@ -169,8 +170,10 @@ export class SalesService {
         });
         const size = 20;
         const rows = await tx.salesOrder.findMany({
+          include: { uses: { select: { rules: true } } },
           where: {
             accountId,
+            status: 'paid',
             ...(anchor && {
               OR: [
                 { createdAt: { lt: anchor.createdAt } },
@@ -181,15 +184,17 @@ export class SalesService {
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: size + 1,
         });
-        const simulation = simulationEnabled();
         return purchaseHistory.parse({
           accountId,
           balance: account.availableChapters,
           privateStories: await canCreatePrivateStories(tx, account),
           items: rows.slice(0, size).map((row) => ({
             ...receipt(row),
-            canResume:
-              simulation && row.status === 'pending' && !!row.testRequest,
+            test: !!row.testRequest,
+            offers: row.uses.map(({ rules }) => {
+              const { kind, titles, code } = salesOffer.parse(rules);
+              return { kind, titles, code };
+            }),
           })),
           nextCursor: rows.length > size ? (rows[size - 1]?.id ?? null) : null,
         });

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { StoreResult } from '@fanfy/api-contracts/admin';
-import { readRequest, saveRequest, snapshot } from './checkout';
+import { snapshot } from './checkout';
 
 test('запрос заказа сохраняет применённый код и исходную сумму только для текущего аккаунта', () => {
   const id = crypto.randomUUID();
@@ -38,11 +38,6 @@ test('запрос заказа сохраняет применённый код
     requestKey: key,
     price: '900719925474099301',
   });
-  expect(saveRequest(account, input)).toBe(true);
-  expect(readRequest(account)).toEqual(input);
-  expect(readRequest(crypto.randomUUID())).toBeUndefined();
   store.packages[0].codeStatus = 'betterBonus';
   expect(snapshot(store, id, 'more', 'ru', key)?.code).toBeUndefined();
-  saveRequest(account);
-  expect(readRequest(account)).toBeUndefined();
 });

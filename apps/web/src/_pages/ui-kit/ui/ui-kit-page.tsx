@@ -19,6 +19,7 @@ const sections = [
   ['actions', 'actions'],
   ['fields', 'fields'],
   ['overlays', 'overlays'],
+  ['faq', 'faq'],
   ['states', 'states'],
 ] as const;
 

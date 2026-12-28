@@ -28,6 +28,7 @@ export {
   orderId,
   salesMode,
   salesOffer,
+  conflictsWithPercent,
   type SalesOffer,
   quoteRequest,
   redeemRequest,
@@ -262,3 +263,4 @@ export function adminOpenApiPaths(simulation = false) {
   };
 }
 export * from './prompts.js';
+export { calculate, eligible, type Offer } from './sales-pricing.js';

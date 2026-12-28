@@ -27,7 +27,12 @@ export async function readOffers(
       count(*) FILTER(WHERE o.status='pending')::int AS reserved,
       count(*) FILTER(WHERE u."accountId"=${accountId ?? null}::uuid)::int AS personal
     FROM "SalesUse" u LEFT JOIN "SalesOrder" o ON o.id=u."orderId"
-    WHERE u."orderId" IS NULL OR o.status IN ('paid','pending') GROUP BY u."offerId"`;
+    WHERE u."orderId" IS NULL OR o.status='paid' OR
+      (o.status='pending' AND NOT (
+        u."accountId" IS NOT DISTINCT FROM ${accountId ?? null}::uuid
+        AND COALESCE(o."testRequest"->>'action'='create', false)
+      ))
+    GROUP BY u."offerId"`;
   const byId = new Map(counts.map((c) => [c.id, c]));
   return rows.flatMap(({ id, rules: raw }) => {
     const rules = salesOffer.parse(raw);

@@ -1,21 +1,34 @@
-import { money } from '@/features/buy-chapters';
+import { money, PackageCard } from '@/features/buy-chapters';
 import { useEffect, useState } from 'react';
-import Image from 'next/image';
-import { BookOpen, Feather, Library, NotebookPen, Timer } from 'lucide-react';
-import type { StoreResult } from '@fanfy/api-contracts/admin';
+import { Timer } from 'lucide-react';
+import {
+  conflictsWithPercent,
+  type StoreResult,
+} from '@fanfy/api-contracts/admin';
 import { useCopy, useLocaleSettings } from '@/shared/lib/i18n';
-import { Button } from '@/shared/ui/button';
 import { copy } from '../config/messages';
 import { localized } from '../model/preferences';
 
 function Countdown({ end }: { end: string }) {
   const t = useCopy(copy);
+  const { locale } = useLocaleSettings();
   const [now, set] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => set(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.ceil((Date.parse(end) - now) / 1000));
+  if (seconds >= 86400)
+    return (
+      <time dateTime={end}>
+        {t('until', {
+          time: new Intl.DateTimeFormat(locale, {
+            dateStyle: 'medium',
+            timeStyle: 'long',
+          }).format(new Date(end)),
+        })}
+      </time>
+    );
   const time = [
     Math.floor(seconds / 3600),
     Math.floor(seconds / 60) % 60,
@@ -30,17 +43,16 @@ function Countdown({ end }: { end: string }) {
     </span>
   );
 }
+
 export function Packages({
   store,
-  selected,
   select,
-  showCode,
+  code,
   busy,
 }: {
   store: StoreResult;
-  selected: string;
   select: (id: string) => void;
-  showCode: boolean;
+  code: string;
   busy: boolean;
 }) {
   const { locale } = useLocaleSettings();
@@ -49,106 +61,95 @@ export function Packages({
     store.packages.flatMap((p) => p.offers.map((o) => [o.id, o] as const)),
   );
   const price = (amount: string) =>
-    money(amount, store.precision, store.currency, locale);
+    money(amount, store.precision, store.currency, locale, true);
+  const allApplied = store.packages.every((p) => p.codeStatus === 'applied');
   return (
     <>
       {[...offers.values()].map((o) => {
-        const banner = localized(o.banner, locale);
+        const lang = locale === 'pt-BR' ? 'pt' : locale;
+        const text = o.banner[lang] || o.titles[lang];
+        const banner =
+          (text && !conflictsWithPercent(o, text) && text) ||
+          (o.kind === 'discount'
+            ? `−${o.value}%`
+            : o.kind === 'special'
+              ? t('sale')
+              : t('bonus'));
+        const affected = store.packages.filter((p) =>
+          p.offers.some((offer) => offer.id === o.id),
+        );
         return (
-          (banner || o.countdown) && (
+          (!o.viaCode || o.countdown) && (
             <div
               key={o.id}
-              className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl p-5 ${o.tone === 'accent' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm ${o.tone === 'accent' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}
             >
-              <strong>{banner || localized(o.titles, locale)}</strong>
+              <span>
+                <strong>{banner}</strong>
+                {o.audience &&
+                  o.audience !== 'all' &&
+                  !(
+                    o.audience === 'first' &&
+                    /перв[а-я]* покуп|first purchase|prime[i]?ra compra/i.test(
+                      banner,
+                    )
+                  ) &&
+                  ` · ${t(o.audience, { n: o.days ?? 0 })}`}
+                {affected.length < store.packages.length &&
+                  ` · ${affected.map((p) => localized(p.titles, locale) || t('count', { n: p.chapters })).join(', ')}`}
+              </span>
               {o.countdown && o.ends && <Countdown end={o.ends} />}
             </div>
           )
         );
       })}
       {!store.packages.length && <p role="status">{t('empty')}</p>}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="flex flex-wrap justify-center gap-2 min-[366px]:gap-3 sm:gap-[18px]">
         {store.packages.map((p, index) => {
           const title = localized(p.titles, locale);
           const count = t('count', { n: p.chapters });
-          const Icon = [Feather, BookOpen, NotebookPen, Library][index % 4];
-          const active = p.id === selected;
+          const action = store.account
+            ? t('buy', { total: price(p.total) })
+            : t('continueLogin');
+          const promo = p.offers.find((o) => o.viaCode);
           return (
-            <article
+            <PackageCard
               key={p.id}
-              className={`flex min-w-0 flex-col overflow-hidden rounded-3xl border bg-background ${active ? 'border-primary ring-2 ring-primary' : p.recommended ? 'border-primary' : 'border-border'}`}
+              id={p.id}
+              index={index}
+              size={store.packages.length}
+              image={p.image}
+              title={title}
+              count={count}
+              action={action}
+              recommendation={p.recommended ? t('recommended') : undefined}
+              busy={busy}
+              select={() => select(p.id)}
             >
-              <div className="relative grid aspect-[8/5] place-items-center overflow-hidden bg-linear-to-br from-primary/20 via-muted to-primary/5">
-                {p.image ? (
-                  <Image
-                    unoptimized
-                    src={`data:image/webp;base64,${p.image}`}
-                    alt=""
-                    width={640}
-                    height={400}
-                    className="w-full"
-                  />
-                ) : (
-                  <>
-                    <div className="absolute size-36 rotate-12 rounded-[35%] border border-primary/25" />
-                    <div className="absolute size-28 -rotate-12 rounded-[35%] bg-background/70" />
-                    <Icon
-                      aria-hidden
-                      strokeWidth={1.35}
-                      className="relative size-14 text-primary"
-                    />
-                  </>
-                )}
-                {p.recommended && (
-                  <span className="absolute top-3 left-3 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground">
-                    {t('recommended')}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-1 flex-col gap-3 p-5">
-                <h3 className="text-2xl font-semibold tracking-tight">
-                  {title && (
-                    <span className="mb-1 block text-sm font-medium tracking-normal text-muted-foreground">
-                      {title}
-                    </span>
-                  )}
-                  {count}
-                </h3>
-                {!!p.bonus && (
-                  <strong className="text-primary">
-                    + {t('count', { n: p.bonus })}
-                  </strong>
-                )}
-                {p.offers.map((o) => (
-                  <p key={o.id} className="text-sm">
-                    {localized(o.titles, locale)}{' '}
-                    {o.kind === 'discount' && `−${o.value}%`}
-                  </p>
-                ))}
-                {showCode && p.codeStatus !== 'unavailable' && (
+              {!!p.bonus && (
+                <strong className="text-sm text-foreground">
+                  + {t('count', { n: p.bonus })}
+                  {promo?.kind === 'bonus'
+                    ? !allApplied && ` · ${t('byCode', { code })}`
+                    : ` · ${t('sale')}`}
+                </strong>
+              )}
+              {!allApplied &&
+                p.codeStatus === 'applied' &&
+                promo?.kind !== 'bonus' && (
                   <p className="text-sm font-medium text-primary">
-                    {t(p.codeStatus)}
+                    {t('byCode', { code })}
                   </p>
                 )}
-                <div className="mt-auto flex flex-wrap items-baseline gap-2 pt-3">
-                  {p.discount !== '0' && (
-                    <del className="text-muted-foreground">
-                      {price(p.price)}
-                    </del>
-                  )}
-                  <strong className="text-xl">{price(p.total)}</strong>
-                </div>
-                <Button
-                  aria-pressed={active}
-                  aria-label={`${t(active ? 'selected' : 'select')} · ${count}`}
-                  variant={active || p.recommended ? 'primary' : 'outline'}
-                  disabled={busy}
-                  onClick={() => select(p.id)}
-                >
-                  {t(active ? 'selected' : 'select')}
-                </Button>
+              <div className="mt-auto flex flex-wrap items-baseline gap-x-2 pt-1 text-sm">
+                {p.discount !== '0' && (
+                  <del className="text-muted-foreground">{price(p.price)}</del>
+                )}
+                {!store.account && (
+                  <strong className="text-base">{price(p.total)}</strong>
+                )}
               </div>
-            </article>
+            </PackageCard>
           );
         })}
       </div>

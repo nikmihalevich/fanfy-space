@@ -26,13 +26,6 @@ export const salesOrder = z.strictObject({
   total: money,
 });
 export const supportOrder = salesOrder.extend({ accountId: z.uuid() });
-export const purchaseHistory = z.strictObject({
-  accountId: orderId,
-  balance: z.int().nonnegative(),
-  privateStories: z.boolean(),
-  items: z.array(salesOrder.extend({ canResume: z.boolean() })),
-  nextCursor: orderId.nullable(),
-});
 
 const code = z.string().regex(/^[A-Z]{3}$/);
 const currency = z.strictObject({
@@ -110,6 +103,46 @@ export const salesOffer = offerFields.refine(
     (o.combine || (o.code !== null && o.kind === 'bonus')),
 );
 export type SalesOffer = z.infer<typeof salesOffer>;
+
+export function conflictsWithPercent(
+  offer: Pick<SalesOffer, 'kind' | 'value'>,
+  text = '',
+) {
+  if (offer.kind !== 'discount' && offer.kind !== 'percent') return false;
+  const amounts = text
+    .normalize('NFKC')
+    .matchAll(
+      /(\d+(?:[.,]\d+)?)\s*(?:%|процент[а-я]*|percent\b|por ciento\b|por cento\b)/giu,
+    );
+  return Array.from(amounts).some(
+    ([, amount]) => Number(amount?.replace(',', '.')) !== offer.value,
+  );
+}
+
+// Старые записи остаются доступны для исправления и остановки.
+export const writableOffer = salesOffer.refine(
+  (o) =>
+    o.state === 'paused' ||
+    o.state === 'ended' ||
+    ![...Object.values(o.titles), ...Object.values(o.banner)].some((text) =>
+      conflictsWithPercent(o, text),
+    ),
+);
+export const purchaseHistory = z.strictObject({
+  accountId: orderId,
+  balance: z.int().nonnegative(),
+  privateStories: z.boolean(),
+  items: z.array(
+    salesOrder.extend({
+      status: z.literal('paid'),
+      test: z.boolean().optional(),
+      offers: z
+        .array(offerFields.pick({ kind: true, titles: true, code: true }))
+        .optional(),
+    }),
+  ),
+  nextCursor: orderId.nullable(),
+});
 export const quoteRequest = z.strictObject({
   currency: code,
   code: promoCode.optional(),
@@ -155,12 +188,19 @@ export const quoteResult = z.strictObject({
             kind: true,
             value: true,
           })
-          .extend({ id: orderId }),
+          .extend({
+            id: orderId,
+            viaCode: z.literal(true).optional(),
+            audience: offerFields.shape.audience.optional(),
+            days: offerFields.shape.days.optional(),
+          }),
       ),
     }),
   ),
 });
 export const salesCatalog = z.strictObject({
+  orderCurrencies: z.array(code).optional(),
+  simulation: z.boolean().optional(),
   offers: z.array(
     z.strictObject({
       id: orderId,
@@ -206,7 +246,9 @@ export const checkoutRequest = z.strictObject({
   language: z.enum(['ru', 'en', 'es', 'pt']),
 });
 export const testPayment = z.discriminatedUnion('action', [
-  checkoutRequest,
+  checkoutRequest.extend({
+    outcome: z.enum(['paid', 'cancelled', 'declined']).optional(),
+  }),
   z.strictObject({
     action: z.literal('status'),
     requestKey: orderId.optional(),

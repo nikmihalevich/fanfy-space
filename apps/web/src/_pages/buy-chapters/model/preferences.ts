@@ -38,11 +38,22 @@ export type Choice = {
   currency: string;
   total: string;
   bonus: number;
+  precision?: number;
+  chapters?: number;
 };
 const choiceKey = 'fanfy.store.choice';
 export function saveChoice(choice: Choice) {
   try {
-    sessionStorage.setItem(choiceKey, JSON.stringify(choice));
+    sessionStorage.setItem(
+      choiceKey,
+      JSON.stringify({
+        ...choice,
+        loginUntil:
+          !choice.account && choice.selected
+            ? Date.now() + 5 * 60_000
+            : undefined,
+      }),
+    );
   } catch {}
 }
 export function restore(account: string | null): Choice | undefined {
@@ -54,9 +65,29 @@ export function restore(account: string | null): Choice | undefined {
       typeof value.input === 'string' &&
       value.input.length <= 40 &&
       typeof value.selected === 'string' &&
+      typeof value.currency === 'string' &&
+      /^[A-Z]{3}$/.test(value.currency) &&
+      typeof value.total === 'string' &&
+      /^\d{0,18}$/.test(value.total) &&
+      Number.isSafeInteger(value.bonus) &&
+      value.bonus >= 0 &&
+      (value.precision === undefined ||
+        (Number.isInteger(value.precision) &&
+          value.precision >= 0 &&
+          value.precision <= 4)) &&
+      (value.chapters === undefined ||
+        (Number.isSafeInteger(value.chapters) && value.chapters > 0)) &&
       typeof value.code === 'string' &&
       (!value.code || /^[a-zA-Z0-9_-]{3,40}$/.test(value.code))
     )
-      return value;
+      return {
+        ...value,
+        selected:
+          value.account === null &&
+          Number.isFinite(value.loginUntil) &&
+          value.loginUntil > Date.now()
+            ? value.selected
+            : '',
+      };
   } catch {}
 }

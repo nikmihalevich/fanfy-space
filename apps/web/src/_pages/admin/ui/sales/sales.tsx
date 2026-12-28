@@ -1,109 +1,169 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { SalesCatalog } from '@fanfy/api-contracts/admin';
 import { Button } from '@/shared/ui/button';
-import { Choice, rowStyle, type Context } from '../controls';
+import { rowStyle, type Context } from '../controls';
 import { SalesAccess } from '../sales-access';
 import { Currencies } from './currencies';
 import { Offers } from './offers';
-import { Card, PackageEditor, states } from './package-editor';
+import { Packages } from './packages';
+import { SalesDraft, discard } from './drafts';
 
 export type Props = {
   context: Context;
   catalog: SalesCatalog;
   revision: number;
 };
+const tabs = ['Пакеты глав', 'Акции', 'Промокоды', 'Валюты', 'Доступ'];
 
 export function Sales(props: Props) {
-  const [tab, setTab] = useState('Пакеты глав');
-  return (
-    <>
-      <div className={rowStyle}>
-        {['Пакеты глав', 'Акции', 'Промокоды', 'Валюты', 'Доступ'].map(
-          (name) => (
-            <Button
-              key={name}
-              aria-pressed={tab === name}
-              variant={tab === name ? 'primary' : 'outline'}
-              onClick={() => setTab(name)}
-            >
-              {name}
-            </Button>
+  const [tab, select] = useState(0);
+  const [dirty, setDirty] = useState<number[]>([]);
+  const [base, setBase] = useState(props.revision);
+  const [snapshot, remember] = useState(props.catalog);
+  const [keys, reset] = useState(() => tabs.map(() => 0));
+  const [pending, wait] = useState<number>();
+  const changed = props.revision !== base;
+  const reports = useMemo(
+    () =>
+      tabs.map(
+        (_, i) => (value: boolean) =>
+          setDirty((list) =>
+            value
+              ? [...list.filter((v) => v !== i), i]
+              : list.filter((v) => v !== i),
           ),
-        )}
-      </div>
-      {tab === 'Акции' || tab === 'Промокоды' ? (
-        <Offers
-          key={`${tab}-${props.revision}`}
-          {...props}
-          codes={tab === 'Промокоды'}
-        />
-      ) : tab === 'Доступ' ? (
-        <SalesAccess key={props.revision} context={props.context} />
-      ) : tab === 'Валюты' ? (
-        <Currencies key={props.revision} {...props} />
-      ) : (
-        <Packages key={props.revision} {...props} />
-      )}
-    </>
+      ),
+    [],
   );
-}
-
-function Packages(props: Props) {
-  const { packages, currencies } = props.catalog;
-  const [selected, select] = useState<number>();
-  const [code, setCode] = useState(
-    currencies.find((c) => c.preferred)?.code ?? 'RUB',
-  );
-  const unit = currencies.find((c) => c.code === code);
-  if (selected !== undefined)
-    return (
-      <PackageEditor
-        {...props}
-        index={selected}
-        cancel={() => select(undefined)}
-      />
-    );
+  if (changed && (!dirty.length || pending === props.revision)) {
+    setBase(props.revision);
+    remember(props.catalog);
+    reset(keys.map((n, i) => (dirty.includes(i) ? n : n + 1)));
+    wait(undefined);
+  }
+  const editing = dirty.length > 0;
+  useEffect(() => {
+    if (!editing) return;
+    function leave(e: BeforeUnloadEvent) {
+      e.preventDefault();
+    }
+    function traverse(e: NavigateEvent) {
+      if (
+        e.navigationType === 'traverse' &&
+        e.destination.sameDocument &&
+        e.cancelable &&
+        !confirm(discard)
+      )
+        e.preventDefault();
+    }
+    window.navigation?.addEventListener('navigate', traverse);
+    function click(e: MouseEvent) {
+      if (
+        e.target instanceof Element &&
+        e.target.closest('a') &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !confirm(discard)
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+    window.addEventListener('beforeunload', leave);
+    document.addEventListener('click', click, true);
+    return () => {
+      window.navigation?.removeEventListener('navigate', traverse);
+      window.removeEventListener('beforeunload', leave);
+      document.removeEventListener('click', click, true);
+    };
+  }, [editing]);
+  if (!props.context.data.actorOwner) return null;
   return (
     <>
-      <div className={`${rowStyle} justify-between`}>
-        <div>
-          <h2 className="text-lg font-semibold">
-            Пакеты глав · {packages.length}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Порядок карточек соответствует витрине. Покупки пока недоступны.
-          </p>
-        </div>
-        <div className={rowStyle}>
-          <Choice
-            name="Валюта предпросмотра"
-            value={code}
-            choices={currencies.map((c) => c.code)}
-            onChange={setCode}
-            format={(v) => v}
-          />
-          <Button onClick={() => select(packages.length)}>
-            Добавить пакет
+      <div
+        className={`${rowStyle} max-sm:gap-1 max-sm:[&_button]:px-2 max-sm:[&_button]:text-xs`}
+      >
+        {tabs.map((name, i) => (
+          <Button
+            key={name}
+            aria-label={name}
+            aria-pressed={tab === i}
+            variant={tab === i ? 'primary' : 'outline'}
+            onClick={() => select(i)}
+          >
+            {name}
+            {dirty.includes(i) && (
+              <span title="Есть несохранённые изменения"> •</span>
+            )}
           </Button>
-        </div>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        {packages.map((item, index) => (
-          <div key={item.id} className="grid min-w-0 content-start gap-3">
-            <div className="text-sm text-muted-foreground">
-              {index + 1} · {states[item.status]}
-            </div>
-            <Card item={item} currency={unit} />
-            <Button
-              variant="outline"
-              aria-label={`Изменить пакет ${index + 1}`}
-              onClick={() => select(index)}
-            >
-              Изменить
-            </Button>
-          </div>
         ))}
       </div>
+      {changed && editing && (
+        <div role="alert" className={rowStyle}>
+          Каталог изменился. Черновики сохранены в этой вкладке. Скопируйте
+          нужные данные перед обновлением.
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (confirm(discard)) {
+                setDirty([]);
+                wait(undefined);
+                setBase(props.revision);
+                remember(props.catalog);
+                reset(keys.map((n) => n + 1));
+              }
+            }}
+          >
+            Загрузить новые данные
+          </Button>
+        </div>
+      )}
+      {pending !== undefined && (
+        <p role="status">Изменения отправлены. Ожидаем обновления каталога.</p>
+      )}
+      {tabs.map((name, i) => {
+        if (i !== tab && !dirty.includes(i)) return null;
+        const context = {
+          ...props.context,
+          saved: () => {
+            wait(base + 1);
+            reports[i](false);
+            props.context.saved();
+          },
+        };
+        const shared = {
+          ...props,
+          catalog: changed ? snapshot : props.catalog,
+          context,
+          revision: base,
+        };
+        return (
+          <SalesDraft key={`${name}-${keys[i]}`} value={reports[i]}>
+            <div
+              inert={pending !== undefined && !changed}
+              hidden={tab !== i}
+              className="space-y-4"
+            >
+              {i === 0 ? (
+                <Packages {...shared} />
+              ) : i === 3 ? (
+                <Currencies
+                  {...shared}
+                  otherDrafts={dirty.some((v) => v < 3)}
+                  keepDraft={() => {
+                    wait(base + 1);
+                    props.context.saved();
+                  }}
+                />
+              ) : i === 4 ? (
+                <SalesAccess context={context} detailed revision={base} />
+              ) : (
+                <Offers {...shared} codes={i === 2} />
+              )}
+            </div>
+          </SalesDraft>
+        );
+      })}
     </>
   );
 }

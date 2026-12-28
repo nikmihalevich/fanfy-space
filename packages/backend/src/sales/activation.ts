@@ -104,8 +104,31 @@ export async function quote(
       offers: winners.map(
         ({
           id,
-          rules: { titles, banner, tone, countdown, ends, kind, value },
-        }) => ({ id, titles, banner, tone, countdown, ends, kind, value }),
+          rules: {
+            titles,
+            banner,
+            tone,
+            countdown,
+            ends,
+            kind,
+            value,
+            code,
+            audience,
+            days,
+          },
+        }) => ({
+          id,
+          titles,
+          banner,
+          tone,
+          countdown,
+          ends,
+          kind,
+          value,
+          ...(audience !== 'all' ? { audience } : {}),
+          ...(audience === 'inactive' ? { days } : {}),
+          ...(code ? { viaCode: true } : {}),
+        }),
       ),
     })),
   });

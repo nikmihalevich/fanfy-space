@@ -75,7 +75,7 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
                     key={item.value}
                     value={item.value}
                     disabled={item.disabled}
-                    className="flex min-h-[32px] min-w-0 cursor-default items-center gap-[8px] rounded-[var(--radius-sm)] px-[8px] py-1 font-sans text-[14px]/[20px] font-normal outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-muted pointer-coarse:min-h-11 pointer-coarse:text-base"
+                    className="flex min-h-[32px] min-w-0 cursor-default items-center gap-[8px] rounded-[var(--radius-sm)] px-[8px] py-1 font-sans text-sm font-normal outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-muted pointer-coarse:min-h-11 pointer-coarse:text-base"
                   >
                     <BaseSelect.ItemText className="min-w-0 flex-1 truncate">
                       {item.label}

@@ -39,7 +39,7 @@ export function FirstChapterPanel(props: FirstChapterProps) {
         <dt>{t('available')}</dt>
         <dd className="tabular-nums">{availableChapters}</dd>
       </dl>
-      <BuyChaptersLink />
+      <BuyChaptersLink fromStory />
       <CreationPublication
         input={input}
         change={change}

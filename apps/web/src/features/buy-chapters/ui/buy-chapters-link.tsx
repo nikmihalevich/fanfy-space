@@ -9,7 +9,11 @@ import { useCopy } from '@/shared/lib/i18n';
 import { buttonVariants } from '@/shared/ui/button';
 import { buyCopy } from '../config/messages';
 
-export function BuyChaptersLink() {
+export function BuyChaptersLink({
+  fromStory = false,
+}: {
+  fromStory?: boolean;
+}) {
   const t = useCopy(buyCopy);
   const [visible, set] = useState(false);
   useEffect(() => {
@@ -36,7 +40,7 @@ export function BuyChaptersLink() {
   }, []);
   return visible ? (
     <Link
-      href="/buy-chapters/"
+      href={fromStory ? '/buy-chapters/?from=story' : '/buy-chapters/'}
       target="_blank"
       rel="noopener noreferrer"
       prefetch={false}

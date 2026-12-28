@@ -1,5 +1,5 @@
 import { money } from '@/features/buy-chapters';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { localized, restore, saveChoice } from './preferences';
 test('крупные суммы остаются точными с любой точностью валюты', () => {
   expect(money('900719925474099301', 2, 'USD', 'en')).toBe(
@@ -23,7 +23,13 @@ test('выбор гостя переходит в аккаунт, личный �
     bonus: 1,
   };
   saveChoice(item);
-  expect(restore('one')).toEqual(item);
+  expect(restore('one')).toMatchObject(item);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 301000);
+  try {
+    expect(restore('one')).toMatchObject({ ...item, selected: '' });
+  } finally {
+    clock.mockRestore();
+  }
   saveChoice({ ...item, account: 'one' });
   expect(restore('two')).toBeUndefined();
   expect(restore(null)).toBeUndefined();

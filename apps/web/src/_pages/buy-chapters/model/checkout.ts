@@ -26,22 +26,3 @@ export function snapshot(
     ...(item.codeStatus === 'applied' ? { code } : {}),
   });
 }
-const key = (id: string) => `fanfy.store.order.${id}`;
-export function readRequest(id: string) {
-  try {
-    return checkoutRequest.parse(
-      JSON.parse(sessionStorage.getItem(key(id)) ?? 'null'),
-    );
-  } catch {
-    return undefined;
-  }
-}
-export function saveRequest(id: string, request?: RequestSnapshot) {
-  try {
-    if (request) sessionStorage.setItem(key(id), JSON.stringify(request));
-    else sessionStorage.removeItem(key(id));
-    return true;
-  } catch {
-    return false;
-  }
-}

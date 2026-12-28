@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import { discard, useSalesDraft } from './drafts';
+import { money, PackageCard, packageCopy } from '@/features/buy-chapters';
+import { createCopy, type Locale } from '@/shared/lib/i18n';
 import Image from 'next/image';
-import { BookOpen } from 'lucide-react';
 import { salesPackage } from '@fanfy/api-contracts/admin';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
@@ -12,7 +14,7 @@ import {
   type Package,
   type Currency,
 } from '../../model/sales';
-import { Action, Choice, panel, rowStyle } from '../controls';
+import { Choice, panel, rowStyle } from '../controls';
 import type { Props } from './sales';
 
 export const states = {
@@ -21,81 +23,82 @@ export const states = {
   special: 'Только по акции',
   archived: 'В архиве',
 };
-const languages = {
+export const languages = {
   ru: 'Русский',
   en: 'Английский',
   es: 'Испанский',
   pt: 'Португальский',
 };
 const locales = Object.keys(languages) as (keyof typeof languages)[];
-const forms = { one: 'глава', few: 'главы', many: 'глав' };
 
 export function Card({
   item,
   currency,
   title,
+  index = 0,
+  size,
+  locale = 'ru',
 }: {
   item: Omit<Package, 'id'>;
   currency?: Currency;
   title?: string;
+  index?: number;
+  size?: number;
+  locale?: Locale;
 }) {
   const amount = currency && item.prices[currency.code];
-  const form = new Intl.PluralRules('ru').select(item.chapters);
+  const t = createCopy(packageCopy, locale);
   return (
-    <article
-      className={`min-w-0 overflow-hidden rounded-2xl border bg-background [overflow-wrap:anywhere] ${item.recommended ? 'border-primary' : 'border-border'}`}
-    >
-      <div className="relative grid aspect-[8/5] place-items-center bg-muted text-muted-foreground">
-        {item.image ? (
-          <Image
-            unoptimized
-            width={640}
-            height={400}
-            className="w-full"
-            src={`data:image/webp;base64,${item.image}`}
-            alt=""
-          />
-        ) : (
-          <BookOpen size={52} strokeWidth={1.3} aria-hidden />
-        )}
-        {item.recommended && (
-          <span className="absolute top-3 left-3 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground">
-            Рекомендуем
-          </span>
-        )}
-      </div>
-      <div className="grid gap-2 p-4">
-        <p className="min-h-5 text-sm text-muted-foreground">
-          {title || item.titles.ru}
-        </p>
-        <strong className="text-2xl">
-          {item.chapters > 0
-            ? `${item.chapters} ${form === 'one' || form === 'few' ? forms[form] : forms.many}`
-            : 'Укажите число глав'}
-        </strong>
-        <p className="text-lg font-medium tabular-nums">
-          {currency && amount
-            ? `${decimal(amount, currency.precision)} ${currency.code}`
-            : 'Цена не задана'}
-        </p>
-        {currency && !currency.enabled && (
-          <p className="text-sm">Валюта отключена</p>
-        )}
-      </div>
-    </article>
+    <PackageCard
+      image={item.image}
+      index={index}
+      size={size}
+      title={
+        title ||
+        item.titles.ru ||
+        item.titles.en ||
+        item.titles.es ||
+        item.titles.pt
+      }
+      count={
+        item.chapters > 0
+          ? t('count', { n: item.chapters })
+          : 'Укажите число глав'
+      }
+      recommendation={item.recommended ? t('recommended') : undefined}
+      action={
+        currency && amount
+          ? t('buy', {
+              total: money(
+                amount,
+                currency.precision,
+                currency.code,
+                locale,
+                true,
+              ),
+            })
+          : 'Цена не задана'
+      }
+    />
   );
 }
 
 export function PackageEditor({
-  context,
   catalog,
-  revision,
+  apply,
+  pending,
   index,
   cancel,
-}: Props & { index: number; cancel: () => void }) {
+}: Props & {
+  index: number;
+  pending: boolean;
+  cancel: () => void;
+  apply: (item: Omit<Package, 'id'>, position: number) => void;
+}) {
   const { packages, currencies } = catalog;
   const saved = packages[index];
   const [chapters, setChapters] = useState(String(saved?.chapters ?? ''));
+  const [touched, setTouched] = useState(false);
   const [position, setPosition] = useState(String(index + 1));
   const [titles, setTitles] = useState<Package['titles']>(saved?.titles ?? {});
   const [language, setLanguage] = useState<keyof typeof languages>('ru');
@@ -105,6 +108,25 @@ export function PackageEditor({
   const [recommended, recommend] = useState(saved?.recommended ?? false);
   const [image, setImage] = useState(saved?.image ?? null);
   const [upload, setUpload] = useState<'reading' | 'error'>();
+  const [file, source] = useState<File>();
+  const [crop, adjust] = useState({ x: 50, y: 50, zoom: 100 });
+  const renderId = useRef(0);
+  const form = useRef<HTMLDivElement>(null);
+  async function renderFrame(input: File, next: typeof crop) {
+    const id = ++renderId.current;
+    source(input);
+    adjust(next);
+    setUpload('reading');
+    try {
+      const result = await illustration(input, next);
+      if (id === renderId.current) {
+        setImage(result);
+        setUpload(undefined);
+      }
+    } catch {
+      if (id === renderId.current) setUpload('error');
+    }
+  }
   const [code, setCode] = useState(
     currencies.find((c) => c.preferred)?.code ?? 'RUB',
   );
@@ -136,15 +158,32 @@ export function PackageEditor({
     recommended,
     image,
   };
+  const chaptersChanged = chapters !== String(saved?.chapters ?? '');
+  const chapterError =
+    (touched || chaptersChanged) &&
+    (!/^\d+$/.test(chapters) ||
+      !salesPackage.shape.chapters.safeParse(Number(chapters)).success);
   const valid =
     salesPackage.safeParse(item).success &&
     /^\d+$/.test(chapters) &&
     !missing &&
     !invalid.length &&
     !upload;
+  const dirty =
+    !!upload ||
+    !!invalid.length ||
+    !!file ||
+    position !== String(index + 1) ||
+    chaptersChanged ||
+    image !== (saved?.image ?? null) ||
+    status !== (saved?.status ?? 'hidden') ||
+    recommended !== !!saved?.recommended ||
+    locales.some((k) => titles[k] !== saved?.titles[k]) ||
+    currencies.some((c) => prices[c.code] !== saved?.prices[c.code]);
+  useSalesDraft(dirty && !pending);
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div className={`${panel} grid gap-5`}>
+      <div ref={form} className={`${panel} grid gap-5`}>
         <h2 className="text-lg font-semibold">
           {saved ? 'Редактирование пакета' : 'Новый пакет'}
         </h2>
@@ -155,17 +194,16 @@ export function PackageEditor({
               inputMode="numeric"
               placeholder="1–1 000 000"
               value={chapters}
+              aria-invalid={chapterError}
+              onBlur={() => setTouched(true)}
               maxLength={7}
               onChange={(e) => setChapters(e.target.value)}
             />
-            {chapters &&
-              (!/^\d+$/.test(chapters) ||
-                !salesPackage.shape.chapters.safeParse(Number(chapters))
-                  .success) && (
-                <span className="text-sm text-destructive">
-                  Введите целое число от 1 до 1 000 000.
-                </span>
-              )}
+            {chapterError && (
+              <span className="text-sm text-destructive">
+                Введите целое число от 1 до 1 000 000.
+              </span>
+            )}
           </label>
           <div className="grid">
             Позиция
@@ -212,9 +250,9 @@ export function PackageEditor({
                 <Input
                   inputMode="decimal"
                   maxLength={19}
-                  value={inputs[c.code]}
+                  value={inputs[c.code] ?? ''}
                   onFocus={() => setCode(c.code)}
-                  aria-invalid={invalid.includes(c)}
+                  aria-invalid={invalid.includes(c) || (missing && c.enabled)}
                   onChange={(e) =>
                     setInputs({ ...inputs, [c.code]: e.target.value })
                   }
@@ -241,28 +279,75 @@ export function PackageEditor({
                 const file = e.target.files?.[0];
                 e.target.value = '';
                 if (!file) return;
-                setUpload('reading');
-                try {
-                  setImage(await illustration(file));
-                  setUpload(undefined);
-                } catch {
-                  setUpload('error');
-                }
+                await renderFrame(file, { x: 50, y: 50, zoom: 100 });
               }}
             />
           </label>
           <p className="text-sm text-muted-foreground">
-            PNG, JPEG или WebP до 5 МБ. Рекомендуем 640 × 400 или больше. Края
-            обрежутся по центру.
+            PNG, JPEG или WebP до 5 МБ. Итоговый кадр 640 × 400.
           </p>
+          {file && image && upload !== 'error' && (
+            <div className="grid gap-3">
+              <Image
+                unoptimized
+                width={640}
+                height={400}
+                className="w-full max-w-sm rounded-lg"
+                alt="Кадр иллюстрации"
+                src={`data:image/webp;base64,${image}`}
+              />
+              {(['zoom', 'x', 'y'] as const).map((key) => (
+                <label key={key}>
+                  {
+                    { zoom: 'Масштаб', x: 'По горизонтали', y: 'По вертикали' }[
+                      key
+                    ]
+                  }{' '}
+                  · {crop[key]} %
+                  <Input
+                    type="range"
+                    min={key === 'zoom' ? 100 : 0}
+                    max={key === 'zoom' ? 300 : 100}
+                    value={crop[key]}
+                    onChange={(e) =>
+                      void renderFrame(file, {
+                        ...crop,
+                        [key]: Number(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+          )}
           {upload === 'reading' && <p role="status">Подготовка изображения…</p>}
           {upload === 'error' && (
             <p role="alert">
               Не удалось подготовить WebP. Выберите другой файл или браузер.{' '}
-              <Button variant="ghost" onClick={() => setUpload(undefined)}>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  source(undefined);
+                  setUpload(undefined);
+                }}
+              >
                 Отменить замену
               </Button>
             </p>
+          )}
+          {image && !file && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                const bytes = Uint8Array.from(atob(image), (c) =>
+                  c.charCodeAt(0),
+                );
+                source(new File([bytes], 'cover.webp', { type: 'image/webp' }));
+                adjust({ x: 50, y: 50, zoom: 100 });
+              }}
+            >
+              Настроить кадр
+            </Button>
           )}
           {image && (
             <Button
@@ -270,6 +355,7 @@ export function PackageEditor({
               disabled={upload === 'reading'}
               onClick={() => {
                 setImage(null);
+                source(undefined);
                 setUpload(undefined);
               }}
             >
@@ -281,6 +367,7 @@ export function PackageEditor({
           Видимость
           <Choice
             name="Видимость"
+            className="w-52 max-w-full shrink-0"
             value={status}
             choices={Object.keys(states)}
             format={(v) => states[salesPackage.shape.status.parse(v)]}
@@ -303,7 +390,7 @@ export function PackageEditor({
           </p>
         )}
       </div>
-      <aside className="grid min-w-0 gap-3 lg:sticky lg:top-5">
+      <aside className="grid min-w-0 gap-3 lg:sticky lg:top-20">
         <h3 className="font-semibold">Предпросмотр</h3>
         <div className={rowStyle}>
           <Choice
@@ -325,29 +412,44 @@ export function PackageEditor({
         </div>
         <Card
           item={item}
+          index={index}
+          locale={language === 'pt' ? 'pt-BR' : language}
           currency={currencies.find((c) => c.code === code)}
           title={titles[language]}
         />
+        {currencies.some((c) => c.code === code && !c.enabled) && (
+          <p>Валюта отключена</p>
+        )}
+        {status !== 'visible' && (
+          <p className="text-sm text-muted-foreground">
+            {states[status]} · только предпросмотр
+          </p>
+        )}
         <div className={rowStyle}>
-          <Action
-            context={context}
-            action="savePackage"
-            fields={{
-              revision,
-              packageId: saved?.id ?? null,
-              position: Number(position) - 1,
-              item,
-            }}
-            disabled={!valid}
+          {(chapterError || missing || invalid.length > 0) && !upload && (
+            <Button
+              variant="ghost"
+              onClick={() =>
+                form.current
+                  ?.querySelector<HTMLElement>('[aria-invalid=true]')
+                  ?.focus()
+              }
+            >
+              К полю с ошибкой
+            </Button>
+          )}
+          <Button
+            onClick={() => apply(item, Number(position) - 1)}
+            disabled={!valid || !dirty}
           >
-            <p>
-              {titles.ru} · глав: {chapters} · {states[status]} · позиция:{' '}
-              {position}
-            </p>
-            {recommended && <p>Рекомендация перейдёт к этому пакету.</p>}
-            {saved?.image && !image && <p>Иллюстрация будет удалена.</p>}
-          </Action>
-          <Button variant="ghost" onClick={cancel}>
+            {saved ? 'Применить к списку' : 'Добавить в список'}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (!dirty || confirm(discard)) cancel();
+            }}
+          >
             Отмена
           </Button>
         </div>

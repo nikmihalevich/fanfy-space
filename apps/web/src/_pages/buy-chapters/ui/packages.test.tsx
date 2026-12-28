@@ -1,10 +1,12 @@
 import { render, screen } from '@testing-library/react';
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import type { StoreResult } from '@fanfy/api-contracts/admin';
 import { LocaleProvider } from '@/shared/lib/i18n';
 import { Packages } from './packages';
 
-test('пять пакетов, длинный перевод, одна акция на несколько карточек и причины отказа от кода', () => {
+test('пять пакетов, длинный перевод, одна акция на несколько карточек и причины отказа от кода', async () => {
+  const select = vi.fn();
   const title = 'A'.repeat(80);
   const store: StoreResult = {
     currency: 'USD',
@@ -33,31 +35,50 @@ test('пять пакетов, длинный перевод, одна акци�
           countdown: true,
           ends: '2099-01-01T10:00:00Z',
           kind: 'discount',
+          audience: 'first',
           value: 20,
         },
       ],
     })),
   };
-  render(
+  const view = render(
     <LocaleProvider initialLocale="en">
-      <Packages
-        store={store}
-        busy={false}
-        selected="0"
-        select={() => {}}
-        showCode
-      />
+      <Packages store={store} busy={false} select={select} code="WINTER" />
     </LocaleProvider>,
   );
   expect(screen.getAllByRole('article')).toHaveLength(5);
   expect(screen.getByText(title)).toBeVisible();
-  expect(screen.getByText('Recommended')).toBeVisible();
+  expect(screen.getByText('Fanfy’s pick')).toBeVisible();
   expect(screen.getByText('Winter sale')).toBeVisible();
-  expect(screen.getByText(/Ends in/)).toBeVisible();
+  expect(screen.getByText(/First purchase only/)).toBeVisible();
+  expect(screen.getByText(/Ends .*2099/)).toHaveTextContent(/GMT|UTC/);
+  expect(screen.queryByText('Your selection')).toBeNull();
   expect(screen.getAllByText('$4.00')).toHaveLength(5);
   expect(screen.getAllByText('$5.00')[0].tagName).toBe('DEL');
-  expect(screen.getAllByText(/Your code is saved/)).toHaveLength(5);
+  expect(screen.queryByText(/Your code is saved/)).toBeNull();
   expect(
-    screen.getByRole('button', { name: 'Selected · 1 chapter' }),
-  ).toHaveAttribute('aria-pressed', 'true');
+    screen.getByRole('button', { name: /Sign in to continue · 1 chapter/ }),
+  ).not.toHaveAttribute('aria-current');
+  await userEvent
+    .setup()
+    .click(
+      screen.getByRole('button', { name: /Sign in to continue · 2 chapters/ }),
+    );
+  expect(select).toHaveBeenCalledWith('1');
+  for (const p of store.packages)
+    p.offers[0].banner.en = '15% off your first purchase';
+  const refresh = () =>
+    view.rerender(
+      <LocaleProvider initialLocale="en">
+        <Packages store={store} busy={false} select={select} code="WINTER" />
+      </LocaleProvider>,
+    );
+  refresh();
+  expect(screen.queryByText(/15% off/)).toBeNull();
+  expect(screen.getByText('−20%')).toBeVisible();
+  for (const p of store.packages)
+    p.offers[0].banner.en = '20% off your first purchase';
+  refresh();
+  expect(screen.getByText('20% off your first purchase')).toBeVisible();
+  expect(screen.queryByText(/First purchase only/)).toBeNull();
 });
