@@ -8,6 +8,9 @@ import {
   Users,
   BookOpen,
   Tags,
+  ShoppingBag,
+  ReceiptText,
+  ChartColumn,
   Sparkles,
   Boxes,
   History,
@@ -37,6 +40,9 @@ const icons = [
   Users,
   BookOpen,
   Tags,
+  ShoppingBag,
+  ReceiptText,
+  ChartColumn,
   Sparkles,
   Boxes,
   History,
@@ -88,12 +94,14 @@ export function Shell({
     return (
       <nav className="flex min-h-full flex-col gap-1">
         {sections.map((key, i) => {
+          if ((key === 'sales' || key === 'revenue') && !data.actorOwner)
+            return null;
           if (inStudio(key) && key !== 'providers') return null;
           const Icon = icons[i],
             group =
               i === 1
                 ? 'platform'
-                : i === 4
+                : key === 'generations'
                   ? 'ai'
                   : key === 'audit'
                     ? 'system'
@@ -161,7 +169,9 @@ export function Shell({
             : 'lg:ml-64 lg:[--admin-inset:16rem]'
         }
       >
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-1 border-b border-border bg-background px-2 sm:gap-3 sm:px-6">
+        <header
+          className={`sticky top-0 z-20 flex min-h-16 flex-wrap items-center gap-1 border-b border-border bg-background px-2 max-sm:min-h-[64px] max-sm:gap-[4px] max-sm:px-[8px] sm:gap-3 sm:px-6 max-sm:[&>:is(button,a)]:size-[44px] max-sm:[&>:is(button,a)]:px-0 ${section === 'sales' ? '[@media(max-height:500px)]:static' : ''}`}
+        >
           <Button
             variant="ghost"
             className="lg:hidden"
@@ -250,7 +260,7 @@ export function Shell({
         </header>
         <main
           id="main-content"
-          className="min-w-0 space-y-5 p-4 [overflow-wrap:anywhere] sm:p-7 xl:p-9"
+          className="@container min-w-0 space-y-5 p-4 [overflow-wrap:anywhere] sm:p-7 xl:p-9"
         >
           {children}
         </main>
@@ -397,6 +407,7 @@ function Palette({ clear, close }: { clear: () => void; close: () => void }) {
           <p className="text-sm text-muted-foreground">{t('privateLookup')}</p>
         )}
         {sections
+          .filter((k) => owner || (k !== 'sales' && k !== 'revenue'))
           .filter((k) => t(k).toLowerCase().includes(q.toLowerCase()))
           .map((k) => (
             <AdminLink

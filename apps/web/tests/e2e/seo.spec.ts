@@ -132,6 +132,8 @@ test('личные и демонстрационные страницы не п�
 }) => {
   for (const path of [
     '/my-stories/',
+    '/purchases/',
+    '/buy-chapters/',
     '/stories/new/?preview=1',
     '/stories/preview/',
     '/ui-kit/',

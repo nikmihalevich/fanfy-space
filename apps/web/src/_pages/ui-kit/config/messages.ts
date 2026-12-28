@@ -12,6 +12,42 @@ export const kitCopy = {
     'Diálogos e menus',
   ],
   states: ['Состояния', 'States', 'Estados', 'Estados'],
+  faq: [
+    'Частые вопросы',
+    'Frequently asked questions',
+    'Preguntas frecuentes',
+    'Perguntas frequentes',
+  ],
+  faqHint: [
+    'В первом примере открывается один ответ за раз. Во втором можно открыть оба. В третьем показан перенос длинного вопроса.',
+    'The first group opens one answer at a time. The second allows both. The third shows a long question wrapping.',
+    'El primer grupo muestra una respuesta a la vez. El segundo permite abrir ambas. El tercero muestra una pregunta en varias líneas.',
+    'O primeiro grupo mostra uma resposta por vez. O segundo permite abrir as duas. O terceiro mostra uma pergunta em várias linhas.',
+  ],
+  faqRead: [
+    'Чтение бесплатно?',
+    'Is reading free?',
+    '¿Leer es gratis?',
+    'A leitura é gratuita?',
+  ],
+  faqReadAnswer: [
+    'Да, чтение не расходует главы.',
+    'Yes, reading uses no chapters.',
+    'Sí, leer no consume capítulos.',
+    'Sim, ler não consome capítulos.',
+  ],
+  faqBalance: [
+    'Можно ли потратить главы из одного пакета на несколько разных историй?',
+    'Can I use chapters from one pack across different stories?',
+    '¿Puedo usar los capítulos de un paquete en varias historias?',
+    'Posso usar os capítulos de um pacote em várias histórias?',
+  ],
+  faqBalanceAnswer: [
+    'Да, у всех твоих историй общий баланс.',
+    'Yes, all your stories share one balance.',
+    'Sí, todas tus historias comparten el mismo saldo.',
+    'Sim, todas as suas histórias compartilham o mesmo saldo.',
+  ],
   badge: [
     'Локальная витрина',
     'Local showcase',

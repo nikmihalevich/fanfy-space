@@ -36,6 +36,8 @@ export const accountActions = Prisma.join([
   'grantReveal',
   'grantAi',
   'revokeAi',
+  'grantSales',
+  'revokeSales',
   'revokeReveal',
   'revealEmail',
 ]);
@@ -70,6 +72,7 @@ export async function visiblePeople(
   term?: string,
 ) {
   const ids = new Set<string>();
+  for (const order of result.orders ?? []) ids.add(order.accountId);
   function collect(row: ConsoleRow | undefined, user = false) {
     if (!row) return;
     if (user) ids.add(row.id);

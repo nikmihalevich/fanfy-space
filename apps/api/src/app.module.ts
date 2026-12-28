@@ -10,9 +10,11 @@ import { ReadingModule } from '@fanfy/backend/reading';
 import { ReadingController } from './reading/reading.controller.js';
 import { AdminController } from './admin/admin.controller.js';
 import { AdminService } from '@fanfy/backend/admin';
+import { SalesService } from '@fanfy/backend/sales';
+import { SalesController } from './sales/sales.controller.js';
 
 @Module({
-  providers: [AdminService],
+  providers: [AdminService, SalesService],
   imports: [
     InfrastructureModule,
     AccountsModule,
@@ -20,6 +22,7 @@ import { AdminService } from '@fanfy/backend/admin';
     ReadingModule,
   ],
   controllers: [
+    SalesController,
     AdminController,
     HealthController,
     SessionController,

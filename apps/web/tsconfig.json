@@ -34,7 +34,13 @@
     ".runtime/auth-tests/types/**/*.ts",
     ".runtime/auth-tests/dev/types/**/*.ts",
     ".runtime/catalog-review/types/**/*.ts",
-    ".runtime/catalog-review/dev/types/**/*.ts"
+    ".runtime/catalog-review/dev/types/**/*.ts",
+    ".runtime/sales-review/types/**/*.ts",
+    ".runtime/sales-review/dev/types/**/*.ts",
+    ".runtime/sales-preview/types/**/*.ts",
+    ".runtime/sales-console/types/**/*.ts",
+    ".runtime/sales-console/dev/types/**/*.ts",
+    ".runtime/sales-preview/dev/types/**/*.ts"
   ],
   "exclude": ["node_modules"]
 }

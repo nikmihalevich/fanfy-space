@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
+import { simulationEnabled } from '@fanfy/backend/sales';
+import { TestPaymentController } from './sales/sales.controller.js';
 import { readSessionConfiguration } from '@fanfy/backend/accounts';
 import { readDevLoginConfiguration } from '@fanfy/backend/dev-login';
 import { DevLoginModule } from './dev-login/dev-login.module.js';
@@ -13,6 +15,7 @@ export async function createApi() {
   const app = await NestFactory.create<NestExpressApplication>(
     {
       module: AppModule,
+      controllers: simulationEnabled() ? [TestPaymentController] : [],
       imports: readDevLoginConfiguration() ? [DevLoginModule] : [],
     },
     {

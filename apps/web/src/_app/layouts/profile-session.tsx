@@ -1,12 +1,19 @@
 'use client';
 
-import { LogIn, LogOut, BookOpen, ShieldCheck } from 'lucide-react';
+import {
+  ReceiptText,
+  LogIn,
+  LogOut,
+  BookOpen,
+  ShieldCheck,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { workspaceSchema } from '@fanfy/api-contracts/authoring';
 import type { AuthenticatedSession } from '@fanfy/api-contracts/session';
 import { authoringRequest } from '@/shared/api';
 import { GoogleLoginButton } from '@/features/account-access';
+import { buyCopy, BuyChaptersLink } from '@/features/buy-chapters';
 import { usePrivateResource } from '@/shared/lib/private-resource';
 import {
   notifySessionChange,
@@ -37,6 +44,7 @@ const noContent = {
 
 export function ProfileSession({ close }: { close: () => void }) {
   const t = useCopy(profileCopy);
+  const sales = useCopy(buyCopy);
   const c = useCopy(commonCopy);
   const loginAvailable = useLocalLoginAvailable();
   const google = useGoogleLoginAvailable();
@@ -82,6 +90,7 @@ export function ProfileSession({ close }: { close: () => void }) {
     return (
       <>
         <p className="font-medium">{t('guest')}</p>
+        <BuyChaptersLink />
         <p className="text-sm text-muted-foreground">{t('invitation')}</p>
         {google ? (
           <GoogleLoginButton />
@@ -119,6 +128,18 @@ export function ProfileSession({ close }: { close: () => void }) {
         {/* <dt className="text-sm text-muted-foreground">{t('reserved')}</dt> */}
         {/* <dd className="tabular-nums">{resource.data.reservedChapters}</dd> */}
       </dl>
+      <BuyChaptersLink />
+      <Link
+        href="/purchases/"
+        target="_blank"
+        rel="noopener noreferrer"
+        prefetch={false}
+        className={buttonVariants({ variant: 'outline' })}
+      >
+        <ReceiptText aria-hidden className="size-4" />
+        {sales('history')}
+        <span className="sr-only">{sales('tab')}</span>
+      </Link>
       <Link
         href="/my-stories/"
         className={buttonVariants({ variant: 'outline' })}

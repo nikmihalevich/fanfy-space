@@ -11,6 +11,12 @@ const paths: Record<
   }
 > = {
   session: { method: 'GET', path: '/api/session' },
+  'sales-access': { method: 'GET', path: '/api/sales/access' },
+  store: { method: 'GET', path: '/api/sales/store' },
+  orders: { method: 'GET', path: '/api/me/orders', query: 'cursor' },
+  quote: { method: 'POST', path: '/api/sales/quote' },
+  redeem: { method: 'POST', path: '/api/sales/redeem' },
+  'test-payment': { method: 'POST', path: '/api/sales/test-payment' },
   suggestions: { method: 'GET', path: '/api/dictionary/suggestions' },
   'save-tags': {
     method: 'PUT',
@@ -89,6 +95,12 @@ export async function authoringProxy(
 ) {
   if (!configuration) return failure(404, 'RESOURCE_NOT_FOUND');
   const { action } = await context.params;
+  if (
+    action === 'test-payment' &&
+    (process.env.NODE_ENV === 'production' ||
+      new URL(configuration.apiOrigin).hostname !== '127.0.0.1')
+  )
+    return failure(404, 'RESOURCE_NOT_FOUND');
   const route = Object.hasOwn(paths, action) ? paths[action] : undefined;
   if (!route || route.method !== request.method)
     return failure(404, 'RESOURCE_NOT_FOUND');
@@ -109,6 +121,12 @@ export async function authoringProxy(
       !suggestionQuerySchema.safeParse(Object.fromEntries(query)).success
     )
       return failure(400, 'INVALID_REQUEST');
+    path += `?${query}`;
+  } else if (
+    action === 'store' &&
+    query.size === 1 &&
+    /^[A-Z]{2,3}$/.test(query.get('preference') ?? '')
+  ) {
     path += `?${query}`;
   } else if (route.query) {
     const value = query.get(route.query);

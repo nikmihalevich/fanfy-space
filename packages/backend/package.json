@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./sales": {
+      "types": "./dist/sales/sales-service.d.ts",
+      "default": "./dist/sales/sales-service.js"
+    },
     "./admin": {
       "types": "./dist/admin/index.d.ts",
       "default": "./dist/admin/index.js"

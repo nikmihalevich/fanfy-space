@@ -106,7 +106,10 @@ export function AccountCard({ user, context }: Props) {
                 {t('privacy')}:{' '}
                 <strong>{t(user.privacy ? 'yes' : 'no')}</strong>
               </span>
-              {editable && (
+              {user.paidPrivacy && (
+                <span className="text-muted-foreground">Открыто покупкой</span>
+              )}
+              {editable && !user.paidPrivacy && (
                 <Action
                   key={String(user.privacy)}
                   action={user.privacy ? 'deny' : 'allow'}
@@ -114,6 +117,25 @@ export function AccountCard({ user, context }: Props) {
                 />
               )}
             </div>
+            {manageRole && editable && user.salesTester !== undefined && (
+              <div
+                className={`${rowStyle} justify-between border-t border-border pt-3 text-sm`}
+              >
+                <span>
+                  Тестирование продаж:{' '}
+                  <strong>
+                    {user.salesTester ? 'В группе' : 'Вне группы'}
+                  </strong>
+                </span>
+                {(status === 'active' || user.salesTester) && (
+                  <Action
+                    key={`sales:${user.salesTester}`}
+                    action={user.salesTester ? 'revokeSales' : 'grantSales'}
+                    {...props}
+                  />
+                )}
+              </div>
+            )}
             {manageRole && editable && user.audience && (
               <div className="space-y-2 border-t border-border pt-3 text-sm">
                 <div className={`${rowStyle} justify-between`}>

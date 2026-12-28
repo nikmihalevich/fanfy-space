@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { canCreatePrivateStories } from '../sales/access.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { fromPrisma } from 'pg-boss';
 import {
@@ -195,7 +196,10 @@ export class AuthoringService {
             }
           : {}),
         accountId: account.id,
-        canCreatePrivateStories: account.canCreatePrivateStories,
+        canCreatePrivateStories: await canCreatePrivateStories(
+          transaction,
+          account,
+        ),
         balance: {
           availableChapters: account.availableChapters,
           reservedChapters: account.reservedChapters,
@@ -212,7 +216,10 @@ export class AuthoringService {
     const { input, expectedRevision } = parsed.data;
     const saveKey = parsed.data.saveKey.toLowerCase();
     return this.authenticated(secret, async (transaction, account) => {
-      if (!input.publish && !account.canCreatePrivateStories)
+      if (
+        !input.publish &&
+        !(await canCreatePrivateStories(transaction, account))
+      )
         throw new AuthoringError('ACTION_FORBIDDEN', 403);
       const current = await transaction.creationDraft.findUnique({
         where: { accountId: account.id },
@@ -334,7 +341,10 @@ export class AuthoringService {
         throw new AuthoringError('INSUFFICIENT_BALANCE', 409);
       const input = readyCreationInputSchema.safeParse(draft.input);
       if (!input.success) throw new AuthoringError('VALIDATION_FAILED', 422);
-      if (!input.data.publish && !account.canCreatePrivateStories)
+      if (
+        !input.data.publish &&
+        !(await canCreatePrivateStories(transaction, account))
+      )
         throw new AuthoringError('ACTION_FORBIDDEN', 403);
       if (!(await validSelection(transaction, input.data)))
         throw new AuthoringError('VALIDATION_FAILED', 422);

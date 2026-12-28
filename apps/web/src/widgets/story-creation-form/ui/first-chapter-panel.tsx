@@ -1,4 +1,5 @@
 import { Sparkles } from 'lucide-react';
+import { BuyChaptersLink } from '@/features/buy-chapters';
 import type { ComponentProps } from 'react';
 import { CreationPublication } from '@/features/creation-workspace';
 import { useCopy } from '@/shared/lib/i18n';
@@ -38,6 +39,7 @@ export function FirstChapterPanel(props: FirstChapterProps) {
         <dt>{t('available')}</dt>
         <dd className="tabular-nums">{availableChapters}</dd>
       </dl>
+      <BuyChaptersLink fromStory />
       <CreationPublication
         input={input}
         change={change}

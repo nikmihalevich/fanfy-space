@@ -2,6 +2,18 @@ import type { Catalog } from '@/shared/lib/i18n';
 import { appName } from '@/shared/config';
 
 export const metadataCopy = {
+  purchases: [
+    `Мои покупки — ${appName}`,
+    `My purchases — ${appName}`,
+    `Mis compras — ${appName}`,
+    `Minhas compras — ${appName}`,
+  ],
+  buy: [
+    `Купить главы — ${appName}`,
+    `Buy chapters — ${appName}`,
+    `Comprar capítulos — ${appName}`,
+    `Comprar capítulos — ${appName}`,
+  ],
   home: [
     `Читать и создавать истории — ${appName}`,
     `Read and create stories — ${appName}`,
