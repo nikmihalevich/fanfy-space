@@ -333,9 +333,8 @@ export function Action({
               </fieldset>
             )}
             <label>
-              {t('reason')}
+              {t('optionalReason')}
               <Input
-                minLength={3}
                 disabled={busy}
                 maxLength={120}
                 aria-describedby={reasonHint}

@@ -536,11 +536,29 @@ export const consoleCopy = {
     'O carregamento está demorando mais que o normal…',
   ],
   actions: ['Действия', 'Actions', 'Acciones', 'Ações'],
+  optionalReason: [
+    'Причина (необязательно)',
+    'Reason (optional)',
+    'Motivo (opcional)',
+    'Motivo (opcional)',
+  ],
   reasonHint: [
-    'От 3 до 120 символов. Причина останется в журнале.',
-    '3–120 characters. The reason is recorded in the log.',
-    'De 3 a 120 caracteres. El motivo se registra.',
-    'De 3 a 120 caracteres. O motivo fica no registro.',
+    'До 120 символов. Указанная причина сохранится в журнале действий.',
+    'Up to 120 characters. The reason you enter will appear in the activity log.',
+    'Hasta 120 caracteres. El motivo que indiques se guardará en el registro de actividad.',
+    'Até 120 caracteres. O motivo informado ficará no registro de atividades.',
+  ],
+  missingReason: [
+    'Не указана',
+    'Not provided',
+    'Sin especificar',
+    'Não informado',
+  ],
+  missingBlockReason: [
+    'Причина не указана',
+    'No reason provided',
+    'No se indicó el motivo',
+    'Motivo não informado',
   ],
   withdrawalHint: [
     'Книга исчезнет из каталога и публичного чтения. Автор сохранит доступ.',

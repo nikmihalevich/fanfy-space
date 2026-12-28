@@ -262,7 +262,7 @@ export type ConsoleQuery = z.infer<typeof consoleQuery>;
 const base = {
   requestKey: uuid,
   revision: z.int().min(0).max(2147483646),
-  reason: text.min(3),
+  reason: text.optional().transform((value) => value || undefined),
 };
 export const consoleChange = z.discriminatedUnion('action', [
   z.strictObject({

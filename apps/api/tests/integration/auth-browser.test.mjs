@@ -817,7 +817,7 @@ test('продажи: доступ, переводы, иллюстрации, в
       await promo.fill('PREVIEW');
       await promo.press('Enter');
       await expect(
-        dialog.getByRole('button', { name: 'Получить главы' }),
+        dialog.getByRole('button', { name: 'Получить 7 глав', exact: true }),
       ).toBeEnabled();
       await shop.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
@@ -836,7 +836,9 @@ test('продажи: доступ, переводы, иллюстрации, в
         },
         { times: 1 },
       );
-      await shop.getByRole('button', { name: 'Получить главы' }).click();
+      await shop
+        .getByRole('button', { name: 'Получить 7 глав', exact: true })
+        .click();
       await expect(shop.getByText(/Начисление не подтверждено/)).toBeVisible();
       await shop.reload();
       await shop.getByRole('button', { name: 'Попробовать снова' }).click();

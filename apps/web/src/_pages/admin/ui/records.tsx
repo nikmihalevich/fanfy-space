@@ -10,6 +10,7 @@ import { UserFilters } from './user-filters';
 import { hiddenColumns, remember } from '../model/table-preferences';
 import { Menu, MenuTrigger, MenuContent, MenuItem } from '@/shared/ui/menu';
 import {
+  consoleChange,
   operations,
   type ConsoleQuery,
   type ConsoleRow,
@@ -277,7 +278,21 @@ function value(
     );
   return v;
 }
-function Details({ record }: { record: ConsoleRow }) {
+const actionsWithReason = new Set<string>(
+  consoleChange.options.flatMap(({ shape }) =>
+    'options' in shape.action ? shape.action.options : [...shape.action.values],
+  ),
+);
+
+function Details({
+  record,
+  audit = false,
+}: {
+  record: ConsoleRow;
+  audit?: boolean;
+}) {
+  const missingReason =
+    audit && record.reason == null && actionsWithReason.has(record.kind ?? '');
   return (
     <dl className="grid gap-3 sm:grid-cols-2">
       {(Object.keys(record) as (keyof ConsoleRow)[])
@@ -292,6 +307,12 @@ function Details({ record }: { record: ConsoleRow }) {
             </dd>
           </div>
         ))}
+      {missingReason && (
+        <div>
+          <dt className="text-xs text-muted-foreground">{t('reason')}</dt>
+          <dd className="mt-1 italic">{t('missingReason')}</dd>
+        </div>
+      )}
     </dl>
   );
 }
@@ -678,7 +699,7 @@ export function Records(
                     open={preview}
                   />
                 ) : (
-                  <Details record={item} />
+                  <Details record={item} audit={q.section === 'audit'} />
                 )}
               </DrawerBody>
             )
