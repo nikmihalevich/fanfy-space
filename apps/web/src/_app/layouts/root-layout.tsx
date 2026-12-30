@@ -7,7 +7,10 @@ import '@fontsource-variable/geist-mono';
 import { createCopy, LocaleProvider } from '@/shared/lib/i18n';
 import { appName } from '@/shared/config';
 import { readStageConfiguration } from '@/shared/api/index.server';
-import { LoginAvailabilityProvider } from '@/shared/lib/session-events';
+import {
+  LoginAvailabilityProvider,
+  sessionHintScript,
+} from '@/shared/lib/session-events';
 import { GoogleLoginResult } from '@/features/account-access';
 
 import { DocumentLocale } from './document-locale';
@@ -33,6 +36,7 @@ export async function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang={locale} suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: sessionHintScript }} />
         <LocaleProvider initialLocale={locale}>
           <DocumentLocale />
           <SkipLink />

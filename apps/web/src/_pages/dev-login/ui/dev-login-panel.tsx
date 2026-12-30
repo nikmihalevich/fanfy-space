@@ -9,7 +9,10 @@ import {
 import type { AuthenticatedSession } from '@fanfy/api-contracts/session';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
-import { notifySessionChange } from '@/shared/lib/session-events';
+import {
+  notifySessionChange,
+  rememberSessionExpiry,
+} from '@/shared/lib/session-events';
 
 const bridge = '/api/dev/auth/';
 
@@ -91,6 +94,7 @@ export function DevLoginPanel({ stage = false }: { stage?: boolean }) {
       if (!persisted.account || persisted.account.id !== issued.account.id)
         throw new Error();
       setSession(persisted);
+      rememberSessionExpiry(persisted.expiresAt);
       notifySessionChange();
       setMessage(
         'Вход выполнен. Можно перейти к своим историям; профиль показывает настоящий баланс.',
@@ -121,6 +125,7 @@ export function DevLoginPanel({ stage = false }: { stage?: boolean }) {
       });
       if (response.status !== 204) throw new Error();
       setSession(null);
+      rememberSessionExpiry(null);
       notifySessionChange();
       setMessage(
         'Текущая сессия завершена. Другие браузеры остаются в аккаунте.',

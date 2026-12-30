@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 export const accountSession = {
   account: { id: '00000000-0000-4000-8000-000000000001' },
   csrfToken: 'a'.repeat(43),
-  expiresAt: '2026-12-22T00:00:00.000Z',
+  expiresAt: new Date(Date.now() + 86400000).toISOString(),
 };
 export const ownedBook = {
   id: '00000000-0000-4000-8000-000000000002',
