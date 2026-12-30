@@ -24,6 +24,9 @@ test('личные карточки → чтение; общая навигац�
   });
   await page.emulateMedia({ colorScheme: 'light' });
   await mockAuthoring(page);
+  await page.route('**/api/authoring/sales-access/', (route) =>
+    route.fulfill({ json: { visible: false, canOrder: false } }),
+  );
   await page.route(catalogPattern, (route) => fulfillCatalog(route, summaries));
   await page.route(publicStoryPattern, (route) =>
     route.fulfill({ json: publicStoryResponse(story) }),
@@ -156,11 +159,9 @@ test('ошибка требует повтора; истёкшая сессия 
   state = 'session';
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByRole('article')).toHaveCount(0);
-  await expect(
-    page.getByRole('heading', { name: 'Войди, чтобы продолжить' }),
-  ).toBeVisible();
+  await expect(page).toHaveURL('/');
   state = 'ready';
-  await page.getByRole('button', { name: 'Попробовать снова' }).click();
+  await page.goto('/my-stories/');
   await expect(page.getByRole('article')).toHaveCount(2);
 });
 

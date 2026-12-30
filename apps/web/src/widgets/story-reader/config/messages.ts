@@ -1,5 +1,11 @@
 import type { Catalog } from '@/shared/lib/i18n';
 export const readerCopy = {
+  progress: [
+    'Прогресс чтения главы',
+    'Chapter reading progress',
+    'Progreso de lectura del capítulo',
+    'Progresso de leitura do capítulo',
+  ],
   empty: [
     'Пока нет глав',
     'No chapters yet',

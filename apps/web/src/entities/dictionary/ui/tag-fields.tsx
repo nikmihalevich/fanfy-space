@@ -11,7 +11,9 @@ export type TagRow = {
 export function TagFields({
   rows,
   change,
+  suggestions = true,
 }: {
+  suggestions?: boolean;
   rows: TagRow[];
   change: (rows: TagRow[]) => void;
 }) {
@@ -24,6 +26,7 @@ export function TagFields({
       {rows.map(({ text, choice }, index) => (
         <div key={index} className="space-y-2">
           <DictionaryField
+            suggestions={suggestions}
             kind="tag"
             label={t('tag', { number: index + 1 })}
             value={text}
@@ -32,7 +35,7 @@ export function TagFields({
               update(index, { text, choice: entryId ? { entryId } : null })
             }
           />
-          {!choice && text.trim() && (
+          {suggestions && !choice && text.trim() && (
             <p className="text-sm text-muted-foreground">{t('choose')}</p>
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -41,7 +44,7 @@ export function TagFields({
                 {t('proposed')}
               </span>
             )}
-            {!choice && text.trim() && (
+            {suggestions && !choice && text.trim() && (
               <Button
                 type="button"
                 variant="outline"

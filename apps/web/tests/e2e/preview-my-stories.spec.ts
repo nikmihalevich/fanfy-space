@@ -63,7 +63,7 @@ test('полный путь: личный список → создание → 
     card.getByRole('heading', { name: 'Письмо из будущего' }),
   ).toBeVisible();
   await expect(card.getByRole('status')).toContainText('Можно продолжить');
-  await expect(card).toContainText('Глав: 1');
+  await expect(card).toContainText('1 глава');
   await expect(card.getByRole('list', { name: 'Теги истории' })).toContainText(
     '+1',
   );
@@ -82,7 +82,7 @@ test('полный путь: личный список → создание → 
     page.getByRole('heading', { name: 'За старым мостом', exact: true }),
   ).toBeFocused();
   await returnToList(page);
-  await expect(card).toContainText('Глав: 2');
+  await expect(card).toContainText('2 главы');
   await expect(card.getByRole('status')).toContainText('Вернёмся к главе 2.');
   await expect(
     page.getByRole('banner').getByRole('link', { name: /Fanfy Space/ }),
@@ -194,13 +194,13 @@ test('ожидание первой главы завершается прямо
   await expect(card.getByRole('status')).toContainText(
     'Первая глава готовится',
   );
-  await expect(card).toContainText('Глав: 0');
+  await expect(card).toContainText('0 глав');
   await expect(
     card.getByRole('link', { name: 'Открыть историю', exact: true }),
   ).toHaveAttribute('href', '/stories/preview/#preview-generation');
   await page.clock.fastForward(61_000);
   await expect(card.getByRole('status')).toContainText('Можно продолжить');
-  await expect(card).toContainText('Глав: 1');
+  await expect(card).toContainText('1 глава');
   await card.getByRole('link', { name: 'Продолжить историю' }).click();
   await expect(
     page.getByRole('heading', { name: 'Письмо на рассвете', exact: true }),

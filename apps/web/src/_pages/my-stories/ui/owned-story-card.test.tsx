@@ -27,7 +27,7 @@ test('пустая история открывается без обещания
   ).toHaveAttribute('href', '/stories/8');
   expect(screen.queryByRole('link', { name: /Редактировать/ })).toBeNull();
   expect(screen.getByText('Только мне')).toBeInTheDocument();
-  expect(screen.getByText('Глав: 0')).toBeInTheDocument();
+  expect(screen.getByText('0 глав')).toBeInTheDocument();
   expect(screen.getByText('Фандом не указан')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /^Читать:/ })).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();

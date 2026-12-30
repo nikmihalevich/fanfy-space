@@ -11,7 +11,7 @@ test('общая шапка содержит бренд, тему, язык и �
   );
   const header = screen.getByRole('banner');
   expect(within(header).getByRole('navigation')).toBeInTheDocument();
-  expect(within(header).getAllByRole('link')).toHaveLength(5);
+  expect(within(header).getAllByRole('link')).toHaveLength(4);
   expect(
     within(header).getByRole('link', { name: /Fanfy Space/ }),
   ).toHaveTextContent('Fanfy Space');
@@ -43,7 +43,7 @@ test('общая шапка содержит бренд, тему, язык и �
     </LibraryLayout>,
   );
   expect(within(screen.getByRole('banner')).getAllByRole('link')).toHaveLength(
-    5,
+    4,
   );
   expect(screen.getAllByRole('contentinfo')).toHaveLength(1);
 });

@@ -39,6 +39,8 @@ function model(
   };
 }
 const props = {
+  storyId: id,
+  chapterId: id,
   available: 7,
   reserved: 0,
   failed: false,

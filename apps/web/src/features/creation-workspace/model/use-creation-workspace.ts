@@ -31,13 +31,36 @@ type SaveAttempt = {
   expectedRevision: number;
   saveKey: string;
   input: CreationInput;
+  onSaved?: () => void;
 };
+function confirmSave(state: { onSaved?: () => void }, attempt: SaveAttempt) {
+  if (!attempt.onSaved || state.onSaved !== attempt.onSaved) return;
+  state.onSaved = undefined;
+  attempt.onSaved();
+}
 const active = (workspace: CreationWorkspace | null) =>
   ['queued', 'running'].includes(workspace?.operation?.status ?? '');
+
+function requestNewDraft(
+  request: typeof authoringRequest,
+  state: { csrf: string; locale: CreationInput['language'] },
+  expectedRevision: number,
+) {
+  return request('new/', draftSchema, {
+    method: 'POST',
+    csrf: state.csrf,
+    body: {
+      expectedRevision,
+      saveKey: crypto.randomUUID(),
+      language: state.locale,
+    },
+  });
+}
 
 export function useCreationWorkspace(
   locale: CreationInput['language'],
   creationRequest = authoringRequest,
+  afterSuccess: 'new-form' | 'show-story' = 'new-form',
 ) {
   const [workspace, setWorkspace] = useState<CreationWorkspace | null>(null);
   const [input, setInput] = useState<CreationInput>(() =>
@@ -63,12 +86,14 @@ export function useCreationWorkspace(
     saving: false,
     checking: false,
     saveAttempt: null as SaveAttempt | null,
+    onSaved: undefined as (() => void) | undefined,
     pendingStart: null as PendingStart | null,
     locale,
     epoch: 0,
     alive: true,
     needsRefresh: false,
     acting: false,
+    openingFor: '',
   });
   useEffect(() => {
     current.current.locale = locale;
@@ -137,6 +162,7 @@ export function useCreationWorkspace(
           state.csrf = '';
           state.dirty = false;
           state.editRevision = 0;
+          state.onSaved = undefined;
           state.saveAttempt = null;
           state.pendingStart = null;
           setWorkspace(null);
@@ -147,13 +173,19 @@ export function useCreationWorkspace(
           showInput(emptyCreationInput(state.locale));
           return;
         }
-        const fresh = await creationRequest('workspace/', workspaceSchema);
+        let fresh = await creationRequest('workspace/', workspaceSchema);
         if (!state.alive || state.epoch !== epoch) return;
         if (fresh.accountId !== session.account.id)
           throw new Error('Сессия изменилась во время проверки.');
+        const completedDraft =
+          afterSuccess === 'new-form' && fresh.operation?.status === 'succeeded'
+            ? fresh.draft
+            : null;
+        if (polling && state.openingFor === completedDraft?.id) return;
         setMessage('');
         const changedAccount = state.workspace?.accountId !== fresh.accountId;
         if (changedAccount) {
+          state.onSaved = undefined;
           epoch = ++state.epoch;
           state.dirty = false;
           state.saveAttempt = null;
@@ -164,18 +196,33 @@ export function useCreationWorkspace(
         }
         state.csrf = session.csrfToken;
         setAnonymous(false);
+        if (completedDraft) {
+          // Только подтверждённая книга освобождает форму. Ревизия защищает ввод из другой вкладки.
+          state.openingFor = completedDraft.id;
+          const draft = await requestNewDraft(
+            creationRequest,
+            state,
+            completedDraft.revision,
+          );
+          if (!state.alive || state.epoch !== epoch) return;
+          fresh = { ...fresh, draft, operation: null };
+          showPending(null);
+        }
+        state.openingFor = '';
         const attempt = state.saveAttempt;
         if (
           attempt &&
           fresh.draft?.saveKey === attempt.saveKey &&
           sameInput(fresh.draft.input, attempt.input)
         ) {
+          confirmSave(state, attempt);
           state.saveAttempt = null;
           state.dirty = !sameInput(state.input, attempt.input);
           state.editRevision = fresh.draft.revision;
           setSaveState(state.dirty ? 'dirty' : 'saved');
         }
         if (replace || changedAccount || (!state.dirty && !state.saveAttempt)) {
+          state.onSaved = undefined;
           showInput(
             fresh.draft?.input ??
               (replace || changedAccount
@@ -192,18 +239,26 @@ export function useCreationWorkspace(
         }
         showWorkspace(fresh);
         const accessEpoch = state.epoch;
-        if (changedAccount) {
+        if (changedAccount || completedDraft) {
           try {
             const local = readCreationBackup(fresh.accountId);
-            if (local?.pendingStart) showPending(local.pendingStart);
             if (
+              completedDraft &&
               local &&
-              !sameInput(
-                local.input,
-                fresh.draft?.input ?? emptyCreationInput(state.locale),
+              sameInput(local.input, completedDraft.input)
+            ) {
+              setBackup(null);
+              persist();
+            } else if (local) {
+              if (local.pendingStart) showPending(local.pendingStart);
+              if (
+                !sameInput(
+                  local.input,
+                  fresh.draft?.input ?? emptyCreationInput(state.locale),
+                )
               )
-            )
-              setBackup(local);
+                setBackup(local);
+            }
           } catch {
             setMessage(workspaceMessages.damaged[0]);
           }
@@ -246,7 +301,7 @@ export function useCreationWorkspace(
         } else if (state.alive) setReservedHeight(undefined);
       }
     },
-    [creationRequest],
+    [creationRequest, afterSuccess],
   );
 
   useEffect(() => {
@@ -298,6 +353,7 @@ export function useCreationWorkspace(
             expectedRevision: state.editRevision,
             saveKey: crypto.randomUUID(),
             input: state.input,
+            onSaved: state.onSaved,
           };
     state.saveAttempt = attempt;
     state.saving = true;
@@ -307,7 +363,11 @@ export function useCreationWorkspace(
     try {
       const draft = await creationRequest('save/', draftSchema, {
         method: 'PUT',
-        body: attempt,
+        body: {
+          expectedRevision: attempt.expectedRevision,
+          saveKey: attempt.saveKey,
+          input: attempt.input,
+        },
         csrf: state.csrf,
       });
       if (
@@ -316,6 +376,11 @@ export function useCreationWorkspace(
         state.workspace?.accountId !== accountId
       )
         return;
+      if (
+        draft.saveKey === attempt.saveKey &&
+        sameInput(draft.input, attempt.input)
+      )
+        confirmSave(state, attempt);
       showWorkspace({ ...state.workspace, draft });
       state.saveAttempt = null;
       state.editRevision = draft.revision;
@@ -360,7 +425,7 @@ export function useCreationWorkspace(
     return () => clearTimeout(timer);
   });
 
-  function change(value: CreationInput) {
+  function change(value: CreationInput, onSaved?: () => void) {
     const state = current.current;
     if (
       !visible ||
@@ -370,6 +435,8 @@ export function useCreationWorkspace(
       state.workspace?.operation?.status === 'succeeded'
     )
       return;
+    // Уже отправленная запись не может подтвердить более поздний перенос.
+    if (onSaved) state.onSaved = onSaved;
     showInput(value);
     state.dirty = true;
     if (!state.saveAttempt && saveState !== 'conflict') setSaveState('dirty');
@@ -514,15 +581,11 @@ export function useCreationWorkspace(
     state.acting = true;
     setBusy(true);
     try {
-      await creationRequest('new/', draftSchema, {
-        method: 'POST',
-        csrf: state.csrf,
-        body: {
-          expectedRevision: state.workspace.draft.revision,
-          saveKey: crypto.randomUUID(),
-          language: state.locale,
-        },
-      });
+      await requestNewDraft(
+        creationRequest,
+        state,
+        state.workspace.draft.revision,
+      );
       state.dirty = false;
       state.saveAttempt = null;
       setBackup(null);
@@ -615,11 +678,13 @@ export function useCreationWorkspace(
         pendingStart
       )
         return;
+      current.current.onSaved = undefined;
       change(backup.input);
       setBackup(null);
     },
     loadServer() {
       const state = current.current;
+      state.onSaved = undefined;
       if (state.dirty || state.saveAttempt)
         setBackup({
           input: state.input,

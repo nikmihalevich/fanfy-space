@@ -50,7 +50,7 @@ test('показывает метаданные и безопасные ссыл
       'http://localhost',
     ).searchParams.get('tag'),
   ).toBe('тайна & море');
-  expect(screen.getByText('Глав: 0')).toBeVisible();
+  expect(screen.getByText('0 глав')).toBeVisible();
   expect(screen.queryByText('Описание')).toBeNull();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
   expect(document.querySelector('script')).toBeNull();
@@ -82,7 +82,7 @@ test('превью главы важнее описания мира, чтени
   );
   expect(screen.getByText('Начало первой главы')).toBeInTheDocument();
   expect(screen.queryByText(summary.world)).toBeNull();
-  expect(screen.getByText('Глав: 2')).toBeInTheDocument();
+  expect(screen.getByText('2 главы')).toBeInTheDocument();
   expect(
     screen.getByRole('link', { name: `Читать: ${summary.title}` }),
   ).toHaveAttribute('href', '/stories/7');

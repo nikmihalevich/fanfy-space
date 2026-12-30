@@ -57,13 +57,11 @@ test('пять пакетов, длинный перевод, одна акци�
   expect(screen.getAllByText('$5.00')[0].tagName).toBe('DEL');
   expect(screen.queryByText(/Your code is saved/)).toBeNull();
   expect(
-    screen.getByRole('button', { name: /Sign in to continue · 1 chapter/ }),
+    screen.getByRole('button', { name: /Choose · 1 chapter/ }),
   ).not.toHaveAttribute('aria-current');
   await userEvent
     .setup()
-    .click(
-      screen.getByRole('button', { name: /Sign in to continue · 2 chapters/ }),
-    );
+    .click(screen.getByRole('button', { name: /Choose · 2 chapters/ }));
   expect(select).toHaveBeenCalledWith('1');
   for (const p of store.packages)
     p.offers[0].banner.en = '15% off your first purchase';

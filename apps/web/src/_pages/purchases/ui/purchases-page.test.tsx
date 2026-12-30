@@ -30,7 +30,7 @@ vi.mock('../model/use-history', () => ({
   }),
 }));
 
-test('гостю доступен вход в новой вкладке без ухода из истории', () => {
+test('гостю доступен вход в текущей вкладке', () => {
   state.anonymous = true;
   try {
     render(
@@ -42,7 +42,7 @@ test('гостю доступен вход в новой вкладке без �
     );
     const login = screen.getByRole('link', { name: /Войти/ });
     expect(login).toHaveAttribute('href', '/dev/login');
-    expect(login).toHaveAttribute('target', '_blank');
+    expect(login).not.toHaveAttribute('target');
     expect(screen.queryByText(/Доступно глав/)).toBeNull();
   } finally {
     state.anonymous = false;

@@ -14,7 +14,9 @@ export function DictionaryField({
   value,
   change,
   selected,
+  suggestions = true,
 }: {
+  suggestions?: boolean;
   kind: 'tag' | 'fandom';
   label: string;
   value: string;
@@ -31,7 +33,7 @@ export function DictionaryField({
     items: Results | null;
   }>();
   const key =
-    query && query === value.trim() && !selected
+    suggestions && query && query === value.trim() && !selected
       ? new URLSearchParams({ kind, q: query, locale }).toString()
       : '';
   const items = result?.key === key ? result.items : undefined;

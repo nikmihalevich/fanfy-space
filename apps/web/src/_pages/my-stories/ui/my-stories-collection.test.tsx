@@ -1,7 +1,10 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { MyStoriesCollection } from './my-stories-collection';
+
+const replace = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
 
 const id = '00000000-0000-4000-8000-000000000001';
 const session = {
@@ -78,12 +81,10 @@ test.each(['focus', 'pageshow', 'fanfy:session-changed'])(
     act(() => window.dispatchEvent(new Event(event)));
     if (event === 'focus') expect(screen.getByText(story.title)).toBeVisible();
     else expect(screen.queryByText(story.title)).toBeNull();
-    await screen.findByText('Войди, чтобы продолжить');
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
     expect(screen.queryByText(story.title)).toBeNull();
     signedIn = true;
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Попробовать снова' }),
-    );
+    act(() => window.dispatchEvent(new Event('fanfy:session-changed')));
     await screen.findByText(story.title);
   },
 );

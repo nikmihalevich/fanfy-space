@@ -5,6 +5,7 @@ import type { ReactNode, Ref } from 'react';
 import type { ReadingChapter } from '../model/reading-story';
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { readerCopy } from '../config/messages';
+import { ChapterText } from './chapter-text';
 
 export function ReaderChapter({
   chapter,
@@ -41,9 +42,7 @@ export function ReaderChapter({
             {chapter.title || c('chapterNumber', { number: index + 1 })}
           </h2>
         </header>
-        <div className="text-lg leading-[1.8] [overflow-wrap:anywhere] whitespace-pre-wrap">
-          {chapter.body}
-        </div>
+        <ChapterText key={chapter.id} body={chapter.body} />
         {count > 1 && (
           <div className="border-t border-border pt-5">{navigation}</div>
         )}

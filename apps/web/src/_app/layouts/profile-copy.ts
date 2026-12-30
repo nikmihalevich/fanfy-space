@@ -3,17 +3,18 @@ import type { Catalog } from '@/shared/lib/i18n';
 export const profileCopy = {
   open: ['Открыть профиль', 'Open profile', 'Abrir perfil', 'Abrir perfil'],
   title: ['Профиль', 'Profile', 'Perfil', 'Perfil'],
-  guest: [
-    'Гостевой режим',
-    'You are not signed in',
-    'No has iniciado sesión',
-    'Você não entrou',
+  guest: ['Гость', 'Guest', 'Invitado', 'Visitante'],
+  gift: [
+    '10 глав бесплатно',
+    '10 free chapters',
+    '10 capítulos gratis',
+    '10 capítulos grátis',
   ],
   invitation: [
-    'Войди, чтобы сохранять свои истории.',
-    'Sign in to save stories to your account.',
-    'Inicia sesión para guardar historias en tu cuenta.',
-    'Entre para salvar histórias na sua conta.',
+    'Начислим при первом входе. Твои истории сохранятся в аккаунте.',
+    'You’ll get them when you first sign in. Your stories are saved in your account.',
+    'Los recibirás al iniciar sesión por primera vez. Tus historias se guardan en tu cuenta.',
+    'Você ganha os capítulos no primeiro acesso. Suas histórias ficam salvas na sua conta.',
   ],
   signIn: ['Войти', 'Sign in', 'Iniciar sesión', 'Entrar'],
   adminPanel: [

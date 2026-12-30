@@ -3,5 +3,5 @@ import type { CreationInput } from '@fanfy/api-contracts/authoring';
 import { creationRequest } from '../api/creation-client';
 
 export function useCreationWorkspace(locale: CreationInput['language']) {
-  return useProductWorkspace(locale, creationRequest);
+  return useProductWorkspace(locale, creationRequest, 'show-story');
 }

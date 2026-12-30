@@ -12,6 +12,8 @@ import { continuationCopy } from '../../config/continuation-copy';
 import { rewriteCopy } from '../../config/rewrite-copy';
 
 export function ContinuationForm({
+  storyId,
+  chapterId,
   aiRestricted,
   model,
   available,
@@ -25,6 +27,8 @@ export function ContinuationForm({
   switchDisabled = false,
 }: {
   model: ContinuationDraftModel;
+  storyId: string;
+  chapterId: string;
   aiRestricted?: boolean;
   available: number;
   reserved: number;
@@ -199,7 +203,7 @@ export function ContinuationForm({
       </div>
       {reserved > 0 && <p role="status">{t('active')}</p>}
       {available < 1 && !reserved && <p role="status">{t('insufficient')}</p>}
-      <BuyChaptersLink fromStory />
+      <BuyChaptersLink fromStory={{ book: storyId, chapter: chapterId }} />
     </section>
   );
 }

@@ -161,12 +161,7 @@ export const copy = {
     'Ya puedes crear historias privadas',
     'Histórias privadas já disponíveis',
   ],
-  continueLogin: [
-    'Войти и продолжить',
-    'Sign in to continue',
-    'Inicia sesión para continuar',
-    'Entrar e continuar',
-  ],
+  choose: ['Выбрать', 'Choose', 'Elegir', 'Escolher'],
   later: [
     'Оплата пока недоступна. Бесплатные промокоды уже работают.',
     'Payments are not available yet. You can redeem free chapter codes.',
@@ -174,10 +169,10 @@ export const copy = {
     'Pagamento ainda indisponível. Você já pode usar códigos de capítulos grátis.',
   ],
   login: [
-    'Войди, чтобы проверить предложения и промокод для твоего аккаунта.',
-    'Sign in to check offers and your code for this account.',
-    'Inicia sesión para verificar las ofertas y el código de tu cuenta.',
-    'Entre para verificar ofertas e o código da sua conta.',
+    'Войди, чтобы получить главы',
+    'Sign in to get chapters',
+    'Inicia sesión para obtener capítulos',
+    'Entre para receber capítulos',
   ],
   signIn: ['Войти', 'Sign in', 'Iniciar sesión', 'Entrar'],
   apply: ['Применить', 'Apply', 'Aplicar', 'Aplicar'],

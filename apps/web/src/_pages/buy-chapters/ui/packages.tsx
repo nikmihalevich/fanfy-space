@@ -110,7 +110,7 @@ export function Packages({
           const count = t('count', { n: p.chapters });
           const action = store.account
             ? t('buy', { total: price(p.total) })
-            : t('continueLogin');
+            : t('choose');
           const promo = p.offers.find((o) => o.viaCode);
           return (
             <PackageCard

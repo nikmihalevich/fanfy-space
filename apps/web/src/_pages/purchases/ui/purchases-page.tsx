@@ -211,14 +211,8 @@ export function PurchasesPage() {
           <p>{t('guest')}</p>
           <GoogleLoginButton />
           {local && (
-            <Link
-              href="/dev/login/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonVariants()}
-            >
+            <Link href="/dev/login/" className={buttonVariants()}>
               {t('login')}
-              <span className="sr-only">{b('tab')}</span>
             </Link>
           )}
           {!local && !google && <p>{t('unavailable')}</p>}
