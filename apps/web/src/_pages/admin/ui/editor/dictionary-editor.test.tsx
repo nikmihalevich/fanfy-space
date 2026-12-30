@@ -57,6 +57,20 @@ function setup(item: Item = source, entries: Entry[] = [source, target]) {
   return { user, saved, refresh };
 }
 
+test('при смене фандома согласие на добавление синонима сбрасывается', async () => {
+  const { user } = setup(
+    { ...proposal, proposalKind: 'fandom', storyCount: 3 },
+    [
+      { ...source, kind: 'fandom' },
+      { ...target, kind: 'fandom' },
+    ],
+  );
+  await user.click(screen.getByRole('button', { name: /Небо/ }));
+  const alias = 'Добавить предложенное название как синоним';
+  await user.click(screen.getByLabelText(alias));
+  await user.click(screen.getByRole('button', { name: /Полёт/ }));
+  expect(screen.getByLabelText(alias)).not.toBeChecked();
+});
 test('фандом можно исправить перед одобрением или привязать с синонимом', async () => {
   const { user } = setup(
     { ...proposal, proposalKind: 'fandom', storyCount: 3 },

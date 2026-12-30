@@ -61,6 +61,7 @@ export function TargetPicker({
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
+            setAlias(false);
             setPage(1);
             choose();
           }}
@@ -88,7 +89,10 @@ export function TargetPicker({
               className="w-full justify-start text-left aria-pressed:bg-muted"
               aria-pressed={entry.id === target?.id}
               variant="ghost"
-              onClick={() => choose(entry)}
+              onClick={() => {
+                if (entry.id !== target?.id) setAlias(false);
+                choose(entry);
+              }}
             >
               {entry.name} · {entry.slug}{' '}
               {fandom && `· Книг: ${entry.publicCount}`}
