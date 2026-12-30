@@ -592,7 +592,7 @@ export async function studioBrowser({
       assert.deepEqual(calls.slice(7), ['length']);
       assert.equal(await memory(), 3);
       assert.equal(await db.chapter.count({ where: { storyId: book.id } }), 2);
-      await expect(writer.getByText('Глав: 2', { exact: true })).toBeVisible();
+      await expect(writer.getByText('2 главы', { exact: true })).toBeVisible();
       for (const width of [375, 1440])
         for (const colorScheme of ['light', 'dark']) {
           const screen = await sign(owner.secret, width, colorScheme);

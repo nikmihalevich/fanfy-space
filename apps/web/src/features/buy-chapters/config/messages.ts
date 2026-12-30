@@ -25,12 +25,7 @@ export const buyCopy = {
     'Volver a la historia',
     'Voltar à história',
   ],
-  switchTab: [
-    'Переключись на вкладку с историей.',
-    'Switch to the tab with your story.',
-    'Vuelve a la pestaña con tu historia.',
-    'Volte à aba da sua história.',
-  ],
+  more: ['Получить ещё', 'Get more', 'Obtener más', 'Obter mais'],
   history: ['Мои покупки', 'My purchases', 'Mis compras', 'Minhas compras'],
   title: [
     'Купить главы',
@@ -38,5 +33,4 @@ export const buyCopy = {
     'Comprar capítulos',
     'Comprar capítulos',
   ],
-  tab: ['в новой вкладке', 'in a new tab', 'en otra pestaña', 'em outra aba'],
 } as const;

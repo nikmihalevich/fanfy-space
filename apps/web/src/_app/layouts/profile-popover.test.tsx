@@ -34,7 +34,8 @@ test('гостевая панель не выдумывает сессию и н
   render(<ProfilePopover />);
   expect(fetcher).not.toHaveBeenCalled();
   const panel = await open();
-  await panel.findByText('Гостевой режим');
+  await panel.findByText('Гость');
+  expect(panel.getByText('10 глав бесплатно')).toBeVisible();
   expect(panel.getByRole('button', { name: 'Войти' })).toBeDisabled();
   expect(panel.queryByRole('link', { name: 'Админ-панель' })).toBeNull();
   expect(panel.queryByRole('combobox')).toBeNull();
@@ -108,6 +109,8 @@ test('ссылка на админ-панель доступна только с
 test('настоящий баланс и выход текущей сессии с CSRF, без демонстрационного пользователя', async () => {
   let signedIn = true;
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.includes('/sales-access/'))
+      return Response.json({ visible: true, canOrder: true });
     if (url.includes('/logout/')) {
       signedIn = false;
       expect(new Headers(options?.headers).get('x-csrf-token')).toBe(
@@ -130,6 +133,12 @@ test('настоящий баланс и выход текущей сессии 
   render(<ProfilePopover />);
   const panel = await open();
   expect(await panel.findByText('7', { exact: true })).toBeVisible();
+  const more = await panel.findByRole('link', { name: 'Получить ещё' });
+  expect(more).toHaveAttribute('href', '/buy-chapters');
+  expect(more).not.toHaveAttribute('target');
+  expect(panel.getByRole('link', { name: 'Мои покупки' })).not.toHaveAttribute(
+    'target',
+  );
   expect(panel.queryByRole('link', { name: 'Админ-панель' })).toBeNull();
   expect(panel.getByText('user@example.org')).toBeVisible();
   expect(panel.queryByText('1', { exact: true })).toBeNull();
@@ -137,7 +146,9 @@ test('настоящий баланс и выход текущей сессии 
   await userEvent.click(panel.getByRole('button', { name: 'Выйти' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   const guest = await open();
-  await guest.findByText('Гостевой режим');
+  await guest.findByText('Гость');
+  expect(guest.queryByRole('link', { name: 'Купить главы' })).toBeNull();
+  expect(guest.queryByRole('link', { name: 'Получить ещё' })).toBeNull();
   expect(guest.queryByText('7', { exact: true })).toBeNull();
 });
 test.each(['', '1'])(
@@ -153,7 +164,7 @@ test.each(['', '1'])(
     );
     render(<ProfilePopover />);
     const panel = await open();
-    await panel.findByText('Гостевой режим');
+    await panel.findByText('Гость');
     expect(panel.queryByRole('combobox')).toBeNull();
     expect(panel.queryByText('Тестовые данные')).toBeNull();
     expect(panel.queryByText('12', { exact: true })).toBeNull();

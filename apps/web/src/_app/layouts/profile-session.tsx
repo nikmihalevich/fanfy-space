@@ -2,6 +2,7 @@
 
 import {
   ReceiptText,
+  Gift,
   LogIn,
   LogOut,
   BookOpen,
@@ -23,6 +24,7 @@ import {
 import { commonCopy, useCopy } from '@/shared/lib/i18n';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { Notice } from '@/shared/ui/notice';
+import { NavigationLink } from '@/shared/ui/navigation-link';
 import { Separator } from '@/shared/ui/separator';
 import { LoadingPlaceholder } from '@/shared/ui/skeleton';
 import { profileCopy } from './profile-copy';
@@ -90,8 +92,13 @@ export function ProfileSession({ close }: { close: () => void }) {
     return (
       <>
         <p className="font-medium">{t('guest')}</p>
-        <BuyChaptersLink />
-        <p className="text-sm text-muted-foreground">{t('invitation')}</p>
+        <div className="space-y-1 rounded-[var(--radius-md)] bg-muted p-3">
+          <p className="flex items-center gap-2 font-semibold">
+            <Gift aria-hidden className="size-4 shrink-0" />
+            {t('gift')}
+          </p>
+          <p className="text-sm text-muted-foreground">{t('invitation')}</p>
+        </div>
         {google ? (
           <GoogleLoginButton />
         ) : loginAvailable ? (
@@ -120,26 +127,24 @@ export function ProfileSession({ close }: { close: () => void }) {
         </p>
       )}
       <Separator decorative />
-      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-        <dt>{t('remaining')}</dt>
-        <dd className="text-xl tabular-nums">
-          {resource.data.availableChapters}
-        </dd>
-        {/* <dt className="text-sm text-muted-foreground">{t('reserved')}</dt> */}
-        {/* <dd className="tabular-nums">{resource.data.reservedChapters}</dd> */}
-      </dl>
-      <BuyChaptersLink />
-      <Link
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] bg-muted p-3">
+        <dl>
+          <dt className="text-sm text-muted-foreground">{t('remaining')}</dt>
+          <dd className="text-xl font-semibold tabular-nums">
+            {resource.data.availableChapters}
+          </dd>
+        </dl>
+        <BuyChaptersLink balance onFollow={close} />
+      </div>
+      <NavigationLink
         href="/purchases/"
-        target="_blank"
-        rel="noopener noreferrer"
+        onClick={close}
         prefetch={false}
         className={buttonVariants({ variant: 'outline' })}
       >
         <ReceiptText aria-hidden className="size-4" />
         {sales('history')}
-        <span className="sr-only">{sales('tab')}</span>
-      </Link>
+      </NavigationLink>
       <Link
         href="/my-stories/"
         className={buttonVariants({ variant: 'outline' })}

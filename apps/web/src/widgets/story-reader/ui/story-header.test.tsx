@@ -25,7 +25,7 @@ test('сведения не обещают главы и публикацию, �
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
     story.title,
   );
-  expect(screen.getByText('Глав: 0')).toBeInTheDocument();
+  expect(screen.getByText('0 глав')).toBeInTheDocument();
   expect(screen.getByText('Русский')).toBeInTheDocument();
   expect(screen.getByText('Море. Старый маяк.').textContent).toBe(story.world);
   await userEvent.click(screen.getByText('Об истории'));

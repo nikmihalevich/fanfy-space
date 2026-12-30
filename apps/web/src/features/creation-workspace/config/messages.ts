@@ -7,6 +7,12 @@ export const creationCopy = {
     'Dados da história',
   ],
   basics: ['Основное', 'Basics', 'Información básica', 'Informações básicas'],
+  guestHint: [
+    'Введи фандом. Подсказки для фандомов и меток появятся после входа.',
+    'Enter a fandom. Sign in for fandom and tag suggestions.',
+    'Escribe un fandom. Inicia sesión para ver sugerencias de fandoms y etiquetas.',
+    'Digite um fandom. Entre para ver sugestões de fandoms e tags.',
+  ],
   basicsHint: [
     'Выбери фандом или введи свой. Это обязательное поле.',
     'Fandom is required. Choose one or enter your own.',

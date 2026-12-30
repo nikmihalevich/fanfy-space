@@ -234,8 +234,6 @@ export function Checkout({
               {issue === 'missing' && (
                 <Link
                   href={historyHref}
-                  target="_blank"
-                  rel="noopener"
                   className={buttonVariants({ variant: 'ghost' })}
                 >
                   {buy('history')}

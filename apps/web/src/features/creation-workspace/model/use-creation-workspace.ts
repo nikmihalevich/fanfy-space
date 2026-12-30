@@ -35,9 +35,26 @@ type SaveAttempt = {
 const active = (workspace: CreationWorkspace | null) =>
   ['queued', 'running'].includes(workspace?.operation?.status ?? '');
 
+function requestNewDraft(
+  request: typeof authoringRequest,
+  state: { csrf: string; locale: CreationInput['language'] },
+  expectedRevision: number,
+) {
+  return request('new/', draftSchema, {
+    method: 'POST',
+    csrf: state.csrf,
+    body: {
+      expectedRevision,
+      saveKey: crypto.randomUUID(),
+      language: state.locale,
+    },
+  });
+}
+
 export function useCreationWorkspace(
   locale: CreationInput['language'],
   creationRequest = authoringRequest,
+  afterSuccess: 'new-form' | 'show-story' = 'new-form',
 ) {
   const [workspace, setWorkspace] = useState<CreationWorkspace | null>(null);
   const [input, setInput] = useState<CreationInput>(() =>
@@ -69,6 +86,7 @@ export function useCreationWorkspace(
     alive: true,
     needsRefresh: false,
     acting: false,
+    openingFor: '',
   });
   useEffect(() => {
     current.current.locale = locale;
@@ -147,10 +165,15 @@ export function useCreationWorkspace(
           showInput(emptyCreationInput(state.locale));
           return;
         }
-        const fresh = await creationRequest('workspace/', workspaceSchema);
+        let fresh = await creationRequest('workspace/', workspaceSchema);
         if (!state.alive || state.epoch !== epoch) return;
         if (fresh.accountId !== session.account.id)
           throw new Error('Сессия изменилась во время проверки.');
+        const completedDraft =
+          afterSuccess === 'new-form' && fresh.operation?.status === 'succeeded'
+            ? fresh.draft
+            : null;
+        if (polling && state.openingFor === completedDraft?.id) return;
         setMessage('');
         const changedAccount = state.workspace?.accountId !== fresh.accountId;
         if (changedAccount) {
@@ -164,6 +187,19 @@ export function useCreationWorkspace(
         }
         state.csrf = session.csrfToken;
         setAnonymous(false);
+        if (completedDraft) {
+          // Только подтверждённая книга освобождает форму. Ревизия защищает ввод из другой вкладки.
+          state.openingFor = completedDraft.id;
+          const draft = await requestNewDraft(
+            creationRequest,
+            state,
+            completedDraft.revision,
+          );
+          if (!state.alive || state.epoch !== epoch) return;
+          fresh = { ...fresh, draft, operation: null };
+          showPending(null);
+        }
+        state.openingFor = '';
         const attempt = state.saveAttempt;
         if (
           attempt &&
@@ -192,18 +228,26 @@ export function useCreationWorkspace(
         }
         showWorkspace(fresh);
         const accessEpoch = state.epoch;
-        if (changedAccount) {
+        if (changedAccount || completedDraft) {
           try {
             const local = readCreationBackup(fresh.accountId);
-            if (local?.pendingStart) showPending(local.pendingStart);
             if (
+              completedDraft &&
               local &&
-              !sameInput(
-                local.input,
-                fresh.draft?.input ?? emptyCreationInput(state.locale),
+              sameInput(local.input, completedDraft.input)
+            ) {
+              setBackup(null);
+              persist();
+            } else if (local) {
+              if (local.pendingStart) showPending(local.pendingStart);
+              if (
+                !sameInput(
+                  local.input,
+                  fresh.draft?.input ?? emptyCreationInput(state.locale),
+                )
               )
-            )
-              setBackup(local);
+                setBackup(local);
+            }
           } catch {
             setMessage(workspaceMessages.damaged[0]);
           }
@@ -246,7 +290,7 @@ export function useCreationWorkspace(
         } else if (state.alive) setReservedHeight(undefined);
       }
     },
-    [creationRequest],
+    [creationRequest, afterSuccess],
   );
 
   useEffect(() => {
@@ -514,15 +558,11 @@ export function useCreationWorkspace(
     state.acting = true;
     setBusy(true);
     try {
-      await creationRequest('new/', draftSchema, {
-        method: 'POST',
-        csrf: state.csrf,
-        body: {
-          expectedRevision: state.workspace.draft.revision,
-          saveKey: crypto.randomUUID(),
-          language: state.locale,
-        },
-      });
+      await requestNewDraft(
+        creationRequest,
+        state,
+        state.workspace.draft.revision,
+      );
       state.dirty = false;
       state.saveAttempt = null;
       setBackup(null);

@@ -1,5 +1,11 @@
 import type { Catalog } from '@/shared/lib/i18n';
 export const formCopy = {
+  review: [
+    'К подтверждению',
+    'Review chapter settings',
+    'Revisar ajustes del capítulo',
+    'Revisar configurações do capítulo',
+  ],
   aiRestricted: [
     'Создание глав с ИИ пока доступно только участникам закрытого тестирования. Можно сохранить черновик.',
     'AI generation is currently limited to closed beta participants. You can save your draft.',

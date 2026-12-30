@@ -11,14 +11,12 @@ import {
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { StoreModel } from '../model/use-checkout';
 import { Faq } from '@/shared/ui/faq';
-import { Dialog, DialogContent } from '@/shared/ui/dialog';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { usePrivateResource } from '@/shared/lib/private-resource';
-import { GoogleLoginButton } from '@/features/account-access';
+import { GuestLoginDialog } from '@/features/account-access';
 import { buyCopy, ReturnToStory } from '@/features/buy-chapters';
 import { useCopy, commonCopy } from '@/shared/lib/i18n';
-import { useLocalLoginAvailable } from '@/shared/lib/session-events';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Select } from '@/shared/ui/select';
@@ -60,7 +58,6 @@ export function BuyChaptersPage() {
   const t = useCopy(copy),
     title = useCopy(buyCopy),
     c = useCopy(commonCopy);
-  const local = useLocalLoginAvailable();
   const [login, setLogin] = useState(false);
   const model = useStore();
   const { data, busy, error, pending, credited } = model;
@@ -212,28 +209,14 @@ export function BuyChaptersPage() {
               onLogin={() => setLogin(true)}
             />
             {guest && (
-              <Dialog
+              <GuestLoginDialog
+                title={t('login')}
                 open={login}
                 onOpenChange={(next) => {
                   if (!next) model.select('');
                   setLogin(next);
                 }}
-              >
-                <DialogContent title={t('continueLogin')}>
-                  <p>{t('login')}</p>
-                  <GoogleLoginButton />
-                  {local && (
-                    <Link
-                      href="/dev/login/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={buttonVariants()}
-                    >
-                      {t('signIn')}
-                    </Link>
-                  )}
-                </DialogContent>
-              </Dialog>
+              />
             )}
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
               {!guest && (
@@ -245,12 +228,13 @@ export function BuyChaptersPage() {
                   {title('history')}
                 </Link>
               )}
-              <a
+              <Link
+                replace
                 className="flex min-h-11 items-center hover:underline"
                 href="#faq"
               >
                 {t('q1')}
-              </a>
+              </Link>
             </div>
           </section>
           <section

@@ -68,7 +68,7 @@ export const commonCopy = {
     'Número de capítulos',
   ],
   chapters: [
-    'Глав: {count, number}',
+    '{count, plural, one {# глава} few {# главы} other {# глав}}',
     '{count, plural, one {# chapter} other {# chapters}}',
     '{count, plural, one {# capítulo} other {# capítulos}}',
     '{count, plural, one {# capítulo} other {# capítulos}}',

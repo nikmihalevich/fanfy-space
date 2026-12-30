@@ -134,7 +134,10 @@ test('продолжение: результат появляется на ме�
   await expect(
     page.getByText('Создаётся глава 2', { exact: true }),
   ).toBeVisible();
-  const waiting = await page.getByRole('article').boundingBox();
+  const article = page.getByRole('article');
+  await expect(article).toBeVisible();
+  const waiting = await article.boundingBox();
+  expect(waiting).not.toBeNull();
   api.finish();
   await expect(
     page.getByText('Вторая сохранённая глава у маяка.'),
@@ -145,7 +148,9 @@ test('продолжение: результат появляется на ме�
       exact: false,
     }),
   ).toHaveCount(0);
-  const ready = await page.getByRole('article').boundingBox();
+  await expect(article).toBeVisible();
+  const ready = await article.boundingBox();
+  expect(ready).not.toBeNull();
   expect(ready?.x).toBe(waiting?.x);
   expect(ready?.width).toBe(waiting?.width);
   await page.reload();
@@ -251,7 +256,7 @@ test('продолжение: технический неуспех сохран
   await expect(page.getByLabel('Что произойдёт дальше?')).toHaveValue(
     'Дойти до маяка.',
   );
-  await expect(page.getByText('Глав: 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 глава', { exact: true })).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Продолжить историю', exact: true }),
   ).toBeEnabled();

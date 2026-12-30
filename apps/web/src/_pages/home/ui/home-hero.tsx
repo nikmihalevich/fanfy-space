@@ -27,7 +27,7 @@ export function HomeHero({
               <Text catalog={homeCopy} id="intro" />
             </p>
           </div>
-          <div className="flex flex-wrap justify-center gap-3">
+          <div className="mx-auto grid w-fit max-w-full gap-3 sm:flex sm:w-auto sm:flex-wrap sm:justify-center">
             <Link href={createHref} className={buttonVariants()}>
               <Text catalog={homeCopy} id={preview ? 'tryDemo' : 'create'} />
             </Link>

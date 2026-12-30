@@ -11,6 +11,36 @@ import {
 
 test.beforeEach(async ({ page }) => mockAnonymousReading(page));
 
+test('прогресс учитывает только текст главы и скрывается на короткой главе', async ({
+  page,
+}) => {
+  const book = publicStoryResponse(story);
+  book.chapters[0].text = 'Ночью маяк погас.\n\n'.repeat(80).trim();
+  await page.route(publicStoryPattern, (route) =>
+    route.fulfill({ json: book }),
+  );
+  await page.goto(publicStoryPath);
+  const bar = page.getByRole('progressbar', { name: 'Прогресс чтения главы' });
+  const text = page.getByText(/^Ночью маяк/);
+  await expect(bar).toHaveAttribute('aria-valuenow', '0');
+  await text.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(bar).toHaveAttribute('aria-valuenow', /^(49|50)$/);
+  await expect
+    .poll(async () => {
+      const box = await bar.boundingBox();
+      return Math.round((100 * (box?.width ?? 0)) / page.viewportSize()!.width);
+    })
+    .toBe(50);
+  expect(await bar.boundingBox()).toMatchObject({ x: 0, y: 0, height: 3 });
+  await text.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await expect(bar).toHaveAttribute('aria-valuenow', '100');
+  await text.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await expect(bar).toHaveAttribute('aria-valuenow', '0');
+  await page.getByRole('article').getByRole('link').first().click();
+  await expect(page.getByText('Свет за горизонтом.')).toBeVisible();
+  await expect(bar).toBeHidden();
+});
+
 test('одно оглавление меняет компоновку, сохраняет id и фокус без повторного чтения API', async ({
   page,
 }) => {

@@ -20,7 +20,9 @@ export function CreationFields({
   input,
   change,
   disabled,
+  guest = false,
 }: {
+  guest?: boolean;
   input: CreationInput;
   change: (input: CreationInput) => void;
   disabled: boolean;
@@ -69,6 +71,7 @@ export function CreationFields({
         </div>
         <div className="space-y-1">
           <DictionaryField
+            suggestions={!guest}
             kind="fandom"
             label={t('fandom')}
             value={input.fandom}
@@ -84,7 +87,9 @@ export function CreationFields({
               })
             }
           />
-          <p className="text-sm text-muted-foreground">{t('basicsHint')}</p>
+          <p className="text-sm text-muted-foreground">
+            {t(guest ? 'guestHint' : 'basicsHint')}
+          </p>
         </div>
       </div>
       <div className="space-y-2">
@@ -185,10 +190,11 @@ export function CreationFields({
         </Button>
       </div>
       <div className="space-y-3">
-        {input.tags.length > 0 && (
+        {!guest && input.tags.length > 0 && (
           <p className="text-sm text-muted-foreground">{t('tagsHint')}</p>
         )}
         <TagFields
+          suggestions={!guest}
           rows={input.tags.map((text, i) => ({
             text,
             choice: choices.tags[i] ?? null,

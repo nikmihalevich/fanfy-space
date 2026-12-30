@@ -23,7 +23,7 @@ test('история без глав не обещает готовое чтен
   expect(
     screen.getByRole('link', { name: 'Открыть историю: Без названия' }),
   ).toHaveAttribute('href', '/stories/7');
-  expect(screen.getByText('Глав: 0')).toBeVisible();
+  expect(screen.getByText('0 глав')).toBeVisible();
   expect(screen.queryByText('Описание мира')).toBeNull();
   expect(screen.queryByRole('link', { name: /^Читать:/ })).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();

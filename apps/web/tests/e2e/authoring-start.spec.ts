@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { emptyCreationInput } from '@fanfy/api-contracts/authoring';
 import {
   accountSession,
   accountWorkspace,
@@ -42,7 +43,125 @@ const operation = {
   result: null,
   failure: null,
 };
+
+test('гость заполняет форму и переносит её только по подтверждению после входа', async ({
+  page,
+  isMobile,
+}) => {
+  await mockAuthoring(page);
+  let signedIn = false;
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/authoring/') && request.method() !== 'GET')
+      writes.push(request.url());
+  });
+  await page.route('**/api/authoring/session/', (route) =>
+    route.fulfill({
+      json: signedIn
+        ? accountSession
+        : { account: null, csrfToken: null, expiresAt: null },
+    }),
+  );
+  await page.route('**/api/authoring/workspace/', (route) =>
+    route.fulfill({ json: { ...accountWorkspace, draft } }),
+  );
+  await page.goto('/my-stories/');
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('link', { name: 'Мои истории' })).toHaveCount(0);
+  const hero = page.getByRole('region', {
+    name: 'Любимые миры. Твои истории.',
+  });
+  const create = hero.getByRole('link', { name: 'Создать историю' });
+  if (isMobile)
+    expect((await create.boundingBox())?.width).toBe(
+      (await hero.getByRole('link', { name: 'Читать истории' }).boundingBox())
+        ?.width,
+    );
+  await create.click();
+  const title = page.locator('#creation-title');
+  await title.fill('Путь домой');
+  await page.getByLabel('Фандом', { exact: true }).fill('Свой мир');
+  await page.locator('#creation-world').fill('Ночь у реки');
+  await page.getByRole('button', { name: 'Создать первую главу' }).click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Войди, чтобы создать главу',
+  });
+  await expect(dialog.getByText('10 глав бесплатно')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Не сейчас' }).click();
+  await expect(title).toHaveValue('Путь домой');
+  await page.reload();
+  await expect(title).toHaveValue('Путь домой');
+  signedIn = true;
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event('fanfy:session-changed')),
+  );
+  await expect(title).toHaveValue(draft.input.title);
+  await expect(page.getByText(/Гостевой текст заменит/)).toBeVisible();
+  expect(writes).toEqual([]);
+  await page.getByRole('button', { name: 'Перенести текст' }).click();
+  await expect(title).toHaveValue('Путь домой');
+  await expect(page.locator('#creation-world')).toHaveValue('Ночь у реки');
+});
 const operationPath = `/stories/creating/?operation=${operation.id}`;
+
+test('на телефоне кнопка гостя остаётся над меню и возвращается в форму без дубликата', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.route('**/api/authoring/session/', (route) =>
+    route.fulfill({
+      json: { account: null, csrfToken: null, expiresAt: null },
+    }),
+  );
+  await page.goto('/stories/new/');
+  const action = page.getByRole('button', { name: 'Создать первую главу' });
+  await page.locator('#creation-title').fill('Луна');
+  await page.getByLabel('Фандом', { exact: true }).fill('Свой мир');
+  await expect(action).not.toBeInViewport();
+  await page.locator('#creation-world').fill('Погасли звёзды.');
+  await page.locator('#creation-world').blur();
+  await expect(action).toBeInViewport({ ratio: 1 });
+  const nav = await page.locator('#workspace-links').boundingBox();
+  const box = await action.boundingBox();
+  expect(box?.height).toBe(48);
+  expect(box!.y + box!.height).toBeLessThan(nav!.y);
+  await action.click();
+  await page.getByRole('button', { name: 'Не сейчас' }).click();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect
+    .poll(() => action.evaluate((el) => el.getBoundingClientRect().top))
+    .toBeLessThan(box!.y - 60);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(action).toBeInViewport({ ratio: 1 });
+  await page.locator('#creation-title').fill('  ');
+  await expect(action).not.toBeInViewport();
+});
+
+test('на телефоне переход к подтверждению не запускает генерацию', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockAuthoring(page);
+  await page.route('**/api/authoring/workspace/', (route) =>
+    route.fulfill({ json: { ...accountWorkspace, draft } }),
+  );
+  const starts: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/authoring/start/'))
+      starts.push(request.url());
+  });
+  await page.goto('/stories/new/');
+  const jump = page.getByRole('button', { name: 'К подтверждению' });
+  await expect(jump).toBeInViewport();
+  await jump.click();
+  await expect(jump).toBeHidden();
+  await expect(
+    page.getByRole('complementary', { name: 'Первая глава' }),
+  ).toBeFocused();
+  await expect(page.getByText(/Стоимость: 1 глава/)).toBeInViewport();
+  expect(starts).toEqual([]);
+});
 
 test('при возврате на форму автор открывает уже начатую операцию без нового запуска', async ({
   page,
@@ -127,6 +246,62 @@ const completed = {
   status: 'succeeded',
   result: { storyId: savedBook.id },
 };
+
+test('после потери ответа новой формы проверяем текущий черновик без повторной записи', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  let writes = 0;
+  await page.route('**/api/authoring/workspace/', (route) =>
+    route.fulfill({
+      json: {
+        ...accountWorkspace,
+        draft: writes
+          ? {
+              ...draft,
+              revision: 3,
+              input: { ...draft.input, title: 'Вторая история' },
+            }
+          : draft,
+        operation: writes ? null : completed,
+      },
+    }),
+  );
+  await page.route('**/api/authoring/new/', (route) => {
+    writes++;
+    return route.abort();
+  });
+  await page.goto('/stories/new/');
+  await page.getByRole('button', { name: 'Попробовать снова' }).click();
+  await expect(page.getByLabel('Название (обязательно)')).toHaveValue(
+    'Вторая история',
+  );
+  expect(writes).toBe(1);
+});
+
+test('переход к покупке из формы сохраняет свежий ввод в текущей вкладке', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  await page.route('**/api/authoring/sales-access/', (route) =>
+    route.fulfill({ json: { visible: true, canOrder: true } }),
+  );
+  let world = '';
+  await page.route('**/api/authoring/save/', (route) => {
+    const body = route.request().postDataJSON();
+    world = body.input.world;
+    return route.fulfill({
+      json: { ...draft, input: body.input, saveKey: body.saveKey },
+    });
+  });
+  await page.goto('/stories/new/');
+  const link = page.getByRole('link', { name: 'Купить главы' });
+  await expect(link).toBeVisible();
+  await page.locator('#creation-world').fill('Новый мир');
+  await link.click();
+  await expect(page).toHaveURL('/buy-chapters/?from=story');
+  expect(world).toBe('Новый мир');
+});
 
 test('запуск → каркас читалки → глава: один переход, без промежуточных экранов', async ({
   page,
@@ -253,8 +428,22 @@ test('быстрый готовый ответ не требует обновл�
   let workspaceReads = 0;
   let storyReads = 0;
   let started = false;
+  let newForms = 0;
   await page.route('**/api/authoring/**', (route) => {
     const url = route.request().url();
+    if (url.endsWith('/authoring/new/')) {
+      newForms++;
+      const body = route.request().postDataJSON();
+      expect(body.expectedRevision).toBe(draft.revision);
+      return route.fulfill({
+        json: {
+          ...draft,
+          revision: 2,
+          saveKey: body.saveKey,
+          input: emptyCreationInput('ru'),
+        },
+      });
+    }
     if (url.includes('/session/'))
       return route.fulfill({ json: accountSession });
     if (url.includes('/workspace/')) {
@@ -291,12 +480,10 @@ test('быстрый готовый ответ не требует обновл�
   expect(workspaceReads).toBe(0);
   expect(storyReads).toBe(1);
   await page.goBack();
-  await expect(
-    page.getByRole('link', { name: 'Открыть историю' }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Начать другую историю' }),
-  ).toBeEnabled();
+  await expect(page.getByLabel('Название (обязательно)')).toHaveValue('');
+  await expect(page.getByText('Начать другую историю')).toHaveCount(0);
+  expect(newForms).toBe(1);
+  expect(storyReads).toBe(1);
 });
 
 test('отклонённый запуск оставляет сохранённую форму и объясняет причину', async ({

@@ -6,6 +6,7 @@ test('шапка общая, разделы на главной, профиль 
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await mockAuthoring(page);
   await page.route(catalogPattern, (route) => fulfillCatalog(route, []));
   await page.goto('/');
   // Ответ клиентского каталога подтверждает гидратацию перед проверкой клавиатуры.
@@ -114,12 +115,16 @@ test('профиль помещается на узком экране, подд
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
   await mockAuthoring(page);
+  await page.route('**/api/authoring/sales-access/', (route) =>
+    route.fulfill({ json: { visible: true, canOrder: true } }),
+  );
   await page.goto('/my-stories/?preview=1');
   await page.setViewportSize({ width: 320, height: 740 });
   const panel = page.getByRole('dialog', { name: 'Профиль', exact: true });
   const trigger = page.getByRole('button', { name: 'Открыть профиль' });
   await trigger.click();
   await expect(panel.getByText('7', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Получить ещё' })).toBeVisible();
   for (const width of [320, 812, 1440]) {
     await page.setViewportSize({ width, height: 740 });
     for (const size of ['100%', '200%']) {
@@ -130,7 +135,11 @@ test('профиль помещается на узком экране, подд
         .poll(() =>
           panel.evaluate((element) => {
             const rect = element.getBoundingClientRect();
-            return rect.left >= 0 && rect.right <= innerWidth;
+            return (
+              rect.left >= 0 &&
+              rect.right <= innerWidth &&
+              element.scrollWidth <= element.clientWidth
+            );
           }),
         )
         .toBe(true);

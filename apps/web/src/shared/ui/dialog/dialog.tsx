@@ -125,8 +125,18 @@ export function DialogContent({
                 centered && 'items-center gap-[var(--space-8)] text-center',
               )}
             >
-              {leading}
-              <BaseDialog.Title className="tracking-[var(--tracking-title)] [overflow-wrap:anywhere] [font:var(--type-title)]">
+              {centered && leading}
+              <BaseDialog.Title
+                className={twMerge(
+                  'tracking-[var(--tracking-title)] [overflow-wrap:anywhere] [font:var(--type-title)]',
+                  !centered && leading && 'flex items-start gap-2',
+                )}
+              >
+                {!centered && leading && (
+                  <span className="flex h-[1lh] shrink-0 items-center">
+                    {leading}
+                  </span>
+                )}
                 {title}
               </BaseDialog.Title>
               {description && (
