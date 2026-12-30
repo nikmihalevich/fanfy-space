@@ -102,6 +102,90 @@ test('гость заполняет форму и переносит её тол
   await expect(title).toHaveValue('Путь домой');
   await expect(page.locator('#creation-world')).toHaveValue('Ночь у реки');
 });
+test('гостевая копия переживает сбой обеих записей и удаляется после подтверждения сервера', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  const key = 'fanfy:guest-creation:v1';
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (this === localStorage && name.startsWith('fanfy:creation-backup:'))
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      write.call(this, name, value);
+    };
+  });
+  const confirm = Promise.withResolvers<void>();
+  await page.route('**/api/authoring/save/', async (route) => {
+    await confirm.promise;
+    const { input, saveKey } = route.request().postDataJSON();
+    return route.fulfill({ json: { ...draft, input, saveKey } });
+  });
+  await page.route('**/api/authoring/save/', (route) => route.abort(), {
+    times: 1,
+  });
+  await page.goto('/stories/new/');
+  await page.evaluate(
+    ({ key, input }) => sessionStorage.setItem(key, JSON.stringify(input)),
+    { key, input: draft.input },
+  );
+  await page.reload();
+  const transfer = page.getByRole('button', { name: 'Перенести текст' });
+  const failed = page.waitForEvent('requestfailed', (request) =>
+    request.url().endsWith('/api/authoring/save/'),
+  );
+  await transfer.click();
+  await failed;
+  const read = () => page.evaluate((key) => sessionStorage.getItem(key), key);
+  expect(await read()).toContain(draft.input.title);
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.reload();
+  await transfer.click();
+  await expect(page.locator('#creation-title')).toHaveValue(draft.input.title);
+  expect(await read()).toContain(draft.input.title);
+  confirm.resolve();
+  await expect.poll(read).toBeNull();
+});
+
+test('ответ на предыдущее сохранение не удаляет гостевой текст', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  const key = 'fanfy:guest-creation:v1';
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  const saving = Promise.withResolvers<void>();
+  const imported = Promise.withResolvers<void>();
+  await page.route('**/api/authoring/save/', async (route) => {
+    const { input, saveKey, expectedRevision } = route.request().postDataJSON();
+    if (expectedRevision === 0) {
+      saving.resolve();
+      await first.promise;
+    } else {
+      imported.resolve();
+      await second.promise;
+    }
+    return route.fulfill({
+      json: { ...draft, revision: expectedRevision + 1, input, saveKey },
+    });
+  });
+  await page.goto('/stories/new/');
+  await page.evaluate(
+    ({ key, input }) => sessionStorage.setItem(key, JSON.stringify(input)),
+    { key, input: draft.input },
+  );
+  await page.reload();
+  await page.locator('#creation-title').fill('До переноса');
+  await saving.promise;
+  await page.getByRole('button', { name: 'Перенести текст' }).click();
+  first.resolve();
+  await imported.promise;
+  const read = () => page.evaluate((key) => sessionStorage.getItem(key), key);
+  expect(await read()).toContain(draft.input.title);
+  second.resolve();
+  await expect.poll(read).toBeNull();
+});
+
 const operationPath = `/stories/creating/?operation=${operation.id}`;
 
 test('на телефоне кнопка гостя остаётся над меню и возвращается в форму без дубликата', async ({
@@ -299,7 +383,7 @@ test('переход к покупке из формы сохраняет све
   await expect(link).toBeVisible();
   await page.locator('#creation-world').fill('Новый мир');
   await link.click();
-  await expect(page).toHaveURL('/buy-chapters/?from=story');
+  await expect(page).toHaveURL('/buy-chapters/?from=story&target=new');
   expect(world).toBe('Новый мир');
 });
 

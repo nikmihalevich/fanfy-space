@@ -9,11 +9,11 @@ import { buttonVariants } from '@/shared/ui/button';
 import { buyCopy } from '../config/messages';
 
 export function BuyChaptersLink({
-  fromStory = false,
+  fromStory,
   balance = false,
   onFollow,
 }: {
-  fromStory?: boolean;
+  fromStory?: 'new' | { book: string; chapter: string };
   balance?: boolean;
   onFollow?: () => void;
 }) {
@@ -41,9 +41,15 @@ export function BuyChaptersLink({
       controller.abort();
     };
   }, []);
+  const query =
+    fromStory &&
+    new URLSearchParams({
+      from: 'story',
+      ...(fromStory === 'new' ? { target: 'new' } : fromStory),
+    });
   return visible ? (
     <NavigationLink
-      href={fromStory ? '/buy-chapters/?from=story' : '/buy-chapters/'}
+      href={query ? `/buy-chapters/?${query}` : '/buy-chapters/'}
       onClick={onFollow}
       prefetch={false}
       className={buttonVariants(

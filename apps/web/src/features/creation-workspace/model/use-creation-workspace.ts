@@ -31,7 +31,13 @@ type SaveAttempt = {
   expectedRevision: number;
   saveKey: string;
   input: CreationInput;
+  onSaved?: () => void;
 };
+function confirmSave(state: { onSaved?: () => void }, attempt: SaveAttempt) {
+  if (!attempt.onSaved || state.onSaved !== attempt.onSaved) return;
+  state.onSaved = undefined;
+  attempt.onSaved();
+}
 const active = (workspace: CreationWorkspace | null) =>
   ['queued', 'running'].includes(workspace?.operation?.status ?? '');
 
@@ -80,6 +86,7 @@ export function useCreationWorkspace(
     saving: false,
     checking: false,
     saveAttempt: null as SaveAttempt | null,
+    onSaved: undefined as (() => void) | undefined,
     pendingStart: null as PendingStart | null,
     locale,
     epoch: 0,
@@ -155,6 +162,7 @@ export function useCreationWorkspace(
           state.csrf = '';
           state.dirty = false;
           state.editRevision = 0;
+          state.onSaved = undefined;
           state.saveAttempt = null;
           state.pendingStart = null;
           setWorkspace(null);
@@ -177,6 +185,7 @@ export function useCreationWorkspace(
         setMessage('');
         const changedAccount = state.workspace?.accountId !== fresh.accountId;
         if (changedAccount) {
+          state.onSaved = undefined;
           epoch = ++state.epoch;
           state.dirty = false;
           state.saveAttempt = null;
@@ -206,12 +215,14 @@ export function useCreationWorkspace(
           fresh.draft?.saveKey === attempt.saveKey &&
           sameInput(fresh.draft.input, attempt.input)
         ) {
+          confirmSave(state, attempt);
           state.saveAttempt = null;
           state.dirty = !sameInput(state.input, attempt.input);
           state.editRevision = fresh.draft.revision;
           setSaveState(state.dirty ? 'dirty' : 'saved');
         }
         if (replace || changedAccount || (!state.dirty && !state.saveAttempt)) {
+          state.onSaved = undefined;
           showInput(
             fresh.draft?.input ??
               (replace || changedAccount
@@ -342,6 +353,7 @@ export function useCreationWorkspace(
             expectedRevision: state.editRevision,
             saveKey: crypto.randomUUID(),
             input: state.input,
+            onSaved: state.onSaved,
           };
     state.saveAttempt = attempt;
     state.saving = true;
@@ -351,7 +363,11 @@ export function useCreationWorkspace(
     try {
       const draft = await creationRequest('save/', draftSchema, {
         method: 'PUT',
-        body: attempt,
+        body: {
+          expectedRevision: attempt.expectedRevision,
+          saveKey: attempt.saveKey,
+          input: attempt.input,
+        },
         csrf: state.csrf,
       });
       if (
@@ -360,6 +376,11 @@ export function useCreationWorkspace(
         state.workspace?.accountId !== accountId
       )
         return;
+      if (
+        draft.saveKey === attempt.saveKey &&
+        sameInput(draft.input, attempt.input)
+      )
+        confirmSave(state, attempt);
       showWorkspace({ ...state.workspace, draft });
       state.saveAttempt = null;
       state.editRevision = draft.revision;
@@ -404,7 +425,7 @@ export function useCreationWorkspace(
     return () => clearTimeout(timer);
   });
 
-  function change(value: CreationInput) {
+  function change(value: CreationInput, onSaved?: () => void) {
     const state = current.current;
     if (
       !visible ||
@@ -414,6 +435,8 @@ export function useCreationWorkspace(
       state.workspace?.operation?.status === 'succeeded'
     )
       return;
+    // Уже отправленная запись не может подтвердить более поздний перенос.
+    if (onSaved) state.onSaved = onSaved;
     showInput(value);
     state.dirty = true;
     if (!state.saveAttempt && saveState !== 'conflict') setSaveState('dirty');
@@ -655,11 +678,13 @@ export function useCreationWorkspace(
         pendingStart
       )
         return;
+      current.current.onSaved = undefined;
       change(backup.input);
       setBackup(null);
     },
     loadServer() {
       const state = current.current;
+      state.onSaved = undefined;
       if (state.dirty || state.saveAttempt)
         setBackup({
           input: state.input,

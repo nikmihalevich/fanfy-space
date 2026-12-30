@@ -79,6 +79,8 @@ export function AuthoringPanel({
     case 'form':
       return (
         <ContinuationForm
+          storyId={storyId}
+          chapterId={latestId}
           aiRestricted={aiRestricted}
           model={draft}
           available={balance.availableChapters}

@@ -43,7 +43,7 @@ export function FirstChapterPanel(props: FirstChapterProps) {
         <dd className="tabular-nums">{availableChapters}</dd>
       </dl>
       <BuyChaptersLink
-        fromStory
+        fromStory="new"
         onFollow={draft.saveState === 'dirty' ? draft.retrySave : undefined}
       />
       <CreationPublication

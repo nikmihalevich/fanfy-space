@@ -70,7 +70,7 @@ export function GuestDraftOffer({
   hasDraft,
   canCreatePrivateStories,
 }: {
-  change: (value: CreationInput) => void;
+  change: (value: CreationInput, onSaved: () => void) => void;
   hasDraft: boolean;
   canCreatePrivateStories: boolean;
 }) {
@@ -89,8 +89,11 @@ export function GuestDraftOffer({
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           onClick={() => {
-            change({ ...draft, publish: !canCreatePrivateStories });
-            clear();
+            change({ ...draft, publish: !canCreatePrivateStories }, () => {
+              if (JSON.stringify(readGuestDraft()) === JSON.stringify(draft))
+                storeGuestDraft(null);
+            });
+            setDraft(null);
           }}
         >
           {t('import')}

@@ -9,6 +9,21 @@ import {
 const draftId = '00000000-0000-4000-8000-000000000021';
 const operationId = '00000000-0000-4000-8000-000000000022';
 const chapterId = '00000000-0000-4000-8000-000000000023';
+test('ссылка покупки из продолжения хранит книгу и главу даже без chapter в адресе', async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route('**/api/authoring/sales-access/', (route) =>
+    route.fulfill({ json: { visible: true, canOrder: true } }),
+  );
+  await page.goto(`/stories/${savedBook.id}/`);
+  await expect(
+    page.getByRole('link', { name: 'Купить главы' }),
+  ).toHaveAttribute(
+    'href',
+    `/buy-chapters/?from=story&book=${savedBook.id}&chapter=${savedBook.chapter.id}`,
+  );
+});
 async function setup(page: Page, unknown = false, unknownSave = false) {
   const book = {
     ...savedBook,
