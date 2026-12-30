@@ -30,6 +30,36 @@ import { revealEmail } from './people.js';
 import { applyChange } from './changes.js';
 import { searchKey } from '../dictionary/matching.js';
 
+// Сходство пар букв помогает заметить опечатки, но не меняет классификацию.
+async function similarFandoms(tx: Prisma.TransactionClient, term: string) {
+  const pairs = (value: string) => {
+    const padded = ` ${value} `;
+    return new Set(
+      Array.from({ length: padded.length - 1 }, (_, i) =>
+        padded.slice(i, i + 2),
+      ),
+    );
+  };
+  const query = pairs(term);
+  const scores = new Map<string, number>();
+  const names = await tx.dictionaryName.findMany({
+    where: { kind: 'fandom', entry: { mergedIntoId: null } },
+    select: { entryId: true, searchKey: true },
+  });
+  for (const name of names) {
+    const candidate = pairs(name.searchKey);
+    let common = 0;
+    for (const pair of candidate) if (query.has(pair)) common++;
+    const score = (2 * common) / (candidate.size + query.size);
+    if (score >= 0.45 && score > (scores.get(name.entryId) ?? 0))
+      scores.set(name.entryId, score);
+  }
+  return [...scores]
+    .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+    .slice(0, 5)
+    .map(([id]) => id);
+}
+
 async function authorize(tx: Prisma.TransactionClient, secret: string) {
   const [account] = await tx.$queryRaw<{ id: string }[]>`
     SELECT a.id FROM "Session" s JOIN "Account" a ON a.id=s."accountId"
@@ -163,11 +193,23 @@ export class AdminService {
         const skip = page ? (page.page - 1) * snapshotLimit : 0;
         const section = page?.section;
         const term = searchKey(page?.search ?? '');
+        const proposalKind = page?.proposalKind;
+        const counts =
+          section === 'pending' || section === 'rejected'
+            ? {
+                fandom: await tx.tagProposal.count({
+                  where: { status: section, kind: 'fandom' },
+                }),
+                tag: await tx.tagProposal.count({
+                  where: { status: section, kind: 'tag' },
+                }),
+              }
+            : undefined;
         const proposalIds =
           page && term && (section === 'pending' || section === 'rejected')
             ? await tx.$queryRaw<
                 { id: string }[]
-              >`SELECT id FROM "TagProposal" WHERE status=${section} AND strpos(replace("exactKey",'ё','е'),${term})>0 ORDER BY text,id LIMIT 31 OFFSET ${skip}`
+              >`SELECT id FROM "TagProposal" WHERE status=${section} AND (${proposalKind ?? null}::text IS NULL OR kind::text=${proposalKind ?? null}) AND strpos(replace("exactKey",'ё','е'),${term})>0 ORDER BY text,id LIMIT 31 OFFSET ${skip}`
             : null;
         const proposals =
           section === 'tag' || section === 'fandom'
@@ -177,13 +219,32 @@ export class AdminService {
                 skip: proposalIds ? 0 : skip,
                 where: {
                   status: section ?? { in: ['pending', 'rejected'] },
+                  kind: proposalKind,
                   ...(proposalIds
                     ? { id: { in: proposalIds.map((p) => p.id) } }
                     : {}),
                 },
                 orderBy: [{ text: 'asc' }, { id: 'asc' }],
-                select: { id: true, revision: true, text: true, status: true },
+                select: {
+                  id: true,
+                  revision: true,
+                  text: true,
+                  status: true,
+                  kind: true,
+                  _count: { select: { stories: true } },
+                },
               });
+        const items = proposals
+          .slice(0, snapshotLimit)
+          .map(({ kind, _count, ...p }) => ({
+            ...p,
+            proposalKind: kind,
+            storyCount: _count.stories,
+          }));
+        const similar =
+          page?.similar && section === 'fandom' && term
+            ? await similarFandoms(tx, term)
+            : undefined;
         const termFilter = { contains: term.replace(/[\\_%]/g, '\\$&') };
         const rows =
           section === 'pending' || section === 'rejected'
@@ -194,14 +255,16 @@ export class AdminService {
                 where: {
                   mergedIntoId: null,
                   ...(section ? { kind: section } : {}),
-                  ...(term
-                    ? {
-                        OR: [
-                          { slug: termFilter },
-                          { names: { some: { searchKey: termFilter } } },
-                        ],
-                      }
-                    : {}),
+                  ...(similar
+                    ? { id: { in: similar } }
+                    : term
+                      ? {
+                          OR: [
+                            { slug: termFilter },
+                            { names: { some: { searchKey: termFilter } } },
+                          ],
+                        }
+                      : {}),
                 },
                 orderBy: [{ slug: 'asc' }, { id: 'asc' }],
                 include: { names: { orderBy: { text: 'asc' } } },
@@ -223,14 +286,17 @@ export class AdminService {
               names.filter((n) => n.locale).map((n) => [n.locale, n.text]),
             ),
           }));
+        if (similar)
+          entries.sort((a, b) => similar.indexOf(a.id) - similar.indexOf(b.id));
         return page
           ? dictionaryPage.parse({
               accountId,
-              proposals: proposals.slice(0, snapshotLimit),
+              proposals: items,
+              counts,
               entries,
               more,
             })
-          : adminDataSchema.parse({ accountId, proposals, entries });
+          : adminDataSchema.parse({ accountId, proposals: items, entries });
       },
       { isolationLevel: 'RepeatableRead' },
     );

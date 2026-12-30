@@ -3983,7 +3983,14 @@ test('администраторы: смена роли, конкуренция,
   const [a, b, d] = tags.map((text) =>
     data.proposals.find((p) => p.text === text),
   );
-  assert.deepEqual(Object.keys(a).sort(), ['id', 'revision', 'status', 'text']);
+  assert.deepEqual(Object.keys(a).sort(), [
+    'id',
+    'proposalKind',
+    'revision',
+    'status',
+    'storyCount',
+    'text',
+  ]);
   for (const book of books)
     for (const value of [book.id, book.accountId])
       assert.ok(!JSON.stringify(data).includes(value));
@@ -4015,6 +4022,12 @@ test('администраторы: смена роли, конкуренция,
   assert.equal((await call(winner, { ...replay, name: 'Другая' })).status, 409);
   assert.equal(await db.adminAction.count({ where: { targetId: a.id } }), 1);
   assert.equal((await call(admin, approve(b))).status, 200);
+  for (const name of fandoms) {
+    const p = data.proposals.find((p) => p.text === name);
+    assert.equal(p.proposalKind, 'fandom');
+    assert.equal(p.storyCount, name === fandoms[0] ? 3 : 2);
+    assert.equal((await call(admin, { ...approve(p), name })).status, 200);
+  }
   const entries = (await list()).entries;
   const [source, target] = [a, b].map((p) =>
     entries.find((e) => e.name === approve(p).name),
@@ -4055,7 +4068,75 @@ test('администраторы: смена роли, конкуренция,
   const [first, secondFandom] = fandoms.map((name) =>
     entries.find((e) => e.name === name),
   );
-  const fandomPair = { ...pair, id: first.id, targetId: secondFandom.id };
+  assert.equal(first.publicCount, 3);
+  assert.equal(secondFandom.publicCount, 1);
+  const variant = `${first.name} вариант`;
+  const extra = await fixture(1, { publish: false, fandom: variant, tags: [] });
+  const started = await authoring.start(extra.secret, randomUUID(), extra.body);
+  await processor().process(started.operation.id);
+  const page = async (body) =>
+    (await call(admin, { page: 1, ...body }, '/page')).json();
+  const queue = await page({
+    section: 'pending',
+    proposalKind: 'fandom',
+    search: variant,
+  });
+  assert.equal(queue.proposals.length, 1);
+  const [request] = queue.proposals;
+  assert.equal(request.proposalKind, 'fandom');
+  assert.ok(queue.counts.fandom > 0);
+  const candidates = await page({
+    section: 'fandom',
+    search: variant,
+    similar: true,
+  });
+  assert.equal(candidates.entries[0].id, first.id);
+  const decision = {
+    id: request.id,
+    revision: request.revision,
+    requestKey: randomUUID(),
+  };
+  assert.equal(
+    (
+      await call(admin, {
+        ...decision,
+        action: 'link',
+        targetId: merged.id,
+        targetRevision: merged.revision,
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (await call(admin, { ...decision, action: 'reject' })).status,
+    200,
+  );
+  assert.equal(
+    (await page({ section: 'pending', search: variant })).proposals.length,
+    0,
+  );
+  const link = {
+    ...decision,
+    revision: 2,
+    requestKey: randomUUID(),
+    action: 'link',
+    targetId: first.id,
+    targetRevision: first.revision,
+    addAlias: true,
+  };
+  assert.equal((await call(admin, link)).status, 200);
+  assert.equal((await call(admin, link)).status, 200);
+  const updated = (await list()).entries.find((e) => e.id === first.id);
+  assert.ok(updated.aliases.includes(variant));
+  assert.equal(updated.publicCount, 3);
+  assert.equal(await db.storyEntry.count({ where: { entryId: first.id } }), 4);
+  first.revision = updated.revision;
+  const fandomPair = {
+    ...pair,
+    id: first.id,
+    revision: first.revision,
+    targetId: secondFandom.id,
+  };
   assert.equal(
     (await call(admin, { ...fandomPair, targetId: target.id }, '/preview'))
       .status,
@@ -4077,7 +4158,7 @@ test('администраторы: смена роли, конкуренция,
   );
   assert.equal(
     await db.storyEntry.count({ where: { entryId: secondFandom.id } }),
-    5,
+    6,
   );
   const redirected = await (
     await fetch(
@@ -4248,8 +4329,15 @@ test('классификация: параллельная публикация,
   await Promise.all([ids[1], ids[2], ids[1]].map((id) => worker.process(id)));
   await worker.process(ids[2]);
   assert.equal(context.length, 3);
-  assert.equal((await lookup()).length, 1);
-  assert.equal((await lookup())[0].entry.publicCount, 2);
+  assert.deepEqual(await lookup(), []);
+  const pending = await db.tagProposal.findUniqueOrThrow({
+    where: {
+      kind_exactKey: { kind: 'fandom', exactKey: fandom.toLowerCase() },
+    },
+    include: { stories: true },
+  });
+  assert.equal(pending.status, 'pending');
+  assert.equal(pending.stories.length, 3);
   assert.equal(await tagCount(), tag.publicCount + 2);
   assert.equal((await requests()).length, 1);
   assert.equal((await requests())[0].stories.length, 3);
@@ -4260,6 +4348,13 @@ test('классификация: параллельная публикация,
   assert.deepEqual(story.input, first.input);
   assert.deepEqual(story.operation.input, first.input);
   const read = async (path) => (await fetch(origin + path)).json();
+  const publicBook = await read(`/api/stories/${story.id}`);
+  assert.equal(publicBook.fandom, fandom);
+  assert.equal(publicBook.fandomSlug, '');
+  assert.equal(
+    (await read(`/api/stories?search=${encodeURIComponent(fandom)}`)).total,
+    0,
+  );
   assert.deepEqual((await read(`/api/stories/${story.id}`)).tags, [
     'Романтика',
   ]);
@@ -4287,7 +4382,11 @@ test('классификация: параллельная публикация,
     ).sort(),
     [false, true],
   );
-  assert.equal((await lookup())[0].entry.publicCount, 3);
+  assert.deepEqual(await lookup(), []);
+  assert.equal(
+    await db.storyProposal.count({ where: { proposalId: pending.id } }),
+    3,
+  );
   for (const kind of ['continuation', 'rewrite']) {
     const workspace = await authoring.continuation(first.secret, story.id);
     const draft = await authoring.saveContinuation(

@@ -44,7 +44,7 @@ export function StoryCard({
             {title}
           </Link>
         </h3>
-        {story.fandom ? (
+        {story.fandom && story.fandomSlug !== '' ? (
           <Link
             href={libraryHref({
               ...filters,
@@ -56,7 +56,9 @@ export function StoryCard({
             {story.fandom}
           </Link>
         ) : (
-          <p className="text-sm text-muted-foreground">{c('noFandom')}</p>
+          <p className="text-sm text-muted-foreground">
+            {story.fandom || c('noFandom')}
+          </p>
         )}
       </div>
       <p className="line-clamp-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground empty:hidden">

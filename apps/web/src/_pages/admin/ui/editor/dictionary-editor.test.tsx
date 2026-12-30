@@ -41,14 +41,14 @@ const target = {
 };
 const impact = { sourceCount: 2, targetCount: 2, combinedCount: 3 };
 
-function setup(item: Item = source) {
+function setup(item: Item = source, entries: Entry[] = [source, target]) {
   const user = userEvent.setup();
   const refresh = vi.fn();
   const saved = vi.fn();
   render(
     <DictionaryEditor
       item={item}
-      entries={[source, target]}
+      entries={entries}
       csrf="token"
       saved={saved}
       refresh={refresh}
@@ -56,6 +56,29 @@ function setup(item: Item = source) {
   );
   return { user, saved, refresh };
 }
+
+test('фандом можно исправить перед одобрением или привязать с синонимом', async () => {
+  const { user } = setup(
+    { ...proposal, proposalKind: 'fandom', storyCount: 3 },
+    [source, { ...target, kind: 'fandom' }],
+  );
+  expect(screen.getByLabelText('Основное название')).toHaveValue(proposal.text);
+  expect(screen.getByText(/Предложенный фандом · Книг: 3/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Полёт/ })).toBeNull();
+  await user.click(screen.getByRole('button', { name: /Небо/ }));
+  await user.click(
+    screen.getByLabelText('Добавить предложенное название как синоним'),
+  );
+  await user.click(screen.getByText('Подтвердить привязку'));
+  expect(saveDecision).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: 'link',
+      targetId: target.id,
+      addAlias: true,
+    }),
+    'token',
+  );
+});
 
 test('объединение требует просмотра, повтор после потери ответа сохраняет ключ и обе ревизии', async () => {
   vi.mocked(previewMerge).mockResolvedValueOnce(impact);

@@ -28,7 +28,7 @@ type SummaryRow = {
 const metadata = (locale: string) => Prisma.sql`
   s.id, s.input->>'title' AS title, s.input->>'language' AS language,
   (SELECT jsonb_build_object(
-    'fandom',coalesce(max(label) FILTER (WHERE kind='fandom'),''),
+    'fandom',coalesce(max(label) FILTER (WHERE kind='fandom'),s.input->>'fandom',''),
     'fandomSlug',coalesce(max(slug) FILTER (WHERE kind='fandom'),''),
     'tags',coalesce(jsonb_agg(label ORDER BY label,slug) FILTER (WHERE kind='tag'),'[]'),
     'tagSlugs',coalesce(jsonb_agg(slug ORDER BY label,slug) FILTER (WHERE kind='tag'),'[]'))

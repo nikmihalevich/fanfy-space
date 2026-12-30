@@ -29,6 +29,7 @@ export function AdminPage({
 }) {
   const [section, setSection] = useState<Section>('pending');
   const [query, setQuery] = useState('');
+  const [proposalKind, filter] = useState<'tag' | 'fandom'>();
   const [selected, setSelected] = useState('');
   const [page, setPage] = useState(1);
   const [notice, setNotice] = useState('');
@@ -36,6 +37,7 @@ export function AdminPage({
     section,
     page,
     search: query,
+    proposalKind,
   });
   const results: Item[] =
     section === 'pending' || section === 'rejected'
@@ -80,6 +82,7 @@ export function AdminPage({
             leadingIcon={<Icon />}
             onClick={() => {
               setSection(key);
+              filter(undefined);
               reset('');
             }}
           >
@@ -90,6 +93,35 @@ export function AdminPage({
       </nav>
       <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
         <section className="min-w-0 space-y-3 rounded-2xl border border-border bg-background p-4">
+          {(section === 'pending' || section === 'rejected') && (
+            <div
+              className="flex flex-wrap gap-1"
+              role="group"
+              aria-label="Тип заявки"
+            >
+              {([undefined, 'fandom', 'tag'] as const).map((kind) => (
+                <Button
+                  key={kind ?? 'all'}
+                  size="small"
+                  variant={proposalKind === kind ? 'outline' : 'ghost'}
+                  aria-pressed={proposalKind === kind}
+                  onClick={() => {
+                    filter(kind);
+                    reset(query);
+                  }}
+                >
+                  {kind === 'tag'
+                    ? 'Метки'
+                    : kind === 'fandom'
+                      ? 'Фандомы'
+                      : 'Все'}
+                  {data?.counts
+                    ? ` · ${kind ? data.counts[kind] : data.counts.tag + data.counts.fandom}`
+                    : ' · …'}
+                </Button>
+              ))}
+            </div>
+          )}
           <label className="grid gap-2 text-sm font-medium">
             Поиск в разделе
             <Input
@@ -129,6 +161,11 @@ export function AdminPage({
               >
                 <span className="min-w-0">
                   {title(item)}
+                  {'status' in item && (
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {item.proposalKind === 'fandom' ? 'Фандом' : 'Метка'}
+                    </span>
+                  )}
                   {'slug' in item && (
                     <span className="block text-xs font-normal text-muted-foreground">
                       {item.slug}
@@ -179,6 +216,7 @@ export function AdminPage({
             }}
             saved={() => {
               changed();
+              if (results.length === 1 && page > 1) setPage(page - 1);
               setNotice('Изменения сохранены.');
               refresh();
             }}

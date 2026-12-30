@@ -58,6 +58,20 @@ before(async () => {
   await db.$transaction((transaction) =>
     grantChapters(transaction, account.id, 'public-reading', 30),
   );
+  await db.dictionaryEntry.create({
+    data: {
+      kind: 'fandom',
+      slug: unique,
+      names: {
+        create: {
+          role: 'main',
+          text: `Публичный_${unique}`,
+          exactKey: `публичный_${unique}`,
+          searchKey: `публичный_${unique}`,
+        },
+      },
+    },
+  });
   let draft;
   for (let index = 0; index < 15; index++) {
     if (draft)

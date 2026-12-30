@@ -14,10 +14,10 @@ export const creationCopy = {
     'Digite um fandom. Entre para ver sugestões de fandoms e tags.',
   ],
   basicsHint: [
-    'Выбери фандом или введи свой. Это обязательное поле.',
-    'Fandom is required. Choose one or enter your own.',
-    'El fandom es obligatorio. Elige uno o escribe el tuyo.',
-    'O fandom é obrigatório. Escolha um ou digite o seu.',
+    'Выбери фандом или введи свой. Новое название увидит администратор, даже если книга приватная.',
+    'Choose a fandom or enter your own. An administrator will see the new name even if your book is private.',
+    'Elige un fandom o escribe el tuyo. El administrador verá el nuevo nombre aunque el libro sea privado.',
+    'Escolha um fandom ou digite o seu. O administrador verá o novo nome mesmo se o livro for privado.',
   ],
   title: [
     'Название (обязательно)',

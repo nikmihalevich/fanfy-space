@@ -56,8 +56,14 @@ export function targetCommand(
   item: Item,
   target: Entry,
   impact?: MergeImpact,
+  addAlias = false,
 ): AdminCommand | undefined {
   const pair = { ...entryPair(item, target), requestKey: crypto.randomUUID() };
-  if (!('kind' in item)) return { ...pair, action: 'link' };
+  if (!('kind' in item))
+    return {
+      ...pair,
+      action: 'link',
+      ...(addAlias && item.proposalKind === 'fandom' ? { addAlias: true } : {}),
+    };
   if (impact) return { ...pair, action: 'merge', impact };
 }

@@ -1085,6 +1085,64 @@ test('быстрый просмотр: связанные записи, возв
   await expect(page.locator('table,[role=dialog]')).toHaveCount(0);
 });
 
+test('боковое меню админки прокручивается независимо от страницы', async ({
+  page,
+  isMobile,
+}) => {
+  await mockAuthoring(page);
+  await page.route('**/api/authoring/console/', (route) =>
+    route.fulfill({
+      json: {
+        actor: accountSession.account.id,
+        actorOwner: true,
+        environment: 'local',
+        version: 'test',
+        pending: 12345,
+        rows: [],
+        more: false,
+      },
+    }),
+  );
+  await page.setViewportSize(
+    isMobile ? { width: 320, height: 480 } : { width: 1280, height: 480 },
+  );
+  await page.goto('/admin/users/');
+  if (isMobile) await page.getByRole('button', { name: 'Навигация' }).click();
+  const panel = page.getByRole(isMobile ? 'dialog' : 'complementary');
+  const site = panel.getByRole('link', { name: 'На сайт' });
+  await expect(site).toBeVisible();
+  const top = await page.evaluate(() => scrollY);
+  for (const size of isMobile
+    ? [
+        { width: 320, height: 480 },
+        { width: 740, height: 360 },
+        { width: 390, height: 900 },
+      ]
+    : [{ width: 1280, height: 480 }]) {
+    await page.setViewportSize(size);
+    await site.scrollIntoViewIfNeeded();
+    await expect(site).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() =>
+        panel.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return [
+            rect.left,
+            rect.top,
+            rect.bottom,
+            el.scrollWidth - el.clientWidth,
+          ];
+        }),
+      )
+      .toEqual([0, 0, size.height, 0]);
+    await expect(page.evaluate(() => scrollY)).resolves.toBe(top);
+    if (isMobile)
+      await expect(
+        panel.getByRole('button', { name: 'Закрыть' }),
+      ).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test('переход сохраняет оболочку, отменяет устаревший запрос и закрывает доступ при 403', async ({
   page,
   isMobile,
@@ -1155,24 +1213,33 @@ test('смена заявки сбрасывает ввод, одобрение 
     revision: 1,
     status: 'pending',
     text: 'Ветер',
+    proposalKind: 'tag',
   };
   const second = {
     ...first,
     id: crypto.randomUUID(),
     revision: 4,
     text: 'Море',
+    proposalKind: 'fandom',
   };
   let proposals = [first, second];
-  await page.route('**/api/authoring/dictionary-page/', (route) =>
-    route.fulfill({
+  await page.route('**/api/authoring/dictionary-page/', (route) => {
+    const { proposalKind, section } = route.request().postDataJSON();
+    return route.fulfill({
       json: {
         accountId: accountSession.account.id,
-        proposals,
+        proposals:
+          section === 'pending'
+            ? proposals.filter(
+                (p) => !proposalKind || p.proposalKind === proposalKind,
+              )
+            : [],
+        counts: { tag: 1, fandom: proposals.length - 1 },
         entries: [],
         more: false,
       },
-    }),
-  );
+    });
+  });
   await page.route('**/api/authoring/dictionary-change/', (route) => {
     const command = adminCommandSchema.parse(route.request().postDataJSON());
     expect(command).toMatchObject({
@@ -1208,12 +1275,18 @@ test('смена заявки сбрасывает ввод, одобрение 
   const translation = page.getByLabel('Английский', { exact: true });
   await expect(name).toHaveValue('Ветер');
   await translation.fill('Wind');
-  await page.getByRole('button', { name: 'Море', exact: true }).click();
+  const filters = page.getByRole('group', { name: 'Тип заявки' });
+  await filters
+    .getByRole('button', { name: 'Фандомы · 1', exact: true })
+    .click();
   await expect(name).toHaveValue('Море');
+  await expect(page.getByText('Возможные совпадения')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Ветер/ })).toHaveCount(0);
   await expect(translation).toHaveValue('');
   await translation.fill('Sea');
   await page.getByRole('button', { name: 'Одобрить' }).click();
   await expect(page.getByText('Изменения сохранены.')).toBeVisible();
+  await filters.getByRole('button', { name: 'Все · 1' }).click();
   await expect(name).toHaveValue('Ветер');
   await expect(page.getByRole('button', { name: 'Заявки · 1' })).toBeVisible();
 });

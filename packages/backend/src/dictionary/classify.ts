@@ -1,7 +1,6 @@
 import type { CreationInput } from '@fanfy/api-contracts/authoring';
 import type { Prisma } from '../generated/prisma/client.js';
-import { exactKey, fandomSlug, type DictionaryKind } from './matching.js';
-import { dictionaryName } from './populate.js';
+import { exactKey, type DictionaryKind } from './matching.js';
 
 type Transaction = Prisma.TransactionClient;
 
@@ -64,31 +63,36 @@ async function matches(tx: Transaction, kind: DictionaryKind, key: string) {
   return names.map((name) => name.entryId);
 }
 
-async function resolveFandom(
+async function classifyFandom(
   tx: Transaction,
+  storyId: string,
   text: string,
-  published: boolean,
+  selected?: string,
 ) {
   const key = exactKey(text);
   if (!key) return;
-  // В ReadCommitted следующий запрос увидит фандом после commit другого автора.
-  if (published)
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(3101, hashtext(${key}))`;
-  const ids = await matches(tx, 'fandom', key);
-  if (ids.length || !published) return ids.length === 1 ? ids[0] : undefined;
-  const base = fandomSlug(key);
-  for (let i = 1; ; i++) {
-    const slug = i === 1 ? base : `${base}-${i}`;
-    const [entry] = await tx.dictionaryEntry.createManyAndReturn({
-      data: [{ kind: 'fandom', slug }],
-      skipDuplicates: true,
+  const ids = selected
+    ? [await canonical(tx, 'fandom', selected)]
+    : await matches(tx, 'fandom', key);
+  if (ids.length > 1) return;
+  let entryId = ids[0];
+  if (!entryId) {
+    const identity = { kind: 'fandom' as const, exactKey: key };
+    const proposal = await tx.tagProposal.upsert({
+      where: { kind_exactKey: identity },
+      create: { ...identity, text: text.trim() },
+      update: { exactKey: key },
     });
-    if (!entry) continue;
-    await tx.dictionaryName.create({
-      data: dictionaryName(entry.id, 'fandom', text.trim(), 'main'),
-    });
-    return entry.id;
+    if (!proposal.entryId) {
+      // Сохраняем связь и после отказа: решение можно пересмотреть.
+      await tx.storyProposal.create({
+        data: { storyId, proposalId: proposal.id },
+      });
+      return;
+    }
+    entryId = await canonical(tx, 'fandom', proposal.entryId);
   }
+  await tx.storyEntry.create({ data: { storyId, entryId, kind: 'fandom' } });
 }
 
 async function countPublication(
@@ -118,15 +122,9 @@ export async function classifyNewStory(
   // Публикации совместимы между собой, но не с переносом связей администратором.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(3102, 1)`;
   const choices = input.classification;
-  const fandom = choices?.fandom
-    ? await canonical(tx, 'fandom', choices.fandom.entryId)
-    : await resolveFandom(tx, input.fandom, input.publish);
-  const { tags, proposals } = await resolveTags(tx, input.tags, choices?.tags);
   await tx.storyClassification.create({ data: { storyId } });
-  if (fandom)
-    await tx.storyEntry.create({
-      data: { storyId, entryId: fandom, kind: 'fandom' },
-    });
+  await classifyFandom(tx, storyId, input.fandom, choices?.fandom?.entryId);
+  const { tags, proposals } = await resolveTags(tx, input.tags, choices?.tags);
   await linkTags(tx, storyId, tags, proposals);
   if (input.publish) await countPublication(tx, storyId, input.language);
 }
@@ -156,7 +154,7 @@ export async function resolveTags(
     else if (!ids.length && byKey.get(key)?.propose) {
       // Без classification это старый свободный ввод, а не предложение.
       const proposal = await tx.tagProposal.upsert({
-        where: { exactKey: key },
+        where: { kind_exactKey: { kind: 'tag', exactKey: key } },
         create: { exactKey: key, text: byKey.get(key)!.text },
         update: { exactKey: key },
       });
@@ -211,13 +209,12 @@ export async function publishClassifiedStory(
     SELECT input->>'fandom' AS fandom,input->>'language' AS language FROM "Story" WHERE id=${storyId}::uuid`;
   if (!story) throw new Error('Книга не найдена');
   if (
-    !(await tx.storyEntry.findFirst({ where: { storyId, kind: 'fandom' } }))
+    !(await tx.storyEntry.findFirst({ where: { storyId, kind: 'fandom' } })) &&
+    !(await tx.storyProposal.findFirst({
+      where: { storyId, proposal: { kind: 'fandom' } },
+    }))
   ) {
-    const entryId = await resolveFandom(tx, story.fandom ?? '', true);
-    if (entryId)
-      await tx.storyEntry.create({
-        data: { storyId, entryId, kind: 'fandom' },
-      });
+    await classifyFandom(tx, storyId, story.fandom ?? '');
   }
   await countPublication(tx, storyId, story.language);
   return true;

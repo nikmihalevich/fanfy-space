@@ -23,7 +23,12 @@ export function DictionaryEditor(
         <p className="text-sm text-muted-foreground">
           {'kind' in item
             ? `${item.slug} · Публичных книг: ${item.publicCount}`
-            : 'Предложенная метка'}
+            : item.proposalKind === 'fandom'
+              ? 'Предложенный фандом'
+              : 'Предложенная метка'}
+          {'storyCount' in item &&
+            item.storyCount !== undefined &&
+            ` · Книг: ${item.storyCount}`}
         </p>
         <h2 className="mt-1 text-xl font-semibold">{title(item)}</h2>
       </header>

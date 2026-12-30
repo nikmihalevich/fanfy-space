@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { MergeImpact } from '@fanfy/api-contracts/admin';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
+import { CheckboxField } from '@/shared/ui/checkbox-field';
 import { matches, title, type Entry, type Item } from '../../model/items';
 import {
   useDictionaryPage,
@@ -25,27 +26,32 @@ export function TargetPicker({
   target?: Entry;
   impact?: MergeImpact;
   choose: (entry?: Entry) => void;
-  confirm: () => void;
+  confirm: (addAlias: boolean) => void;
 }) {
   const [query, setQuery] = useState('');
   const current = 'kind' in item ? item : undefined;
-  const kind = current?.kind ?? 'tag';
+  const fandom = 'status' in item && item.proposalKind === 'fandom';
+  const kind = current?.kind ?? (fandom ? 'fandom' : 'tag');
+  const similar = fandom && !query.trim();
+  const [addAlias, setAlias] = useState(false);
   const [page, setPage] = useState(1);
   const { loading, data, refresh } = useDictionaryPage(
-    query.trim() ? access : undefined,
-    { section: kind, search: query, page },
+    query.trim() || similar ? access : undefined,
+    { section: kind, search: similar ? item.text : query, page, similar },
   );
   const candidates =
-    query.trim() &&
+    (query.trim() || similar) &&
     (access ? (data?.entries ?? []) : entries).filter(
       (e) => e.kind === kind && e.id !== item.id && matches(e, query),
     );
   return (
-    <details className="border-t border-border pt-3">
+    <details open={fandom} className="border-t border-border pt-3">
       <summary className={disclosure}>
         {current
           ? 'Объединить с другой записью'
-          : 'Привязать к существующей метке'}
+          : fandom
+            ? 'Привязать к существующему фандому'
+            : 'Привязать к существующей метке'}
       </summary>
       <label className="grid gap-2 text-sm">
         Найти в справочнике
@@ -62,6 +68,11 @@ export function TargetPicker({
       </label>
       {candidates && (
         <div className="mt-2 max-h-52 overflow-auto p-1">
+          {similar && (
+            <p className="text-sm text-muted-foreground">
+              Возможные совпадения
+            </p>
+          )}
           {access && !data ? (
             loading ? (
               <p>{t('loading')}</p>
@@ -79,7 +90,8 @@ export function TargetPicker({
               variant="ghost"
               onClick={() => choose(entry)}
             >
-              {entry.name} · {entry.slug}
+              {entry.name} · {entry.slug}{' '}
+              {fandom && `· Книг: ${entry.publicCount}`}
             </Button>
           ))}
           {page > 1 && (
@@ -103,9 +115,16 @@ export function TargetPicker({
               Отменить объединение нельзя.
             </p>
           )}
+          {fandom && (
+            <CheckboxField
+              label="Добавить предложенное название как синоним"
+              checked={addAlias}
+              onChange={(event) => setAlias(event.target.checked)}
+            />
+          )}
           <Button
             variant={current ? 'destructive' : 'primary'}
-            onClick={confirm}
+            onClick={() => confirm(addAlias)}
           >
             {current ? 'Подтвердить объединение' : 'Подтвердить привязку'}
           </Button>
