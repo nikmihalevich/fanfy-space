@@ -253,7 +253,7 @@ export const consoleCopy = {
     'Sem sinal',
   ],
   outdated: [
-    'Обновить данные не удалось. Показан последний успешный замер.',
+    'Не удалось обновить данные. Показаны предыдущие значения.',
     'Refresh failed. Showing the last successful measurement.',
     'Error al actualizar. Se muestra la última medición.',
     'Falha ao atualizar. Última medição exibida.',

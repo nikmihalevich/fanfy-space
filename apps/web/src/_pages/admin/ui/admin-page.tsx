@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Inbox, Tags, BookOpen, Archive, RefreshCw, Check } from 'lucide-react';
+import { Inbox, Tags, BookOpen, Archive, Check } from 'lucide-react';
+import { RefreshControls } from './refresh-controls';
 import { title, type Item } from '../model/items';
 import { useDictionaryPage, type Access } from '../model/use-dictionary-page';
 import { t } from '../config/labels';
@@ -33,7 +34,7 @@ export function AdminPage({
   const [selected, setSelected] = useState('');
   const [page, setPage] = useState(1);
   const [notice, setNotice] = useState('');
-  const { data, loading, refresh } = useDictionaryPage(access, {
+  const { data, loading, refresh, receivedAt } = useDictionaryPage(access, {
     section,
     page,
     search: query,
@@ -57,18 +58,15 @@ export function AdminPage({
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Справочники</h1>
-        <Button
-          variant="outline"
-          leadingIcon={<RefreshCw />}
-          disabled={loading}
-          onClick={() => {
+        <RefreshControls
+          receivedAt={receivedAt}
+          refreshing={loading}
+          onRefresh={() => {
             setNotice('');
             refresh();
             changed();
           }}
-        >
-          Обновить
-        </Button>
+        />
       </header>
       {loading && <Feedback />}
       {notice && <p role="status">{notice}</p>}

@@ -1,6 +1,8 @@
 import { Prisma } from '../generated/prisma/client.js';
+import { operationSchema } from '@fanfy/api-contracts/authoring';
 import {
   configuration,
+  type ConsoleQuery,
   modelInfo,
   scenario,
   experiment,
@@ -11,7 +13,17 @@ import { unpriced, type Tx } from './calls.js';
 import { diagnoses } from './diagnostics.js';
 
 const sql = Prisma.sql;
-export function journal(owner: boolean) {
+export function journal(
+  owner: boolean,
+  {
+    completedFrom,
+    completedUntil,
+    failureReason,
+  }: Pick<
+    ConsoleQuery,
+    'completedFrom' | 'completedUntil' | 'failureReason'
+  > = {},
+) {
   const cases = Prisma.join(
     [...diagnoses(owner)].map(
       ([key, message]) => sql`WHEN ${key} THEN ${message}::text`,
@@ -41,7 +53,23 @@ export function journal(owner: boolean) {
       WHEN c.status='cancelled' THEN 'Вызов отменён. Проверьте состояние связанной операции.' END
   ) ${owner ? sql`|| CASE WHEN c.status='failed' AND ${unpriced} THEN ' Расход не подтверждён, резерв сохранён. Проверьте историю провайдера.' ELSE '' END` : sql``} AS error
   FROM "GenerationOperation" g FULL JOIN "AiCall" c ON c.id=g.id AND c."operationId"=g.id
-  LEFT JOIN "Story" b ON b.id=c."storyId" OR b."operationId"=g.id`;
+  LEFT JOIN "Story" b ON b.id=c."storyId" OR b."operationId"=g.id
+  ${
+    completedFrom && completedUntil
+      ? sql`WHERE g.status IN ('failed','succeeded')
+    AND g."completedAt">now()-interval '90 days'
+    AND (c.ended IS NULL OR c.ended>now()-interval '90 days')
+    AND g."completedAt">=${completedFrom}::timestamptz AND g."completedAt"<${completedUntil}::timestamptz
+    ${
+      failureReason
+        ? sql`AND g.status='failed' AND CASE
+      WHEN g."aiReason" IN (${Prisma.join(operationSchema.shape.aiReason.unwrap().options)}) THEN g."aiReason"
+      WHEN g.failure IN (${Prisma.join(operationSchema.shape.failure.unwrap().options)}) THEN g.failure
+      ELSE 'GENERATION_FAILED' END = ${failureReason}`
+        : Prisma.empty
+    }`
+      : Prisma.empty
+  }`;
 }
 export async function settingsSnapshot(tx: Tx, id: string) {
   const c = await tx.aiCall.findUnique({ where: { id } });

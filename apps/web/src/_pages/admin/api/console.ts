@@ -38,7 +38,6 @@ export async function fetchConsole(
     data,
     csrf,
     apiMs: Math.round(performance.now() - started),
-    time: new Date().toLocaleTimeString('ru', { timeStyle: 'long' }),
   };
 }
 export async function changeConsole(

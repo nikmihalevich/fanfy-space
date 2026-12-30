@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { operationSchema } from './authoring.js';
 import {
   salesMode,
   supportOrder,
@@ -35,6 +36,10 @@ const person = z.strictObject({
 });
 export const operations = ['first_chapter', 'continuation', 'rewrite'] as const;
 const operation = z.enum(operations);
+const failureReason = z.union([
+  operationSchema.shape.aiReason.unwrap(),
+  operationSchema.shape.failure.unwrap(),
+]);
 export type Operation = z.infer<typeof operation>;
 const identifier = z.string().regex(/^[a-z][a-z0-9._-]{0,47}$/);
 const cost = z.int().min(0).max(1_000_000_000);
@@ -216,6 +221,9 @@ export const consoleQuery = z
       .optional(),
     from: z.iso.date().optional(),
     until: z.iso.date().optional(),
+    completedFrom: z.iso.datetime({ precision: 3 }).optional(),
+    failureReason: failureReason.optional(),
+    completedUntil: z.iso.datetime({ precision: 3 }).optional(),
     page: z.int().min(1).max(10000).default(1),
     size: z.union([z.literal(10), z.literal(25), z.literal(50)]).default(10),
     days: z
@@ -227,6 +235,14 @@ export const consoleQuery = z
   .refine(
     (q) =>
       (q.section === 'orders' || (!q.unit && !q.orderStatus)) &&
+      (!q.failureReason ||
+        (q.section === 'generations' && !!q.completedFrom)) &&
+      ((!q.completedFrom && !q.completedUntil) ||
+        (q.section === 'generations' &&
+          !!q.completedFrom &&
+          !!q.completedUntil &&
+          !q.completedFrom.startsWith('0000') &&
+          q.completedFrom < q.completedUntil)) &&
       (!['orders', 'revenue'].includes(q.section) ||
         (!q.from?.startsWith('0000') &&
           !q.until?.startsWith('0000') &&
@@ -562,7 +578,27 @@ const resultSchema = z.strictObject({
     .optional(),
   monitor: z
     .strictObject({
-      failures: z.array(uuid).max(5),
+      recent: z.strictObject({ total: z.int(), failed: z.int() }),
+      causes: z.array(
+        z.strictObject({ reason: failureReason, count: z.int().positive() }),
+      ),
+      failures: z
+        .array(
+          z.strictObject({
+            id: uuid,
+            completedAt: z.iso.datetime(),
+            kind: operation,
+            reason: failureReason,
+          }),
+        )
+        .max(5),
+      p95: z.number().nullable(),
+      previous: z.strictObject({
+        total: z.int(),
+        failed: z.int(),
+        seconds: z.number(),
+        p95: z.number().nullable(),
+      }),
       dbMs: z.number(),
       queue: z.boolean(),
       queued: z.int(),

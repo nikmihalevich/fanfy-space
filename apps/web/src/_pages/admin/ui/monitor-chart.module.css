@@ -1,0 +1,23 @@
+.chart {
+  --volume: color-mix(
+    in oklab,
+    var(--color-accent) 72%,
+    var(--color-destructive)
+  );
+  --success: color-mix(in oklab, var(--color-success) 52%, var(--color-accent));
+}
+.volume {
+  background-color: var(--volume);
+}
+
+.success {
+  background-color: var(--success);
+}
+
+.failure {
+  background-color: color-mix(
+    in oklab,
+    var(--color-destructive) 68%,
+    var(--color-dot)
+  );
+}

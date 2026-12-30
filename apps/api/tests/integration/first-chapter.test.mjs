@@ -46,6 +46,7 @@ import {
   generationQueue,
 } from '@fanfy/backend/authoring';
 import { preparedFirstChapter } from '@fanfy/backend/dev-authoring';
+import { releaseOperation } from '../../../../packages/backend/dist/authoring/release-operation.js';
 import { emptyCreationInput } from '@fanfy/api-contracts/authoring';
 import { publishClassifiedStory } from '../../../../packages/backend/dist/dictionary/classify.js';
 import {
@@ -256,6 +257,107 @@ test('консоль: очередь pg-boss, завершённые генер�
   assert.equal(monitor.buckets.length, 24);
   assert.ok(monitor.dbMs >= 0);
   assert.ok(monitor.buckets.some((b) => b.total > b.failed));
+  assert.ok(monitor.p95 !== null && monitor.p95 >= 0);
+  const failed = await fixture(1, { publish: false });
+  const attempt = await authoring.start(
+    failed.secret,
+    randomUUID(),
+    failed.body,
+  );
+  await db.$transaction(async (tx) => {
+    await tx.generationOperation.update({
+      where: { id: attempt.operation.id },
+      data: { aiReason: 'AI_EMPTY' },
+    });
+    await releaseOperation(
+      tx,
+      attempt.operation.id,
+      failed.account.id,
+      'GENERATION_FAILED',
+    );
+  });
+  const updated = (await query('monitor', { days: 1 })).monitor;
+  assert.equal(updated.recent.failed, monitor.recent.failed + 1);
+  assert.equal(updated.recent.total, monitor.recent.total + 1);
+  assert.equal(
+    updated.causes.reduce((sum, c) => sum + c.count, 0),
+    updated.buckets.reduce((sum, b) => sum + b.failed, 0),
+  );
+  assert.ok(updated.causes.some((c) => c.reason === 'AI_EMPTY'));
+  assert.deepEqual(Object.keys(updated.failures[0]).sort(), [
+    'completedAt',
+    'id',
+    'kind',
+    'reason',
+  ]);
+  assert.equal(updated.failures[0].reason, 'AI_EMPTY');
+  assert.equal(updated.failures[0].id, attempt.operation.id);
+  const byCause = async (failureReason) =>
+    (
+      await query('generations', {
+        completedFrom: updated.buckets[0].start,
+        completedUntil: updated.buckets.at(-1).end,
+        account: failed.account.id,
+        failureReason,
+      })
+    ).rows.map((row) => row.id);
+  assert.deepEqual(await byCause('AI_EMPTY'), [attempt.operation.id]);
+  assert.deepEqual(await byCause('GENERATION_FAILED'), []);
+  const completedAt = new Date(Date.now() - 36 * 3600000);
+  const createFailed = (client, completedAt) =>
+    client.generationOperation.create({
+      data: {
+        accountId: failed.account.id,
+        requestKey: randomUUID(),
+        draftId: randomUUID(),
+        draftRevision: 1,
+        input: failed.input,
+        status: 'failed',
+        failure: 'GENERATION_FAILED',
+        createdAt: new Date(completedAt.getTime() - 15000),
+        completedAt,
+      },
+    });
+  const historical = await createFailed(db, completedAt);
+  const comparison = (await query('monitor', { days: 1 })).monitor;
+  assert.equal(comparison.previous.failed, monitor.previous.failed + 1);
+  assert.equal(comparison.previous.seconds, monitor.previous.seconds + 15);
+  assert.ok(comparison.previous.p95 !== null);
+  assert.ok(!comparison.failures.some((row) => row.id === historical.id));
+  assert.deepEqual(comparison.recent, updated.recent);
+  const completedFrom = completedAt.toISOString();
+  const completedUntil = new Date(completedAt.getTime() + 1).toISOString();
+  const journal = await query('generations', { completedFrom, completedUntil });
+  assert.deepEqual(
+    journal.rows.map((row) => row.id),
+    [historical.id],
+  );
+  await db.$transaction(async (tx) => {
+    const [{ boundary }] =
+      await tx.$queryRaw`SELECT date_trunc('milliseconds',now())-interval '90 days' AS boundary`;
+    const interval = {
+      completedFrom: boundary.toISOString(),
+      completedUntil: new Date(boundary.getTime() + 2000).toISOString(),
+    };
+    for (const offset of [0, 1000]) {
+      const event = await createFailed(
+        tx,
+        new Date(boundary.getTime() + offset),
+      );
+      const rows =
+        await tx.$queryRaw`SELECT id FROM (${journalSql(true, interval)}) events WHERE id=${event.id}::uuid`;
+      assert.equal(rows.length, offset === 0 ? 0 : 1);
+    }
+  });
+  assert.equal(
+    (
+      await query('generations', {
+        completedFrom: historical.createdAt.toISOString(),
+        completedUntil: completedFrom,
+      })
+    ).rows.length,
+    0,
+  );
   assert.equal(
     (await query('monitor', { days: 30 })).monitor.buckets.length,
     30,

@@ -22,6 +22,8 @@ import { Input } from '@/shared/ui/input';
 import { Activity } from './activity';
 import { label, t } from '../config/labels';
 import { href, navigate } from '../model/navigation';
+import { reasons } from '../model/monitor';
+import { stamp } from '../model/time';
 import {
   Action,
   Choice,
@@ -101,6 +103,36 @@ function Filters({ query: q }: { query: ConsoleQuery }) {
   }, [term, author, q]);
   return (
     <div className="flex flex-wrap items-end gap-2 max-sm:[&>*]:w-full">
+      {q.completedFrom && q.completedUntil && (
+        <div className="flex basis-full flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-1 text-sm">
+          Завершены: {stamp(q.completedFrom)} – {stamp(q.completedUntil)} UTC
+          <Button
+            size="small"
+            variant="ghost"
+            onClick={() =>
+              navigate({
+                completedFrom: '',
+                completedUntil: '',
+                failureReason: '',
+              })
+            }
+          >
+            Убрать интервал
+          </Button>
+          {q.failureReason && (
+            <>
+              <span>Причина: {reasons[q.failureReason]}</span>
+              <Button
+                size="small"
+                variant="ghost"
+                onClick={() => navigate({ failureReason: '' })}
+              >
+                Убрать причину
+              </Button>
+            </>
+          )}
+        </div>
+      )}
       <label className="grid min-w-44 flex-1 gap-1 text-xs">
         {t('search')} · ID {q.section === 'books' && `/ ${t('title')}`}
         <Input
@@ -123,6 +155,7 @@ function Filters({ query: q }: { query: ConsoleQuery }) {
         )}
       {(['from', 'until'] as const).map((field) => (
         <label key={field} className="grid gap-1 text-xs">
+          {q.completedFrom ? 'Созданы: ' : ''}
           {t(field)} · UTC
           <Input
             type="date"
@@ -136,7 +169,12 @@ function Filters({ query: q }: { query: ConsoleQuery }) {
           name={t('status')}
           value={q.status ?? ''}
           choices={['', ...status]}
-          onChange={(status) => navigate({ status })}
+          onChange={(status) =>
+            navigate({
+              status,
+              ...(q.failureReason ? { failureReason: '' } : {}),
+            })
+          }
         />
       )}
       {['generations', 'audit', 'ledger'].includes(q.section) && (

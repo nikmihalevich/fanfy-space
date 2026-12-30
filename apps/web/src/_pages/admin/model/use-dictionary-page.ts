@@ -19,6 +19,7 @@ export function useDictionaryPage(
   ]);
   const [response, set] = useState<{
     key: string;
+    receivedAt?: number;
     data?: Awaited<ReturnType<typeof loadDictionary>>;
   }>();
   const actor = access?.actor,
@@ -36,7 +37,7 @@ export function useDictionaryPage(
           { section, search, page, proposalKind, similar },
         )
           .then((data) => {
-            if (!signal.aborted) set({ key, data });
+            if (!signal.aborted) set({ key, data, receivedAt: Date.now() });
           })
           .catch((error) => {
             if (signal.aborted) return;
@@ -52,6 +53,7 @@ export function useDictionaryPage(
   }, [actor, csrf, clear, key, section, search, page, proposalKind, similar]);
   return {
     loading: response?.key !== key,
+    receivedAt: response?.key === key ? response.receivedAt : undefined,
     data: response?.key === key ? response.data : undefined,
     refresh: () => update((i) => i + 1),
   };

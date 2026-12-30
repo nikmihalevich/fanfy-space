@@ -33,7 +33,6 @@ test('приватность разделена по операторам и п�
     },
     csrf: 'csrf',
     apiMs: 1,
-    time: '12:00',
   }));
   const { result, unmount } = renderHook(() => useConsole(route));
   expect(result.current.masked).toBe(true);
@@ -75,7 +74,6 @@ test('при отказе доступа поиск очищается без п
       },
       csrf: 'csrf',
       apiMs: 10,
-      time: '12:00',
     })
     .mockRejectedValueOnce(new AuthoringRequestError(403, 'ACCESS_DENIED'));
   const { result, unmount } = renderHook(() => useConsole(query));
@@ -86,6 +84,40 @@ test('при отказе доступа поиск очищается без п
   expect(result.current.error).toBe('login');
   expect(result.current.query.email).toBeUndefined();
   expect(result.current.snapshot).toBeUndefined();
+  unmount();
+});
+test('после ошибки мониторинга смена периода сохраняет предупреждение до успешного ответа', async () => {
+  const response: Awaited<ReturnType<typeof fetchConsole>> = {
+    data: {
+      actor: crypto.randomUUID(),
+      environment: 'local',
+      pending: 0,
+      version: 'test',
+      rows: [],
+      more: false,
+    },
+    csrf: 'csrf',
+    apiMs: 1,
+  };
+  const pending =
+    Promise.withResolvers<Awaited<ReturnType<typeof fetchConsole>>>();
+  vi.mocked(fetchConsole)
+    .mockResolvedValueOnce(response)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockReturnValueOnce(pending.promise);
+  const { result, rerender, unmount } = renderHook(
+    (query) => useConsole(query),
+    { initialProps: consoleQuery.parse({ section: 'monitor', days: 1 }) },
+  );
+  await act(async () => {});
+  await act(async () => result.current.refresh());
+  expect(result.current.error).toBe('failure');
+  rerender(consoleQuery.parse({ section: 'monitor', days: 7 }));
+  expect(result.current.snapshot?.days).toBe(1);
+  expect(result.current.error).toBe('failure');
+  await act(async () => pending.resolve(response));
+  expect(result.current.error).toBeUndefined();
+  expect(result.current.snapshot?.days).toBe(7);
   unmount();
 });
 test('пауза останавливает таймер, потеря доступа удаляет снимок', async () => {
@@ -103,7 +135,6 @@ test('пауза останавливает таймер, потеря дост�
     },
     csrf: 'csrf',
     apiMs: 10,
-    time: '12:00',
   });
   const { result, unmount } = renderHook(() => useConsole(query));
   await act(() => vi.advanceTimersByTimeAsync(0));

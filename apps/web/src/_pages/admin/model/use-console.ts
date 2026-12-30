@@ -8,7 +8,9 @@ import { userSearch } from './user-search';
 
 type Snapshot = Awaited<ReturnType<typeof fetchConsole>>;
 export function useConsole(route: ConsoleQuery, scope: string = route.section) {
-  const [snapshot, setSnapshot] = useState<Snapshot & { scope: string }>();
+  const [snapshot, setSnapshot] = useState<
+    Snapshot & { scope: string; days: number; receivedAt: number }
+  >();
   // Адрес живёт только в текущем списке и не переносится в сессию другого администратора.
   const [masked, setMasked] = useState(true);
   const [verifying, setVerifying] = useState(false);
@@ -90,7 +92,7 @@ export function useConsole(route: ConsoleQuery, scope: string = route.section) {
       active.current = new AbortController();
       const { signal } = active.current;
       setLoading(mode === 'manual' ? 'manual' : 'auto');
-      setFailure(undefined);
+      if (query.section !== 'monitor') setFailure(undefined);
       try {
         const result = await fetchConsole(
           query,
@@ -106,7 +108,13 @@ export function useConsole(route: ConsoleQuery, scope: string = route.section) {
         }
         access.current = { actor: result.data.actor, csrf: result.csrf };
         setVerifying(false);
-        setSnapshot({ ...result, scope });
+        setFailure(undefined);
+        setSnapshot({
+          ...result,
+          scope,
+          days: query.days,
+          receivedAt: Date.now(),
+        });
       } catch (e) {
         if (signal.aborted) return;
         if (denied(e)) {
@@ -146,7 +154,9 @@ export function useConsole(route: ConsoleQuery, scope: string = route.section) {
     togglePrivacy,
     loading,
     error:
-      failure?.reason === 'login' || failure?.query === query
+      failure?.reason === 'login' ||
+      failure?.query === query ||
+      (query.section === 'monitor' && failure?.query.section === 'monitor')
         ? failure.reason
         : undefined,
     refresh,
