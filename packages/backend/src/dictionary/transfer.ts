@@ -41,7 +41,10 @@ async function dictionarySnapshot(tx: Transaction) {
     entries.filter((entry) => entry.kind === 'fandom').map(({ slug }) => slug),
   );
   const proposals = new Map(
-    (await tx.tagProposal.findMany()).map((row) => [row.exactKey, row]),
+    (await tx.tagProposal.findMany({ where: { kind: 'tag' } })).map((row) => [
+      row.exactKey,
+      row,
+    ]),
   );
   return { match, slugs, proposals };
 }

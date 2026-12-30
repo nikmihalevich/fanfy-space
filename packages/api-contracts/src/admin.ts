@@ -117,7 +117,12 @@ const command = { ...item, requestKey: id };
 export const adminCommandSchema = z.discriminatedUnion('action', [
   z.strictObject({ ...command, action: z.literal('approve'), ...labels }),
   z.strictObject({ ...command, action: z.literal('edit'), ...labels }),
-  z.strictObject({ ...command, action: z.literal('link'), ...target }),
+  z.strictObject({
+    ...command,
+    action: z.literal('link'),
+    ...target,
+    addAlias: z.boolean().optional(),
+  }),
   z.strictObject({ ...command, action: z.literal('reject') }),
   z.strictObject({
     ...command,
@@ -133,6 +138,8 @@ export const adminDataSchema = z.strictObject({
     z.strictObject({
       ...item,
       text: z.string(),
+      proposalKind: z.enum(['tag', 'fandom']).optional(),
+      storyCount: count.optional(),
       status: z.enum(['pending', 'rejected']),
     }),
   ),
@@ -148,6 +155,8 @@ export const adminDataSchema = z.strictObject({
 });
 export type AdminData = z.infer<typeof adminDataSchema>;
 export const dictionaryPageQuery = z.strictObject({
+  proposalKind: z.enum(['tag', 'fandom']).optional(),
+  similar: z.boolean().optional(),
   section: z.enum(['pending', 'rejected', 'tag', 'fandom']),
   page: z.int().min(1).max(10000),
   search: z
@@ -155,7 +164,10 @@ export const dictionaryPageQuery = z.strictObject({
     .max(200)
     .regex(/^[^\0]*$/),
 });
-export const dictionaryPage = adminDataSchema.extend({ more: z.boolean() });
+export const dictionaryPage = adminDataSchema.extend({
+  more: z.boolean(),
+  counts: z.strictObject({ tag: count, fandom: count }).optional(),
+});
 export type DictionaryPageQuery = z.infer<typeof dictionaryPageQuery>;
 export type AdminCommand = z.infer<typeof adminCommandSchema>;
 export type MergePreview = z.infer<typeof previewSchema>;

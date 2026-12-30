@@ -18,6 +18,7 @@ import { buyCopy, BuyChaptersLink } from '@/features/buy-chapters';
 import { usePrivateResource } from '@/shared/lib/private-resource';
 import {
   notifySessionChange,
+  rememberSessionExpiry,
   useLocalLoginAvailable,
   useGoogleLoginAvailable,
 } from '@/shared/lib/session-events';
@@ -63,6 +64,7 @@ export function ProfileSession({ close }: { close: () => void }) {
         body: {},
         csrf: resource.session.csrfToken,
       });
+      rememberSessionExpiry(null);
       notifySessionChange();
       close();
     } catch {

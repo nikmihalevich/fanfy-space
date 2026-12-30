@@ -90,7 +90,8 @@ for (const viewport of [
         await expect(
           page.getByRole('heading', { name: 'Дашборд' }),
         ).toBeVisible({ timeout: 15000 });
-        await page.getByRole('button', { name: /Пауза/ }).click();
+        await page.getByRole('button', { name: 'Приостановить' }).click();
+        await expect(page.getByText('На паузе', { exact: true })).toBeVisible();
         await expect(
           page.getByRole('button', { name: /Возобновить/ }),
         ).toBeVisible();

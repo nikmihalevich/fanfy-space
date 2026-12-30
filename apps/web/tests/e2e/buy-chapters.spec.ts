@@ -163,7 +163,10 @@ test('закрытая витрина, ошибка сервера и повто
   await page.getByRole('button', { name: 'Основная навигация' }).click();
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 568 });
-    await expect(links).toHaveCount(4);
+    await expect(links).toHaveText(['Главная', 'Библиотека', 'Создать']);
+    await expect(page.locator('header nav a[href="/my-stories/"]')).toHaveCount(
+      0,
+    );
     expect(
       await links.evaluateAll((items) =>
         items.every((link) => link.scrollWidth <= link.clientWidth + 1),

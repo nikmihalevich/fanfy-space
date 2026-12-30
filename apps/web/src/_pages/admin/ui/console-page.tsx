@@ -2,7 +2,6 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { redirect, usePathname, useSearchParams } from 'next/navigation';
-import { RefreshCw } from 'lucide-react';
 import type { ConsoleQuery } from '@fanfy/api-contracts/admin';
 import { Button } from '@/shared/ui/button';
 import { t } from '../config/labels';
@@ -18,6 +17,7 @@ import { Sales } from './sales/sales';
 import { Orders, Revenue } from './sales/reports';
 import { Recommendations } from './recommendations';
 import { Monitor } from './monitor';
+import { RefreshControls } from './refresh-controls';
 import { Studio } from './ai/studio';
 import { Feedback } from './loading';
 import styles from './transition.module.css';
@@ -98,7 +98,7 @@ function Workspace({
         <Link href="/">{t('site')}</Link>
       </main>
     );
-  const { data, csrf, time } = snapshot;
+  const { data, csrf, receivedAt } = snapshot;
   const context = {
     data,
     query,
@@ -124,28 +124,13 @@ function Workspace({
               {inStudio(section) ? 'AI-студия' : t(section)}
             </h1>
             {ready && (
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span>{time}</span>
-                {!!interval && (
-                  <Button variant="ghost" onClick={() => pause(!paused)}>
-                    {t(paused ? 'resume' : 'pause')} · {interval / 1000}
-                  </Button>
-                )}
-                <Button
-                  variant="outline"
-                  aria-label={t('refresh')}
-                  onClick={refresh}
-                >
-                  <RefreshCw
-                    size={16}
-                    className={
-                      loading === 'auto'
-                        ? 'motion-safe:animate-spin motion-safe:[animation-delay:150ms]'
-                        : undefined
-                    }
-                  />
-                </Button>
-              </div>
+              <RefreshControls
+                receivedAt={receivedAt}
+                snapshotAt={data.monitor?.buckets.at(-1)?.end}
+                refreshing={!!loading}
+                onRefresh={refresh}
+                auto={interval ? { paused, onPause: pause } : undefined}
+              />
             )}
           </div>
         )}
@@ -156,12 +141,6 @@ function Workspace({
           </p>
         )}
         {message === query && <p role="status">{t('saved')}</p>}
-        {section === 'monitor' &&
-          data.aiWarnings?.map((w) => (
-            <p role="status" key={w}>
-              {w}
-            </p>
-          ))}
         {!error && (!ready || (loading && section !== 'dictionary')) && (
           <Feedback
             key={`loading:${scope}`}
@@ -211,7 +190,12 @@ function Workspace({
             ) : inStudio(section) ? (
               <Studio {...context} refresh={refresh} />
             ) : section === 'monitor' ? (
-              <Monitor data={data} days={query.days} apiMs={snapshot.apiMs} />
+              <Monitor
+                data={data}
+                days={snapshot.days}
+                apiMs={snapshot.apiMs}
+                outdated={!!error}
+              />
             ) : (
               <Records {...context} detail={detail} searchEmail={searchEmail} />
             )}

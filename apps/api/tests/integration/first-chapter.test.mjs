@@ -46,6 +46,7 @@ import {
   generationQueue,
 } from '@fanfy/backend/authoring';
 import { preparedFirstChapter } from '@fanfy/backend/dev-authoring';
+import { releaseOperation } from '../../../../packages/backend/dist/authoring/release-operation.js';
 import { emptyCreationInput } from '@fanfy/api-contracts/authoring';
 import { publishClassifiedStory } from '../../../../packages/backend/dist/dictionary/classify.js';
 import {
@@ -256,6 +257,107 @@ test('консоль: очередь pg-boss, завершённые генер�
   assert.equal(monitor.buckets.length, 24);
   assert.ok(monitor.dbMs >= 0);
   assert.ok(monitor.buckets.some((b) => b.total > b.failed));
+  assert.ok(monitor.p95 !== null && monitor.p95 >= 0);
+  const failed = await fixture(1, { publish: false });
+  const attempt = await authoring.start(
+    failed.secret,
+    randomUUID(),
+    failed.body,
+  );
+  await db.$transaction(async (tx) => {
+    await tx.generationOperation.update({
+      where: { id: attempt.operation.id },
+      data: { aiReason: 'AI_EMPTY' },
+    });
+    await releaseOperation(
+      tx,
+      attempt.operation.id,
+      failed.account.id,
+      'GENERATION_FAILED',
+    );
+  });
+  const updated = (await query('monitor', { days: 1 })).monitor;
+  assert.equal(updated.recent.failed, monitor.recent.failed + 1);
+  assert.equal(updated.recent.total, monitor.recent.total + 1);
+  assert.equal(
+    updated.causes.reduce((sum, c) => sum + c.count, 0),
+    updated.buckets.reduce((sum, b) => sum + b.failed, 0),
+  );
+  assert.ok(updated.causes.some((c) => c.reason === 'AI_EMPTY'));
+  assert.deepEqual(Object.keys(updated.failures[0]).sort(), [
+    'completedAt',
+    'id',
+    'kind',
+    'reason',
+  ]);
+  assert.equal(updated.failures[0].reason, 'AI_EMPTY');
+  assert.equal(updated.failures[0].id, attempt.operation.id);
+  const byCause = async (failureReason) =>
+    (
+      await query('generations', {
+        completedFrom: updated.buckets[0].start,
+        completedUntil: updated.buckets.at(-1).end,
+        account: failed.account.id,
+        failureReason,
+      })
+    ).rows.map((row) => row.id);
+  assert.deepEqual(await byCause('AI_EMPTY'), [attempt.operation.id]);
+  assert.deepEqual(await byCause('GENERATION_FAILED'), []);
+  const completedAt = new Date(Date.now() - 36 * 3600000);
+  const createFailed = (client, completedAt) =>
+    client.generationOperation.create({
+      data: {
+        accountId: failed.account.id,
+        requestKey: randomUUID(),
+        draftId: randomUUID(),
+        draftRevision: 1,
+        input: failed.input,
+        status: 'failed',
+        failure: 'GENERATION_FAILED',
+        createdAt: new Date(completedAt.getTime() - 15000),
+        completedAt,
+      },
+    });
+  const historical = await createFailed(db, completedAt);
+  const comparison = (await query('monitor', { days: 1 })).monitor;
+  assert.equal(comparison.previous.failed, monitor.previous.failed + 1);
+  assert.equal(comparison.previous.seconds, monitor.previous.seconds + 15);
+  assert.ok(comparison.previous.p95 !== null);
+  assert.ok(!comparison.failures.some((row) => row.id === historical.id));
+  assert.deepEqual(comparison.recent, updated.recent);
+  const completedFrom = completedAt.toISOString();
+  const completedUntil = new Date(completedAt.getTime() + 1).toISOString();
+  const journal = await query('generations', { completedFrom, completedUntil });
+  assert.deepEqual(
+    journal.rows.map((row) => row.id),
+    [historical.id],
+  );
+  await db.$transaction(async (tx) => {
+    const [{ boundary }] =
+      await tx.$queryRaw`SELECT date_trunc('milliseconds',now())-interval '90 days' AS boundary`;
+    const interval = {
+      completedFrom: boundary.toISOString(),
+      completedUntil: new Date(boundary.getTime() + 2000).toISOString(),
+    };
+    for (const offset of [0, 1000]) {
+      const event = await createFailed(
+        tx,
+        new Date(boundary.getTime() + offset),
+      );
+      const rows =
+        await tx.$queryRaw`SELECT id FROM (${journalSql(true, interval)}) events WHERE id=${event.id}::uuid`;
+      assert.equal(rows.length, offset === 0 ? 0 : 1);
+    }
+  });
+  assert.equal(
+    (
+      await query('generations', {
+        completedFrom: historical.createdAt.toISOString(),
+        completedUntil: completedFrom,
+      })
+    ).rows.length,
+    0,
+  );
   assert.equal(
     (await query('monitor', { days: 30 })).monitor.buckets.length,
     30,
@@ -3983,7 +4085,14 @@ test('администраторы: смена роли, конкуренция,
   const [a, b, d] = tags.map((text) =>
     data.proposals.find((p) => p.text === text),
   );
-  assert.deepEqual(Object.keys(a).sort(), ['id', 'revision', 'status', 'text']);
+  assert.deepEqual(Object.keys(a).sort(), [
+    'id',
+    'proposalKind',
+    'revision',
+    'status',
+    'storyCount',
+    'text',
+  ]);
   for (const book of books)
     for (const value of [book.id, book.accountId])
       assert.ok(!JSON.stringify(data).includes(value));
@@ -4015,6 +4124,12 @@ test('администраторы: смена роли, конкуренция,
   assert.equal((await call(winner, { ...replay, name: 'Другая' })).status, 409);
   assert.equal(await db.adminAction.count({ where: { targetId: a.id } }), 1);
   assert.equal((await call(admin, approve(b))).status, 200);
+  for (const name of fandoms) {
+    const p = data.proposals.find((p) => p.text === name);
+    assert.equal(p.proposalKind, 'fandom');
+    assert.equal(p.storyCount, name === fandoms[0] ? 3 : 2);
+    assert.equal((await call(admin, { ...approve(p), name })).status, 200);
+  }
   const entries = (await list()).entries;
   const [source, target] = [a, b].map((p) =>
     entries.find((e) => e.name === approve(p).name),
@@ -4055,7 +4170,75 @@ test('администраторы: смена роли, конкуренция,
   const [first, secondFandom] = fandoms.map((name) =>
     entries.find((e) => e.name === name),
   );
-  const fandomPair = { ...pair, id: first.id, targetId: secondFandom.id };
+  assert.equal(first.publicCount, 3);
+  assert.equal(secondFandom.publicCount, 1);
+  const variant = `${first.name} вариант`;
+  const extra = await fixture(1, { publish: false, fandom: variant, tags: [] });
+  const started = await authoring.start(extra.secret, randomUUID(), extra.body);
+  await processor().process(started.operation.id);
+  const page = async (body) =>
+    (await call(admin, { page: 1, ...body }, '/page')).json();
+  const queue = await page({
+    section: 'pending',
+    proposalKind: 'fandom',
+    search: variant,
+  });
+  assert.equal(queue.proposals.length, 1);
+  const [request] = queue.proposals;
+  assert.equal(request.proposalKind, 'fandom');
+  assert.ok(queue.counts.fandom > 0);
+  const candidates = await page({
+    section: 'fandom',
+    search: variant,
+    similar: true,
+  });
+  assert.equal(candidates.entries[0].id, first.id);
+  const decision = {
+    id: request.id,
+    revision: request.revision,
+    requestKey: randomUUID(),
+  };
+  assert.equal(
+    (
+      await call(admin, {
+        ...decision,
+        action: 'link',
+        targetId: merged.id,
+        targetRevision: merged.revision,
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (await call(admin, { ...decision, action: 'reject' })).status,
+    200,
+  );
+  assert.equal(
+    (await page({ section: 'pending', search: variant })).proposals.length,
+    0,
+  );
+  const link = {
+    ...decision,
+    revision: 2,
+    requestKey: randomUUID(),
+    action: 'link',
+    targetId: first.id,
+    targetRevision: first.revision,
+    addAlias: true,
+  };
+  assert.equal((await call(admin, link)).status, 200);
+  assert.equal((await call(admin, link)).status, 200);
+  const updated = (await list()).entries.find((e) => e.id === first.id);
+  assert.ok(updated.aliases.includes(variant));
+  assert.equal(updated.publicCount, 3);
+  assert.equal(await db.storyEntry.count({ where: { entryId: first.id } }), 4);
+  first.revision = updated.revision;
+  const fandomPair = {
+    ...pair,
+    id: first.id,
+    revision: first.revision,
+    targetId: secondFandom.id,
+  };
   assert.equal(
     (await call(admin, { ...fandomPair, targetId: target.id }, '/preview'))
       .status,
@@ -4077,7 +4260,7 @@ test('администраторы: смена роли, конкуренция,
   );
   assert.equal(
     await db.storyEntry.count({ where: { entryId: secondFandom.id } }),
-    5,
+    6,
   );
   const redirected = await (
     await fetch(
@@ -4248,8 +4431,15 @@ test('классификация: параллельная публикация,
   await Promise.all([ids[1], ids[2], ids[1]].map((id) => worker.process(id)));
   await worker.process(ids[2]);
   assert.equal(context.length, 3);
-  assert.equal((await lookup()).length, 1);
-  assert.equal((await lookup())[0].entry.publicCount, 2);
+  assert.deepEqual(await lookup(), []);
+  const pending = await db.tagProposal.findUniqueOrThrow({
+    where: {
+      kind_exactKey: { kind: 'fandom', exactKey: fandom.toLowerCase() },
+    },
+    include: { stories: true },
+  });
+  assert.equal(pending.status, 'pending');
+  assert.equal(pending.stories.length, 3);
   assert.equal(await tagCount(), tag.publicCount + 2);
   assert.equal((await requests()).length, 1);
   assert.equal((await requests())[0].stories.length, 3);
@@ -4260,6 +4450,13 @@ test('классификация: параллельная публикация,
   assert.deepEqual(story.input, first.input);
   assert.deepEqual(story.operation.input, first.input);
   const read = async (path) => (await fetch(origin + path)).json();
+  const publicBook = await read(`/api/stories/${story.id}`);
+  assert.equal(publicBook.fandom, fandom);
+  assert.equal(publicBook.fandomSlug, '');
+  assert.equal(
+    (await read(`/api/stories?search=${encodeURIComponent(fandom)}`)).total,
+    0,
+  );
   assert.deepEqual((await read(`/api/stories/${story.id}`)).tags, [
     'Романтика',
   ]);
@@ -4287,7 +4484,11 @@ test('классификация: параллельная публикация,
     ).sort(),
     [false, true],
   );
-  assert.equal((await lookup())[0].entry.publicCount, 3);
+  assert.deepEqual(await lookup(), []);
+  assert.equal(
+    await db.storyProposal.count({ where: { proposalId: pending.id } }),
+    3,
+  );
   for (const kind of ['continuation', 'rewrite']) {
     const workspace = await authoring.continuation(first.secret, story.id);
     const draft = await authoring.saveContinuation(

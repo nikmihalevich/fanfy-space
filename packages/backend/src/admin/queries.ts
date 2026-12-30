@@ -151,7 +151,7 @@ async function list(
         ? sql`id`
         : sql`"createdAt" DESC,id DESC`;
   const tie = key === 'activity' ? sql`,event` : Prisma.empty;
-  const filtered = sql`FROM (${key === 'generations' ? journal(owner) : sources[key]}) r WHERE ${Prisma.join(clauses, ' AND ')}`;
+  const filtered = sql`FROM (${key === 'generations' ? journal(owner, q) : sources[key]}) r WHERE ${Prisma.join(clauses, ' AND ')}`;
   if (summary)
     summary.push(
       ...(await tx.$queryRaw<Summary>(

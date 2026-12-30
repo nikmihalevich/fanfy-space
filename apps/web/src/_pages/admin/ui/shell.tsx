@@ -266,8 +266,14 @@ export function Shell({
         </main>
       </div>
       <Dialog open={mobile} onOpenChange={setMobile}>
-        <DialogContent title={t('menu')} className="my-0 ml-0 max-w-xs">
-          {navigation(false)}
+        <DialogContent
+          title={t('menu')}
+          placement="left"
+          className="w-[min(20rem,90vw)] overflow-hidden"
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [overflow-wrap:anywhere]">
+            {navigation(false)}
+          </div>
         </DialogContent>
       </Dialog>
       <Dialog open={open} onOpenChange={setOpen}>

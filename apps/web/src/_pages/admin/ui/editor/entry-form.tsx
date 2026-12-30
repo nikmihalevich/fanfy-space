@@ -14,7 +14,7 @@ export function EntryForm({
   reject: () => void;
 }) {
   const current = 'kind' in item ? item : undefined;
-  const kind = current?.kind ?? 'tag';
+  const kind = 'kind' in item ? item.kind : (item.proposalKind ?? 'tag');
   const limit = kind === 'tag' ? 50 : 200;
   return (
     <form
@@ -24,7 +24,7 @@ export function EntryForm({
         save(new FormData(event.currentTarget));
       }}
     >
-      {kind === 'tag' && (
+      {(!current || kind === 'tag') && (
         <label className="grid gap-2 text-sm font-medium">
           Основное название
           <Input

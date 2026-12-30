@@ -1,4 +1,6 @@
 export {
+  expiryAttributeScript,
+  removeLocalText,
   readLocalText,
   writeLocalText,
   readLocalJson,

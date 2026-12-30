@@ -77,9 +77,9 @@ export function useDictionaryEditor({
     }
   }
 
-  function confirm() {
+  function confirm(addAlias: boolean) {
     if (!target) return;
-    const command = targetCommand(item, target, impact);
+    const command = targetCommand(item, target, impact, addAlias);
     if (command) void submit(command);
   }
 

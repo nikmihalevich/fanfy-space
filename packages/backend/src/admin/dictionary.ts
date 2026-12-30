@@ -78,11 +78,11 @@ async function merge(tx: Tx, c: Extract<AdminCommand, { action: 'merge' }>) {
   if (source.kind === 'tag') {
     await tx.$executeRaw`UPDATE "StoryClassification" SET "tagRevision"="tagRevision"+1
       WHERE "storyId" IN (SELECT "storyId" FROM "StoryEntry" WHERE "entryId"=${source.id}::uuid)`;
-    await tx.tagProposal.updateMany({
-      where: { entryId: source.id },
-      data: { entryId: target.id, revision: increment },
-    });
   }
+  await tx.tagProposal.updateMany({
+    where: { entryId: source.id },
+    data: { entryId: target.id, revision: increment },
+  });
   await tx.$executeRaw`WITH moved AS (
     DELETE FROM "StoryEntry" WHERE "entryId"=${source.id}::uuid RETURNING "storyId",kind
   ) INSERT INTO "StoryEntry" ("storyId","entryId",kind)
@@ -104,14 +104,17 @@ async function merge(tx: Tx, c: Extract<AdminCommand, { action: 'merge' }>) {
 async function saveNames(
   tx: Tx,
   c: Extract<AdminCommand, { action: 'approve' | 'edit' }>,
+  proposalKind?: DictionaryKind,
 ) {
   const existing =
     c.action === 'edit' ? await entry(tx, c.id, c.revision) : null;
-  const kind = existing?.kind ?? 'tag';
+  const kind = existing?.kind ?? proposalKind;
+  if (!kind) throw new ConflictException();
   const key = exactKey(c.name);
   if (
     kind === 'fandom' &&
-    !existing?.names.some((n) => n.role === 'main' && n.text === c.name)
+    existing &&
+    !existing.names.some((n) => n.role === 'main' && n.text === c.name)
   )
     throw new UnprocessableEntityException();
   if (
@@ -185,10 +188,30 @@ export async function applyCommand(tx: Tx, c: AdminCommand) {
     throw new ConflictException();
   const entryId =
     c.action === 'approve'
-      ? await saveNames(tx, c)
+      ? await saveNames(tx, c, proposal.kind)
       : c.action === 'link'
-        ? (await entry(tx, c.targetId, c.targetRevision, 'tag')).id
+        ? (await entry(tx, c.targetId, c.targetRevision, proposal.kind)).id
         : null;
+  if (entryId && c.action === 'link' && c.addAlias) {
+    if (proposal.kind !== 'fandom') throw new UnprocessableEntityException();
+    const names = await tx.dictionaryName.findMany({
+      where: {
+        kind: 'fandom',
+        exactKey: proposal.exactKey,
+        entry: { mergedIntoId: null },
+      },
+    });
+    if (names.some((n) => n.entryId !== entryId)) throw new ConflictException();
+    if (!names.length) {
+      await tx.dictionaryName.create({
+        data: dictionaryName(entryId, 'fandom', proposal.text, 'alias'),
+      });
+      await tx.dictionaryEntry.update({
+        where: { id: entryId },
+        data: { revision: increment },
+      });
+    }
+  }
   await tx.tagProposal.update({
     where: { id: c.id },
     data: {
@@ -197,13 +220,14 @@ export async function applyCommand(tx: Tx, c: AdminCommand) {
       revision: increment,
     },
   });
-  await tx.$executeRaw`UPDATE "StoryClassification" SET "tagRevision"="tagRevision"+1
+  if (proposal.kind === 'tag')
+    await tx.$executeRaw`UPDATE "StoryClassification" SET "tagRevision"="tagRevision"+1
     WHERE "storyId" IN (SELECT "storyId" FROM "StoryProposal" WHERE "proposalId"=${c.id}::uuid)`;
   if (!entryId) return;
   // Учитываем только ещё существующие связи и только впервые добавленные книги.
   await tx.$executeRaw`WITH linked AS (
     INSERT INTO "StoryEntry" ("storyId","entryId",kind)
-      SELECT "storyId",${entryId}::uuid,'tag' FROM "StoryProposal" WHERE "proposalId"=${c.id}::uuid
+      SELECT "storyId",${entryId}::uuid,${proposal.kind}::"DictionaryKind" FROM "StoryProposal" WHERE "proposalId"=${c.id}::uuid
       ON CONFLICT DO NOTHING RETURNING "storyId"
   ) UPDATE "DictionaryEntry" SET "publicCount"="publicCount"+(
     SELECT count(*)::int FROM linked JOIN "Story" s ON s.id=linked."storyId"

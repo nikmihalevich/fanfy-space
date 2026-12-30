@@ -2,6 +2,83 @@ import { expect, test } from '@playwright/test';
 import { mockAuthoring } from '../fixtures/authoring';
 import { catalogPattern, fulfillCatalog } from '../fixtures/public-reading';
 
+test('после перезагрузки «Мои истории» видны до проверки сессии и исчезают при отзыве', async ({
+  page,
+}) => {
+  await mockAuthoring(page);
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, []));
+  const link = page.locator('header nav a[href="/my-stories/"]');
+  await page.goto('/');
+  await expect(link).toBeVisible();
+  const session = '**/api/authoring/session/';
+  const scripts = Promise.withResolvers<void>();
+  await page.route('**/_next/static/**/*.js*', async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  const gate = Promise.withResolvers<void>();
+  await page.route(session, async (route) => {
+    await gate.promise;
+    await route.fulfill({
+      json: { account: null, csrfToken: null, expiresAt: null },
+    });
+  });
+  try {
+    await page.reload({ waitUntil: 'commit' });
+    await expect(link).toBeVisible();
+    scripts.resolve();
+    await expect(
+      page.getByRole('heading', { name: 'Пока нет публичных историй' }),
+    ).toBeVisible();
+    await expect(link).toBeVisible();
+  } finally {
+    scripts.resolve();
+    gate.resolve();
+  }
+  await expect(link).toHaveCount(0);
+});
+
+test('при ошибке сети ссылка остаётся до выхода в соседней вкладке', async ({
+  page,
+  context,
+}) => {
+  await mockAuthoring(page);
+  await page.route(catalogPattern, (route) => fulfillCatalog(route, []));
+  const link = page.locator('header nav a[href="/my-stories/"]');
+  await page.goto('/');
+  await expect(link).toBeVisible();
+  const session = '**/api/authoring/session/';
+  await page.route(session, (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: 'SERVICE_UNAVAILABLE' } },
+    }),
+  );
+  const failed = page.waitForResponse(session);
+  await page.reload();
+  await (await failed).finished();
+  await expect(link).toBeVisible();
+
+  const other = await context.newPage();
+  await mockAuthoring(other);
+  await other.route(catalogPattern, (route) => fulfillCatalog(route, []));
+  await other.route('**/api/authoring/logout/', async (route) => {
+    await other.route(session, (request) =>
+      request.fulfill({
+        json: { account: null, csrfToken: null, expiresAt: null },
+      }),
+    );
+    await route.fulfill({ status: 204 });
+  });
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Открыть профиль' }).click();
+  await other.getByRole('button', { name: 'Выйти', exact: true }).click();
+  await expect(link).toHaveCount(0);
+  await expect(other.locator('header nav a[href="/my-stories/"]')).toHaveCount(
+    0,
+  );
+});
+
 test('шапка общая, разделы на главной, профиль доступен с клавиатуры', async ({
   page,
 }) => {

@@ -9,6 +9,37 @@ import {
   templateSchema,
 } from '../dist/admin.js';
 
+test('интервал завершения применим только к журналу генераций и требует обе границы в UTC', () => {
+  const query = {
+    section: 'generations',
+    completedFrom: '2026-12-30T01:00:00.001Z',
+    completedUntil: '2026-12-30T02:00:00.001Z',
+  };
+  assert.ok(consoleQuery.safeParse(query).success);
+  assert.ok(
+    consoleQuery.safeParse({ ...query, failureReason: 'AI_EMPTY' }).success,
+  );
+  assert.ok(
+    !consoleQuery.safeParse({
+      section: 'generations',
+      failureReason: 'AI_EMPTY',
+    }).success,
+  );
+  for (const change of [
+    { failureReason: 'invalid' },
+    { section: 'monitor' },
+    { completedFrom: undefined },
+    { completedUntil: undefined },
+    { completedUntil: query.completedFrom },
+    { completedFrom: '2026-12-30T03:00:00.001Z' },
+    { completedUntil: '2026-12-30T02:00:00.001+03:00' },
+  ])
+    assert.equal(
+      consoleQuery.safeParse({ ...query, ...change }).success,
+      false,
+    );
+});
+
 test('поиск и раскрытие разделены; обычный ответ admin допускает только маску', () => {
   const id = crypto.randomUUID();
   const body = { section: 'users', fragment: ' ma_% ' };

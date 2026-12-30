@@ -7,6 +7,18 @@ export function writeLocalText(key: string, value: string) {
   localStorage.setItem(key, value);
 }
 
+export function removeLocalText(key: string) {
+  localStorage.removeItem(key);
+}
+
+// До гидратации доступен только встроенный скрипт. Значение из хранилища
+// проверяется в браузере и никогда не подставляется в исходный код.
+export function expiryAttributeScript(key: string, attribute: string) {
+  const literal = (text: string) =>
+    JSON.stringify(text).replaceAll('<', '\\u003c');
+  return `try{const t=Number(localStorage.getItem(${literal(key)}));if(Number.isSafeInteger(t)&&t>Date.now())document.documentElement.setAttribute(${literal(attribute)},'')}catch{}`;
+}
+
 export function readLocalJson<T>(key: string, parse: (value: unknown) => T) {
   const raw = readLocalText(key);
   return raw ? parse(JSON.parse(raw)) : null;

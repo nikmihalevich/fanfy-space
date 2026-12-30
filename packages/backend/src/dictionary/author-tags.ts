@@ -50,7 +50,7 @@ export async function currentTags(tx: Tx, storyIds: string[]) {
         },
       },
       proposals: {
-        where: { proposal: { status: 'pending' } },
+        where: { proposal: { kind: 'tag', status: 'pending' } },
         orderBy: { proposalId: 'asc' },
         include: { proposal: true },
       },
@@ -129,7 +129,9 @@ export async function saveTags(
     ),
   );
   await tx.storyEntry.deleteMany({ where: { storyId, kind: 'tag' } });
-  await tx.storyProposal.deleteMany({ where: { storyId } });
+  await tx.storyProposal.deleteMany({
+    where: { storyId, proposal: { kind: 'tag' } },
+  });
   await linkTags(tx, storyId, next.tags, next.proposals);
   if (story.published) {
     for (const id of [...new Set([...old, ...next.tags])].sort()) {

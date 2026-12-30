@@ -416,7 +416,7 @@ model DictionaryName {
 
 model TagProposal {
   id       String           @id @default(uuid()) @db.Uuid
-  exactKey String           @unique
+  exactKey String
   text     String
   status   String           @default("pending")
   revision Int              @default(1)
@@ -424,6 +424,8 @@ model TagProposal {
   entryId  String?          @db.Uuid
   entry    DictionaryEntry? @relation(fields: [entryId, kind], references: [id, kind], onDelete: Restrict)
   stories  StoryProposal[]
+
+  @@unique([kind, exactKey])
 }
 
 model StoryClassification {
